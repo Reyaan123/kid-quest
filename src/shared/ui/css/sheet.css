@@ -1,0 +1,177 @@
+/* DESIGN 13.7 Sheet and dialog */
+
+:root.sheet-open,
+:root.sheet-open body {
+  overflow: hidden;
+}
+
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--overlay);
+  animation: mj-fade var(--d-fast) var(--ease-out) both;
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 90dvh;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  box-shadow: var(--e-1);
+  animation: mj-sheet-up var(--d-sheet) var(--ease-out) both;
+  overscroll-behavior: contain;
+}
+
+.sheet__grabber {
+  position: absolute;
+  top: var(--s-2);
+  left: 50%;
+  width: var(--grabber-w);
+  height: var(--grabber-h);
+  translate: -50% 0;
+  border-radius: var(--r-full);
+  background: var(--line);
+}
+
+.sheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-6) var(--s-5) 0;
+}
+
+.sheet__title {
+  font: var(--p-h2);
+  padding-top: calc((var(--icon-btn) - 1.625rem) / 2);
+  margin-top: calc((var(--icon-btn) - 1.625rem) / -2);
+}
+
+:root[data-app='kid'] .sheet__title {
+  font: var(--k-h2);
+}
+
+.sheet__close {
+  margin: calc(var(--s-3) * -1) calc(var(--s-3) * -1) 0 0;
+}
+
+.sheet__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--s-4) var(--s-5) calc(var(--s-6) + var(--safe-bottom));
+}
+
+.sheet__body > * + * {
+  margin-top: var(--s-4);
+}
+
+.sheet__line {
+  font: var(--body-font);
+  color: var(--ink-2);
+}
+
+.sheet__actions {
+  margin-top: var(--s-6);
+}
+
+.sheet-layer[data-leaving] .sheet-scrim {
+  animation: mj-fade-out var(--d-fast) var(--ease-in) both;
+}
+
+.sheet-layer[data-leaving] .sheet {
+  animation: mj-sheet-down var(--d-sheet-out) var(--ease-in) both;
+}
+
+@keyframes mj-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes mj-sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes mj-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes mj-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes mj-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@media (min-width: 768px) {
+  .sheet-layer {
+    align-items: center;
+    padding: var(--s-6);
+  }
+
+  .sheet {
+    width: min(var(--sheet-w), 100%);
+    border-radius: var(--r-lg);
+    animation-name: mj-dialog-in;
+  }
+
+  .sheet--wide {
+    width: min(var(--sheet-w-wide), 100%);
+  }
+
+  .sheet__grabber {
+    display: none;
+  }
+
+  .sheet__head {
+    padding-top: var(--s-5);
+  }
+
+  .sheet__body {
+    padding-bottom: var(--s-6);
+  }
+
+  .sheet-layer[data-leaving] .sheet {
+    animation-name: mj-dialog-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet-layer[data-leaving] .sheet {
+    animation-name: mj-fade;
+  }
+  .sheet-layer[data-leaving] .sheet {
+    animation-name: mj-fade-out;
+  }
+}
+
+/* A closing sheet takes no more taps (no double answers in confirm sheets). */
+.sheet-layer[data-leaving] {
+  pointer-events: none;
+}

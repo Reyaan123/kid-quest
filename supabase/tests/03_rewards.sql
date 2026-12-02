@@ -61,19 +61,19 @@ select is((public.start_quest('lesson', '33333333-0000-0000-0000-000000000002') 
 
 -- award_quest math (tokens are backdated by the helper so they are not "too fast")
 select set_config('t.r', public.t_quest('math', 5)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":true,"stars":3,"seconds_awarded":600,"capped":false,"balance_seconds":600}'::jsonb,
           '5/5 passes: 3 stars, 10 minutes');
 select set_config('t.r', public.t_quest('math', 4)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":true,"stars":2,"seconds_awarded":600,"capped":false,"balance_seconds":1200}'::jsonb,
           '4/5 passes (pass mark 4): 2 stars');
 select set_config('t.r', public.t_quest('math', 3)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":false,"stars":1,"seconds_awarded":0,"capped":false,"balance_seconds":1200}'::jsonb,
           '3/5 fails: 1 star, no time');
 select set_config('t.r', public.t_quest('math', 2)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":false,"stars":0,"seconds_awarded":0,"capped":false,"balance_seconds":1200}'::jsonb,
           '2/5 fails: 0 stars');
 
@@ -83,7 +83,7 @@ update public.children set settings = settings || '{"questionsPerQuest":3}' wher
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000003","role":"authenticated","is_anonymous":true}', true);
 set local role authenticated;
 select set_config('t.r', public.t_quest('reading', 3)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":true,"stars":3,"seconds_awarded":600,"capped":false,"balance_seconds":1800}'::jsonb,
           'pass mark is capped by the number of questions (3/3 passes)');
 select is((select stars from public.children), 9, 'stars add up (3+2+1+0+3)');
@@ -149,29 +149,30 @@ update public.children set settings = settings || '{"dailyMaxMinutes":5}', balan
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000003","role":"authenticated","is_anonymous":true}', true);
 set local role authenticated;
 select set_config('t.r', public.t_quest('math', 5)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":true,"stars":3,"seconds_awarded":300,"capped":true,"balance_seconds":300}'::jsonb,
           'reward is cut to the remaining daily allowance');
 select set_config('t.r', public.t_quest('math', 5)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":true,"stars":3,"seconds_awarded":0,"capped":true,"balance_seconds":300}'::jsonb,
           'once the cap is hit a pass earns no more time');
 select set_config('t.r', public.t_quest('math', 1)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":false,"stars":0,"seconds_awarded":0,"capped":false,"balance_seconds":300}'::jsonb,
           'a failed quest is not "capped"');
 
--- A new UTC day resets the ledger
+-- A new family-local day resets the ledger
 reset role;
-update public.children set earned_date = (now() at time zone 'utc')::date - 1, earned_seconds = 300
+select set_config('t.today', public.family_day('11111111-0000-0000-0000-000000000001')::text, true);
+update public.children set earned_date = current_setting('t.today')::date - 1, earned_seconds = 300
   where id = '11111111-0000-0000-0000-000000000001';
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000003","role":"authenticated","is_anonymous":true}', true);
 set local role authenticated;
 select set_config('t.r', public.t_quest('math', 5)::text, true);
-select is(current_setting('t.r')::jsonb,
+select is(current_setting('t.r')::jsonb - 'streak_days' - 'earned_today_seconds',
           '{"passed":true,"stars":3,"seconds_awarded":300,"capped":true,"balance_seconds":600}'::jsonb,
           'yesterday''s earnings do not count today');
-select is((select earned_date from public.children), (now() at time zone 'utc')::date, 'ledger date moves to today');
+select is((select earned_date from public.children), current_setting('t.today')::date, 'ledger date moves to the family-local today');
 
 -- A locked child can still earn (locked only blocks spending, which the app enforces)
 reset role;

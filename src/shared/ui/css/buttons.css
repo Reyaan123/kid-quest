@@ -1,0 +1,245 @@
+/* DESIGN 13.1 Button, 13.2 Icon button */
+
+.btn {
+  --btn-h: 48px;
+  --btn-px: 20px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  height: var(--btn-h);
+  min-width: var(--btn-h);
+  padding: 0 var(--btn-px);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  font: var(--btn-font);
+  white-space: nowrap;
+  text-decoration: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    border-color var(--d-fast) var(--ease-std),
+    color var(--d-fast) var(--ease-std),
+    opacity var(--d-fast) var(--ease-std),
+    transform var(--d-fast) var(--ease-std);
+}
+
+.btn > .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.btn__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn--l {
+  --btn-h: 56px;
+}
+.btn--m {
+  --btn-h: 48px;
+}
+.btn--s {
+  --btn-h: 36px;
+  --btn-px: 14px;
+}
+
+/* S buttons keep a full-size hit area without changing their look. */
+.btn--s::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--target) - var(--btn-h)) / -2) 0;
+}
+
+.btn--block {
+  display: flex;
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .btn--block-phone {
+    display: flex;
+    width: 100%;
+  }
+}
+
+.btn--primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btn--secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: var(--b-2);
+}
+
+.btn--quiet {
+  background: transparent;
+  color: var(--primary);
+}
+
+.btn--danger {
+  background: var(--danger);
+  color: var(--on-status);
+}
+
+.btn--danger-quiet {
+  background: transparent;
+  color: var(--danger);
+}
+
+/* Quiet buttons that sit flush with text (left aligned in content). */
+.btn--flush {
+  --btn-px: 0px;
+  min-width: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn--primary:hover {
+    background: var(--primary-press);
+  }
+  .btn--secondary:hover {
+    background: var(--sunken);
+  }
+  .btn--quiet:hover,
+  .btn--danger-quiet:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+.btn--primary:active {
+  background: var(--primary-press);
+}
+.btn--secondary:active {
+  background: var(--sunken);
+}
+
+.btn[aria-disabled='true'],
+.btn:disabled {
+  opacity: 0.4;
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn--primary[aria-disabled='true']:hover {
+    background: var(--primary);
+  }
+  .btn--secondary[aria-disabled='true']:hover {
+    background: var(--surface);
+  }
+}
+
+.btn[aria-busy='true'] {
+  cursor: progress;
+  transform: none;
+}
+
+/* The one allowed spinner: 16 px, inside a busy button. */
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-full);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: mj-spin 700ms linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes mj-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-right-color: currentColor;
+    border-style: dotted;
+  }
+  .btn:active {
+    transform: none;
+  }
+}
+
+/* Button rows */
+.btn-row {
+  display: flex;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.btn-row--end {
+  justify-content: flex-end;
+}
+
+.btn-row--equal > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Confirm sheets: stacked on phone with the action on top. */
+.btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+@media (min-width: 768px) {
+  .btn-stack--row {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+}
+
+/* 13.2 Icon button */
+.icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--icon-btn);
+  height: var(--icon-btn);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  background: transparent;
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    color var(--d-fast) var(--ease-std);
+}
+
+.icon-btn > .icon {
+  width: var(--icon-btn-glyph);
+  height: var(--icon-btn-glyph);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover {
+    background: var(--sunken);
+    color: var(--ink);
+  }
+}
+
+.icon-btn:active {
+  background: var(--sunken);
+}
+
+.icon-btn[aria-disabled='true'],
+.icon-btn:disabled {
+  opacity: 0.4;
+  background: transparent;
+}
+
+.icon-btn--secondary {
+  background: var(--surface);
+  border: var(--b-2);
+  color: var(--ink);
+}

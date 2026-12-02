@@ -1,0 +1,243 @@
+/* DESIGN 13.8 List row, 13.9 Section header, panels (6: border, no shadow) */
+
+.panel {
+  background: var(--surface);
+  border: var(--b-1);
+  border-radius: var(--r-lg);
+  padding: var(--s-4);
+}
+
+@media (min-width: 1024px) {
+  .panel {
+    padding: var(--s-5);
+  }
+}
+
+.panel--flush {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.panel--jar {
+  background: var(--jar-tint);
+  border: 1px solid var(--jar-edge);
+}
+
+.section {
+  margin-top: var(--s-7);
+}
+
+.section:first-child {
+  margin-top: 0;
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-bottom: var(--s-3);
+}
+
+.section-header__title {
+  font: var(--section-title);
+  color: var(--ink);
+}
+
+.section-header .btn--quiet {
+  --btn-h: var(--target);
+  margin-block: calc((var(--target) - 1.5rem) / -2);
+}
+
+.section-label {
+  display: block;
+  font: var(--p-label);
+  color: var(--ink-2);
+  margin-bottom: var(--s-2);
+}
+
+/* Lists sit on --bg or inside a panel; dividers between rows, not after the last. */
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.list > li {
+  max-width: none;
+}
+
+.list > li + li {
+  border-top: var(--b-1);
+}
+
+.list-row {
+  --row-bleed: var(--gutter);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: var(--s-3) 0;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: left;
+  isolation: isolate;
+}
+
+.panel .list-row {
+  --row-bleed: var(--s-4);
+}
+
+/* Pressed: --sunken bleeding to the screen (or panel) margins. */
+.list-row--action::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--row-bleed) * -1);
+  background: transparent;
+  z-index: -1;
+  transition: background-color var(--d-fast) var(--ease-std);
+}
+
+.list-row--action:active::before {
+  background: var(--sunken);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .list-row--action:hover::before {
+    background: var(--sunken);
+  }
+}
+
+.list-row--action:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
+}
+
+.list-row--selected::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--row-bleed) * -1);
+  background: var(--primary-tint);
+  z-index: -1;
+}
+
+.list-row__lead {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+
+.list-row__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.list-row__title {
+  font: var(--row-title);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.list-row__sub {
+  font: var(--row-sub);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.list-row__trail {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+  color: var(--ink-2);
+  font: var(--row-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-row__trail > .icon--chevron {
+  color: var(--ink-3);
+}
+
+.list-row__value {
+  font: var(--p-body);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subject / icon squares */
+.square {
+  --sq: 44px;
+  display: grid;
+  place-items: center;
+  width: var(--sq);
+  height: var(--sq);
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+
+.square--40 {
+  --sq: 40px;
+}
+.square--48 {
+  --sq: 48px;
+}
+.square--56 {
+  --sq: 56px;
+}
+
+.square--math {
+  background: var(--math-tint);
+  color: var(--math);
+}
+.square--words {
+  background: var(--words-tint);
+  color: var(--words);
+}
+.square--reading {
+  background: var(--reading-tint);
+  color: var(--reading);
+}
+.square--logic {
+  background: var(--logic-tint);
+  color: var(--logic);
+}
+
+/* Page header (in content, no app bar) */
+.page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-bottom: var(--s-6);
+}
+
+.page-header__title {
+  font: var(--p-title);
+  letter-spacing: var(--tracking-tight);
+}
+
+:root[data-app='kid'] .page-header__title {
+  font: var(--k-title);
+  letter-spacing: var(--tracking-tight);
+}
+
+.page-header__meta {
+  font: var(--small-font);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-row > .switch-row {
+  flex: 1 1 auto;
+}
+
+:root[data-app='kid'] .section-label {
+  font: var(--k-chip);
+}

@@ -1,0 +1,223 @@
+/* DESIGN 13.25 Tab bars, 12.2 parent sidebar, sticky bars */
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-tabbar);
+  display: flex;
+  height: calc(var(--tabbar-h) + var(--safe-bottom));
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--surface);
+  border-top: var(--b-1);
+}
+
+.tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-1);
+  color: var(--ink-3);
+  text-decoration: none;
+  transition: color var(--d-fast) var(--ease-std);
+}
+
+.tab__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.tab__icon > .badge {
+  position: absolute;
+  top: calc(var(--s-1) * -1);
+  left: calc(100% - var(--s-2));
+}
+
+.tab__label {
+  font: var(--t-tab);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab[aria-current='page'] {
+  color: var(--primary);
+}
+
+.tab:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--r-md);
+}
+
+/* Child: two items, icon 28 + k-chip label, active = 3 px bar on top (not a pill) */
+.tabbar--kid .tab {
+  gap: var(--s-1);
+}
+
+.tabbar--kid .tab__label {
+  font: var(--k-chip);
+}
+
+.tabbar--kid .tab[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: var(--s-9);
+  height: var(--active-bar);
+  translate: -50% 0;
+  background: var(--primary);
+}
+
+.tabbar--kid .tab--minutes:not([aria-current='page']) .tab__label {
+  color: var(--jar-ink);
+}
+
+/* Desktop sidebar (>= 1024): 232 px, wordmark top, Settings at the bottom */
+.side-nav {
+  display: none;
+  flex-direction: column;
+  width: var(--sidebar-w);
+}
+
+@media (min-width: 1024px) {
+  :root[data-app='parent'] .tabbar {
+    display: none;
+  }
+
+  :root[data-app='parent'] {
+    --tabbar-h: 0px;
+  }
+
+  .side-nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--z-tabbar);
+    display: flex;
+    flex-direction: column;
+    width: var(--sidebar-w);
+    padding: max(var(--s-6), var(--safe-top)) var(--s-3) var(--s-6) max(var(--s-3), var(--safe-left));
+    background: var(--bg);
+    border-right: var(--b-1);
+  }
+
+  .shell__main {
+    margin-left: var(--sidebar-w);
+  }
+}
+
+.side-nav__brand {
+  padding: 0 var(--s-3) var(--s-6);
+}
+
+.side-nav__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.side-nav__bottom {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.side-nav__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: var(--nav-item-h);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font: var(--p-body-strong);
+  text-decoration: none;
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    color var(--d-fast) var(--ease-std);
+}
+
+.side-nav__label {
+  flex: 1 1 auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .side-nav__item:hover {
+    background: var(--sunken);
+    color: var(--ink);
+  }
+}
+
+.side-nav__item[aria-current='page'] {
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+/* Room for the fixed tab bar */
+.shell__main {
+  min-height: 100dvh;
+  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom));
+}
+
+/* Sticky bottom bar (save bar, onboarding primary) */
+.sticky-bar {
+  position: sticky;
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom));
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-6) calc(var(--gutter) * -1) 0;
+  padding: var(--s-3) var(--gutter);
+  background: var(--surface);
+  border-top: var(--b-1);
+  box-shadow: var(--e-1);
+}
+
+.sticky-bar--bare {
+  bottom: 0;
+  padding-bottom: calc(var(--s-3) + var(--safe-bottom));
+}
+
+.sticky-bar__text {
+  flex: 1 1 auto;
+  font: var(--p-small);
+  color: var(--ink-2);
+}
+
+/* Top bar (child practice / play: 56 px, safe-top padded) */
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: calc(var(--s-9) + var(--safe-top));
+  padding: var(--safe-top) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
+  background: var(--bg);
+}
+
+.top-bar__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--k-row);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-bar > .icon-btn:first-child {
+  margin-left: calc((var(--icon-btn) - var(--icon-btn-glyph)) / -2);
+}

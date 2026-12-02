@@ -1,0 +1,324 @@
+/*
+ * Minute Jar base layer: reset, typography, focus, motion preferences, iOS web-app niceties.
+ * DESIGN.md 4, 9, 12.4, 12.5, 16.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  background: var(--bg);
+  /* Sticky bars must never cover the focused element (WCAG 2.4.11). */
+  scroll-padding-top: calc(var(--safe-top) + var(--s-4));
+  scroll-padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--s-4));
+  hanging-punctuation: first;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--body-font);
+  font-synthesis: none;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
+}
+
+:root[data-app='kid'] body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:root[data-app='kid'] input,
+:root[data-app='kid'] textarea,
+:root[data-app='kid'] [data-selectable] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Never italic in the child app (early readers). */
+:root[data-app='kid'] :is(em, i, cite, var, dfn, address) {
+  font-style: normal;
+}
+
+img,
+picture,
+video,
+canvas,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+svg {
+  flex-shrink: 0;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+button:disabled,
+[aria-disabled='true'] {
+  cursor: default;
+}
+
+a {
+  color: var(--primary);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+p,
+li {
+  max-width: var(--measure);
+  text-wrap: pretty;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+  font-weight: inherit;
+  font-size: inherit;
+}
+
+ul[role='list'],
+ol[role='list'] {
+  list-style: none;
+  padding: 0;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+[inert] {
+  pointer-events: none;
+}
+
+::selection {
+  background: var(--primary-tint);
+  color: var(--ink);
+}
+
+/* Focus: 2 px --focus outline, 2 px offset, keyboard only. */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* Typography utilities ---------------------------------------------------- */
+.t-display {
+  font: var(--p-display);
+  letter-spacing: var(--tracking-tight);
+}
+@media (min-width: 1024px) {
+  .t-display {
+    font: var(--p-display-lg);
+    letter-spacing: var(--tracking-tight);
+  }
+}
+.t-title {
+  font: var(--p-title);
+  letter-spacing: var(--tracking-tight);
+}
+.t-h2 {
+  font: var(--p-h2);
+}
+.t-h3 {
+  font: var(--p-h3);
+}
+.t-body {
+  font: var(--p-body);
+}
+.t-body-strong {
+  font: var(--p-body-strong);
+}
+.t-small {
+  font: var(--p-small);
+}
+.t-label {
+  font: var(--p-label);
+}
+.t-stat {
+  font: var(--p-stat);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+}
+.t-stat-lg {
+  font: var(--p-stat-lg);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+}
+.k-jar {
+  font: var(--k-jar);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+}
+.k-title {
+  font: var(--k-title);
+  letter-spacing: var(--tracking-tight);
+}
+.k-title-lg {
+  font: var(--k-title-lg);
+  letter-spacing: var(--tracking-tight);
+}
+.k-h2 {
+  font: var(--k-h2);
+}
+.k-prompt {
+  font: var(--k-prompt);
+  letter-spacing: var(--tracking-tight);
+}
+.k-row {
+  font: var(--k-row);
+}
+.k-body {
+  font: var(--k-body);
+}
+.k-passage {
+  font: var(--k-passage);
+  max-width: var(--measure-passage);
+}
+.k-small {
+  font: var(--k-small);
+}
+.k-chip {
+  font: var(--k-chip);
+}
+.k-clock {
+  font: var(--k-clock);
+  font-variant-numeric: tabular-nums;
+}
+
+.ink-2 {
+  color: var(--ink-2);
+}
+.ink-3 {
+  color: var(--ink-3);
+}
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Layout helpers ---------------------------------------------------------- */
+.page {
+  width: 100%;
+  max-width: calc(var(--content-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-top: max(20px, var(--safe-top));
+  padding-right: max(var(--gutter), var(--safe-right));
+  padding-bottom: calc(var(--s-7) + var(--safe-bottom));
+  padding-left: max(var(--gutter), var(--safe-left));
+}
+
+.stack > * + * {
+  margin-top: var(--stack-gap, var(--s-4));
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap, var(--s-2));
+}
+
+.full-bleed {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+/* Route content fades in (no transform, no route animation). */
+.fade-in {
+  animation: mj-fade var(--d-fast) var(--ease-out) both;
+}
+
+@keyframes mj-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: no transforms, colour/opacity at most --d-fast, jar jumps. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-base: 120ms;
+    --d-sheet: 120ms;
+    --d-sheet-out: 120ms;
+    --d-jar: 0ms;
+    --d-pulse: 0ms;
+    --d-shake: 0ms;
+    --d-highlight: 120ms;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Thin, quiet scrollbars where the platform shows them (desktop). */
+@media (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}

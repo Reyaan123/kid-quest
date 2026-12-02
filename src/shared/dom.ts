@@ -1,3 +1,5 @@
+import { showToast } from './ui/toast'
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 /** Escape text before putting it inside an HTML template. */
@@ -20,35 +22,20 @@ export function find<T extends HTMLElement = HTMLElement>(root: ParentNode, sele
   return node
 }
 
-export function toast(message: string, tone: 'info' | 'good' | 'warn' = 'info'): void {
-  let shelf = document.querySelector<HTMLElement>('.toast-shelf')
-  if (!shelf) {
-    shelf = html('<div class="toast-shelf" role="status" aria-live="polite"></div>')
-    document.body.append(shelf)
-  }
-  const note = html(`<div class="toast toast--${tone}">${esc(message)}</div>`)
-  shelf.append(note)
-  window.setTimeout(() => note.classList.add('toast--leaving'), 2600)
-  window.setTimeout(() => note.remove(), 3100)
+/**
+ * Compatibility wrapper for the old toast API. New code: `showToast` from './ui/toast'
+ * (one toast at a time, optional action). `tone` is ignored: DESIGN 13.12 has a single style.
+ */
+export function toast(message: string, _tone: 'info' | 'good' | 'warn' = 'info'): void {
+  showToast(message)
 }
 
-const CONFETTI_COLORS = ['#e9823a', '#e8b23c', '#7ea575', '#5b9dbb', '#c9575d', '#a9c79f']
-
-export function confetti(count = 60): void {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const layer = html('<div class="confetti" aria-hidden="true"></div>')
-  for (let i = 0; i < count; i++) {
-    const bit = document.createElement('i')
-    bit.style.left = `${Math.random() * 100}%`
-    bit.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length] ?? '#fff'
-    bit.style.animationDelay = `${Math.random() * 0.4}s`
-    bit.style.animationDuration = `${1.6 + Math.random() * 1.4}s`
-    bit.style.setProperty('--spin', `${Math.random() * 720 - 360}deg`)
-    bit.style.setProperty('--drift', `${Math.random() * 160 - 80}px`)
-    layer.append(bit)
-  }
-  document.body.append(layer)
-  window.setTimeout(() => layer.remove(), 3500)
+/**
+ * Retired: DESIGN 9 forbids confetti and particles. Kept as a no-op so old callers compile.
+ * @deprecated
+ */
+export function confetti(_count = 60): void {
+  /* intentionally empty */
 }
 
 /** Fires `onHold` only after the element is pressed for `ms` (keeps small fingers out). */

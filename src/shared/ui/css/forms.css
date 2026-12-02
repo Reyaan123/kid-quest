@@ -1,0 +1,313 @@
+/* DESIGN 13.3 Inputs (text, select, code, time, stepper, textarea) + checkbox/radio */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--label-gap);
+  min-width: 0;
+}
+
+.field__label {
+  font: var(--p-label);
+  color: var(--ink-2);
+}
+
+.field__help {
+  font: var(--p-small);
+  color: var(--ink-3);
+}
+
+.field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-1);
+  font: var(--p-small);
+  color: var(--danger);
+}
+
+.field__error > .icon {
+  margin-top: 2px;
+}
+
+.input {
+  width: 100%;
+  height: var(--input-h);
+  padding: 0 var(--input-px);
+  background: var(--surface);
+  color: var(--ink);
+  border: var(--b-2);
+  border-radius: var(--r-sm);
+  font: var(--p-body);
+  /* 16 px minimum keeps iOS from zooming on focus. */
+  font-size: max(1rem, 16px);
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    border-color var(--d-fast) var(--ease-std),
+    box-shadow var(--d-fast) var(--ease-std);
+}
+
+.input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+/* Focus: 2 px border, no glow. The inset shadow adds the second pixel without shifting layout. */
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.input:disabled,
+.input[aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+:root[data-app='kid'] .input {
+  height: var(--target);
+  font: var(--k-body);
+}
+
+/* Code input: pairing and class codes */
+.input--code {
+  height: var(--code-input-h);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  font: var(--t-code-input);
+  font-variant-numeric: tabular-nums;
+  /* Offset the trailing letter-spacing so the text sits optically centred. */
+  padding-left: calc(var(--input-px) + 0.2em);
+}
+
+:root[data-app='kid'] .input--code {
+  height: var(--code-input-h);
+  font: var(--t-code-input);
+}
+
+.input--code::placeholder {
+  letter-spacing: 0.2em;
+}
+
+/* Time input: native wheel on iOS */
+/* 128 px on iOS; desktop browsers add a picker icon, so the field may grow to fit it. */
+.input--time {
+  width: auto;
+  min-width: var(--time-input-w);
+  max-width: 100%;
+  align-self: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+
+.input--time::-webkit-calendar-picker-indicator {
+  margin-left: var(--s-2);
+  cursor: pointer;
+}
+
+.input--time::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+/* Select: native control, custom chevron */
+.select {
+  position: relative;
+  display: block;
+}
+
+.select > .input {
+  padding-right: calc(var(--input-px) + 28px);
+  cursor: pointer;
+}
+
+.select > .icon {
+  position: absolute;
+  right: var(--input-px);
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+/* Textarea */
+.textarea-wrap {
+  position: relative;
+}
+
+.input--textarea {
+  display: block;
+  height: auto;
+  min-height: var(--textarea-min);
+  padding: var(--s-3) var(--input-px) var(--s-7);
+  resize: vertical;
+  line-height: 1.5rem;
+  field-sizing: content;
+  max-height: 50dvh;
+}
+
+.textarea-count {
+  position: absolute;
+  right: var(--input-px);
+  bottom: var(--s-2);
+  font: var(--p-label);
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.textarea-count--over {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* Stepper: [-] value [+] */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.stepper__btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  background: var(--surface);
+  border: var(--b-2);
+  border-radius: var(--r-md);
+  color: var(--ink);
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    transform var(--d-fast) var(--ease-std);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stepper__btn:hover {
+    background: var(--sunken);
+  }
+}
+
+.stepper__btn:active {
+  background: var(--sunken);
+  transform: scale(0.98);
+}
+
+.stepper__btn[aria-disabled='true'] {
+  opacity: 0.4;
+  transform: none;
+  background: var(--surface);
+}
+
+.stepper__value {
+  min-width: var(--stepper-value-w);
+  text-align: center;
+  font: var(--p-h3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stepper__unit {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* Checkbox and radio: native inputs, restyled */
+.check,
+.radio {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: var(--b-choice);
+  cursor: pointer;
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    border-color var(--d-fast) var(--ease-std);
+}
+
+.check {
+  border-radius: var(--r-sm);
+}
+
+.radio {
+  border-radius: var(--r-full);
+}
+
+.check:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.check:checked::after {
+  content: '';
+  width: 12px;
+  height: 7px;
+  border: solid var(--on-primary);
+  border-width: 0 0 2px 2px;
+  rotate: -45deg;
+  translate: 0 -1px;
+}
+
+.radio:checked {
+  border-color: var(--primary);
+}
+
+.radio:checked::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-full);
+  background: var(--primary);
+}
+
+.check:disabled,
+.radio:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Label + control in one 44 px row (whole row clickable) */
+.choice-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--target);
+  cursor: pointer;
+}
+
+/* Input with a trailing icon button (password show/hide, copy) */
+.input-row {
+  position: relative;
+}
+
+.input-row > .input {
+  padding-right: calc(var(--icon-btn) + var(--s-1));
+}
+
+.input-row > .icon-btn {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+/* Child app: nothing below 15 px. */
+:root[data-app='kid'] .field__label {
+  font: var(--k-chip);
+}
+
+:root[data-app='kid'] :is(.field__help, .field__error) {
+  font: var(--k-small);
+}

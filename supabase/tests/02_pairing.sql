@@ -37,7 +37,7 @@ select is(public.pair_device(lower(current_setting('t.code1')), '  Kid tablet ')
           'right code (any case) pairs the device and returns the child');
 select is((select count(*)::int from public.children), 1, 'paired device sees exactly one child');
 select is((select id from public.children), '11111111-0000-0000-0000-000000000001'::uuid, 'and it is the paired child');
-with u as (update public.children set stars = 999, balance_seconds = 86400 returning 1) select is((select count(*)::int from u), 0, 'device cannot update children directly');
+select throws_ok($$update public.children set stars = 999, balance_seconds = 86400$$, '42501', null, 'device cannot update children directly');
 with d as (delete from public.children returning 1) select is((select count(*)::int from d), 0, 'device cannot delete children');
 select throws_ok($$insert into public.devices (user_id, child_id) values ('c1000000-0000-0000-0000-000000000001', '11111111-0000-0000-0000-000000000002')$$,
                  '42501', null, 'device cannot link itself to another child');

@@ -42,7 +42,7 @@ select is((select settings from public.children where id = '11111111-0000-0000-0
           '{"minutesPerQuest":10,"dailyMaxMinutes":60,"questionsPerQuest":5,"passMark":4,"difficulty":1}'::jsonb,
           'default settings');
 select is((select jsonb_array_length(videos) from public.children where id = '11111111-0000-0000-0000-000000000002'),
-          5, 'default starter videos');
+          0, 'new children start with no videos (the client adds the defaults)');
 select throws_ok($$insert into public.children (owner_id, nickname, avatar)
                    values ('a0000000-0000-0000-0000-000000000001', 'Odd', 'fox')$$,
                  '23514', null, 'avatar must be an accent colour name');

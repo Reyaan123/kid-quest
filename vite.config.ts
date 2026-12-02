@@ -11,6 +11,7 @@ export default defineConfig({
         landing: resolve(root, 'index.html'),
         kid: resolve(root, 'kid/index.html'),
         parent: resolve(root, 'parent/index.html'),
+        styleguide: resolve(root, 'styleguide/index.html'),
       },
     },
   },

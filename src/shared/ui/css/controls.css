@@ -1,0 +1,222 @@
+/* DESIGN 13.4 Segmented control, 13.5 Switch, 13.6 Selectable chips */
+
+.segmented {
+  display: flex;
+  height: var(--seg-h);
+  padding: var(--seg-pad);
+  gap: 0;
+  background: var(--sunken);
+  border-radius: var(--r-md);
+  max-width: 100%;
+}
+
+.segmented__item {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 var(--s-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font: var(--t-segment);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--d-base) var(--ease-std),
+    color var(--d-fast) var(--ease-std),
+    border-color var(--d-base) var(--ease-std);
+}
+
+:root[data-app='kid'] .segmented__item {
+  font: var(--k-chip);
+}
+
+.segmented__item[aria-checked='true'] {
+  background: var(--surface);
+  border: var(--b-1);
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .segmented__item:not([aria-checked='true']):hover {
+    color: var(--ink);
+  }
+}
+
+.segmented__item:focus-visible {
+  outline-offset: 0;
+}
+
+.segmented__item[aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+/* Switch */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  flex-shrink: 0;
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+  transition: background-color var(--d-fast) var(--ease-std);
+}
+
+/* Full-height hit area without changing the drawing. */
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--target) - var(--switch-h)) / -2) calc((var(--target) - var(--switch-w)) / -2);
+  min-width: var(--target);
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: calc((var(--switch-h) - var(--knob)) / 2);
+  left: calc((var(--switch-h) - var(--knob)) / 2);
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: var(--r-full);
+  background: var(--knob-fill);
+  transition: translate var(--d-fast) var(--ease-std);
+}
+
+.switch[aria-checked='true'] {
+  background: var(--primary);
+}
+
+.switch[aria-checked='true']::after {
+  translate: calc(var(--switch-w) - var(--switch-h)) 0;
+}
+
+.switch[aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch::after {
+    transition: none;
+  }
+}
+
+/* Switch row: label left, switch right, 44 px minimum */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--target);
+  cursor: pointer;
+}
+
+.switch-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.switch-row__label {
+  font: var(--row-title);
+}
+
+.switch-row__help {
+  font: var(--row-sub);
+  color: var(--ink-2);
+}
+
+/* Selectable chips (request reasons, school days): role=radio or checkbox */
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.chip-group--stack {
+  flex-direction: column;
+}
+
+.select-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  height: var(--chip-select-h);
+  min-width: var(--chip-select-h);
+  padding: 0 var(--s-4);
+  background: var(--surface);
+  border: var(--b-2);
+  border-radius: var(--r-sm);
+  font: var(--chip-font);
+  color: var(--ink);
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    border-color var(--d-fast) var(--ease-std);
+}
+
+.chip-group--stack > .select-chip {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.select-chip > .icon {
+  display: none;
+  color: var(--primary);
+}
+
+.select-chip[aria-checked='true'] {
+  background: var(--primary-tint);
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.select-chip[aria-checked='true'] > .icon {
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .select-chip:not([aria-checked='true']):hover {
+    background: var(--sunken);
+  }
+}
+
+.select-chip:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .select-chip:active {
+    transform: none;
+  }
+}
+
+/* School days: seven equal cells that fit a phone panel; the 2 px border and tint mark "on". */
+.chip-group--days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--s-1);
+  max-width: calc(7 * var(--chip-select-h) + 6 * var(--s-2));
+}
+
+.chip-group--days > .select-chip {
+  min-width: 0;
+  padding: 0;
+}
+
+.chip-group--days > .select-chip > .icon {
+  display: none;
+}
+
+/* Stacked reasons keep their text still: the check's space is always reserved. */
+.chip-group--stack > .select-chip > .icon {
+  display: block;
+  visibility: hidden;
+}
+
+.chip-group--stack > .select-chip[aria-checked='true'] > .icon {
+  visibility: visible;
+}
