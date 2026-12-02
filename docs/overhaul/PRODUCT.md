@@ -532,7 +532,7 @@ RPCs:
 `set_pause(p_child uuid, p_mode text) returns json` (owner): `p_mode` in `hour` (until now + 1 h), `tomorrow` (next local wake time from the schedule, default 07:00), `indefinite` (until null), `off` (unlock). Sets `locked`, `locked_until`, logs pause/resume, returns the updated child row as json. The parent app uses this instead of updating `locked` directly.
 
 ### 12.11 Read models for the parent app
-- `today_overview() returns json` (grown-up): expires requests and ended pauses for all own children, then returns `[{child: {id, nickname, avatar, settings, schedule, balance_seconds, locked, locked_until}, earned_today_seconds, sets_today, passed_today, correct_today, total_today, played_today_seconds, bonus_today_seconds, status: 'playing'|'practising'|'online'|'offline'|'no_device', status_detail: {title?, subject?}, last_seen, play_state, pending_request, streak_days, recent: [last 3 activity events]}]` ordered by `children.created_at`... (add `created_at timestamptz not null default now()` to children if missing; it is missing today, add it). One round trip for Today.
+- `today_overview() returns json` (grown-up): expires requests and ended pauses for all own children, then returns `[{child: {id, nickname, avatar, settings, schedule, balance_seconds, locked, locked_until}, earned_today_seconds, sets_today, passed_today, correct_today, total_today, played_today_seconds, bonus_today_seconds, status: 'playing'|'practising'|'online'|'offline'|'no_device', status_detail: {title?, subject?}, last_seen, play_state, pending_request, streak_days, recent: [last 3 activity events]}]` ordered by `children.created_at` (new column, 12.13). One round trip for Today.
 - `activity_feed(p_child uuid default null, p_day date default null) returns json` (grown-up): events for one or all own children for the family-local day (default today), newest first, max 300, each with `child_id`, `nickname`. Practice events include `detail` joined from `quest_log`.
 - `weekly_summary(p_child uuid, p_week_start date) returns json` (owner; `p_week_start` must be a Monday else `invalid_input`):
 ```json
@@ -748,7 +748,7 @@ type Visual =
 | logic.deduce | If–then reasoning | 3 |
 | lesson | Teacher lesson | all |
 
-The parent-facing names live in `src/logic/bank/skills.ts` (`SKILL_NAMES: Record<string, string>`); unknown ids display as "Other practice".
+The parent-facing names live in `src/logic/bank/skills.ts` (`SKILL_NAMES: Record<string, string>`); unknown ids display as "Other practice". The same file exports `SKILL_HINTS: Record<string, string>`: one concrete at-home tip per skill (≤ 120 chars, e.g. `math.sub100r`: "Try it with real objects: 52 − 17 is easier with 5 bundles of ten and 2 singles."), shown on the weekly summary under "Worth practising".
 
 ### 14.3 Minimum bank sizes (unit tests enforce them)
 | Bank | K–1 | 2–3 | 4–5 |
