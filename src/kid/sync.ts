@@ -1,40 +1,29 @@
 /**
- * Paired mode: the server owns earned time. This engine keeps a cached copy for
- * offline use, queues finished quests, and batches spent seconds back to the server.
- * Everything with side effects (rpc, storage, clock) is injected so it can be tested.
+ * Paired mode: the server owns earned time. This store keeps a cached copy for offline use,
+ * queues finished sets, batches spent seconds back to the server and relays time requests.
  */
-import { questPassed, starsFor } from '../logic/rewards'
 import { clampInt } from '../logic/sanitize'
-import { DEFAULT_SETTINGS, type StorageLike } from '../logic/store'
-import { codeOf, type KidState, type QuestAward, type QuestStartInfo, type Result } from '../shared/backend'
+import { DEFAULT_SCHEDULE, playState } from '../logic/schedule'
+import { streakWeek } from '../logic/streak'
+import { DEFAULT_SETTINGS, sanitizeSubjects } from '../logic/store'
+import { MAX_QUEUE, unsentSpend, type Outbox, type QueuedQuest } from './cache'
+import { asAvatar, type AskResult, type KidModel, type KidStore, type QuestResult, type QuestStart } from './model'
+import { sanitizeChild, sanitizeRequest, type KidSnapshot, type RequestReason, type TimeRequest } from './state'
 import {
-  MAX_QUEUE,
-  readCache,
-  readOutbox,
-  readOutboxOrNull,
-  sanitizeChild,
-  sanitizeKidState,
-  unsentSpend,
-  writeCache,
-  writeOutbox,
-  type Outbox,
-  type QueuedQuest,
-} from './cache'
-import { asAvatar, type KidModel, type KidStore, type QuestOutcome, type QuestResult, type QuestStart } from './model'
+  codeFrom,
+  createCore,
+  localOutcome,
+  pull,
+  queueSpend,
+  reconcileBalance,
+  replay,
+  sendSpend,
+  snapshotDay,
+  type Core,
+  type SyncDeps,
+} from './syncCore'
 
-export type RpcFn = <T>(name: string, args?: Record<string, unknown>) => Promise<Result<T>>
-
-export interface SyncDeps {
-  readonly rpc: RpcFn
-  readonly storage: StorageLike
-  readonly now: () => Date
-  readonly newId: () => string
-  /** The child this device is paired to; cache and outbox for any other child are ignored. */
-  readonly childId?: string
-  /** The server said this device is no longer paired. Called at most once. */
-  readonly onUnpaired?: () => void
-  readonly queueWaitMs?: number
-}
+export { MAX_SPEND_CHUNK, applyAward, isRetryable, reconcileBalance, type RpcFn, type SyncDeps } from './syncCore'
 
 export interface SyncStatus {
   /** null until the first attempt. */
@@ -54,224 +43,58 @@ export interface PairedStore extends KidStore {
   isRemoteChange(row: unknown): boolean
 }
 
-/** The server caps one spend call at this many seconds. */
-export const MAX_SPEND_CHUNK = 120
-/** How long finishing a quest waits for the network queue before it settles for "saved, will sync". */
+/** How long finishing a set waits for the network queue before it settles for "saved, will sync". */
 export const QUEUE_WAIT_MS = 4_000
-const OFFLINE_NOTICE = 'Connect to the internet to earn screen time.'
-const NOT_COUNTED_NOTICE = 'This practice can’t earn screen time right now. You can still practise for stars.'
-const TOO_BUSY_NOTICE = 'You’ve practised a lot just now. Try again in a little while to earn screen time.'
+const OFFLINE_NOTICE = 'You’re offline. This set is practice only.'
+const NOT_COUNTED_NOTICE = 'This set is practice only. It won’t add minutes.'
+const TOO_BUSY_NOTICE = 'You’ve done lots of sets just now. This one is practice only.'
 
-/**
- * Only coded business errors from the server are permanent. Everything else
- * (offline, Safari "Load failed", 5xx, timeouts) is retried and stays queued.
- */
-export function isRetryable(error: string, code?: string | null): boolean {
-  return (code ?? codeOf(error)) === null
+/** A pending request whose expiry has passed (by the server clock) is expired, whatever the cache says. */
+function liveRequest(r: TimeRequest | null, now: number): TimeRequest | null {
+  if (!r) return null
+  return r.status === 'pending' && Date.parse(r.expiresAt) <= now ? { ...r, status: 'expired' } : r
 }
 
-/** What the child may spend: the server's balance minus seconds not yet reported. Never above the server. */
-export function reconcileBalance(serverBalance: number, pendingSpend: number): number {
-  return Math.max(0, serverBalance - Math.max(0, pendingSpend))
-}
-
-export function utcDay(now: Date): string {
-  return now.toISOString().slice(0, 10)
-}
-
-/** Fold a server award into the cached state (stars, quests, daily total, balance). */
-export function applyAward(state: KidState, award: QuestAward, now: Date): KidState {
-  const day = utcDay(now)
-  const sameDay = state.child.earned_date === day
-  return {
-    ...state,
-    child: {
-      ...state.child,
-      stars: state.child.stars + Math.max(0, award.stars),
-      quests_done: state.child.quests_done + (award.passed ? 1 : 0),
-      balance_seconds: clampInt(award.balance_seconds, 0, 86_400, state.child.balance_seconds),
-      earned_date: day,
-      earned_seconds: (sameDay ? state.child.earned_seconds : 0) + Math.max(0, award.seconds_awarded),
-    },
-  }
-}
-
-export function buildModel(state: KidState | null, outbox: Outbox, now: Date): KidModel {
+export function buildModel(state: KidSnapshot | null, outbox: Outbox, now: Date): KidModel {
   const child = state?.child
-  const today = child?.earned_date === utcDay(now)
+  const offset = state?.serverOffsetMs ?? 0
+  const at = new Date(now.getTime() + offset)
+  const today = state ? snapshotDay(state, now) : ''
+  const earnedToday = child && child.earned_date === today ? child.earned_seconds : 0
+  const balance = reconcileBalance(child?.balance_seconds ?? 0, unsentSpend(outbox))
+  const schedule = child?.schedule ?? DEFAULT_SCHEDULE
+  const timeZone = state?.timeZone ?? 'UTC'
+  const settings = child?.settings ?? DEFAULT_SETTINGS
+  const pending = liveRequest(state?.pendingRequest ?? null, at.getTime())
   return {
+    childId: child?.id ?? '',
     name: child?.nickname ?? '',
     avatar: asAvatar(child?.avatar),
     stars: child?.stars ?? 0,
     questsDone: child?.quests_done ?? 0,
-    balanceSeconds: reconcileBalance(child?.balance_seconds ?? 0, unsentSpend(outbox)),
-    earnedTodaySeconds: today ? (child?.earned_seconds ?? 0) : 0,
-    settings: child?.settings ?? DEFAULT_SETTINGS,
+    balanceSeconds: balance,
+    earnedTodaySeconds: earnedToday,
+    settings,
+    subjects: sanitizeSubjects(settings.subjects),
     videos: child?.videos ?? [],
     lessons: state?.lessons ?? [],
     locked: child?.locked ?? false,
+    lockedUntil: child?.locked_until ?? null,
+    schedule,
+    timeZone,
+    parentName: state?.parentName ?? 'your grown-up',
+    playState: playState({ schedule, locked: child?.locked ?? false, lockedUntil: child?.locked_until ?? null, balanceSeconds: balance, now: at, timeZone }),
+    streakDays: state?.streakDays ?? 0,
+    streakWeek: today
+      ? streakWeek({ today, streakDays: state?.streakDays ?? 0, schoolDays: schedule.schoolDays, passDays: state?.passDays ?? [], passedToday: false })
+      : [],
+    wordList: child?.word_list ?? [],
+    pendingRequest: pending?.status === 'pending' ? pending : null,
+    lastRequest: liveRequest(state?.lastRequest ?? null, at.getTime()),
+    requestsToday: state?.requestsToday ?? 0,
+    serverOffsetMs: offset,
     pendingQuests: outbox.quests.length,
   }
-}
-
-
-interface OutcomeFlags {
-  readonly queued?: boolean
-  readonly rejected?: boolean
-  readonly unrewarded?: boolean
-  readonly tooFast?: boolean
-}
-
-function localOutcome(item: Pick<QueuedQuest, 'correct' | 'total'>, state: KidState | null, flags: OutcomeFlags): QuestOutcome {
-  const settings = state?.child.settings ?? DEFAULT_SETTINGS
-  return {
-    passed: questPassed(item.correct, item.total, settings),
-    stars: starsFor(item.correct, item.total),
-    secondsAwarded: 0,
-    capped: false,
-    queued: flags.queued ?? false,
-    rejected: flags.rejected ?? false,
-    unrewarded: flags.unrewarded ?? false,
-    tooFast: flags.tooFast ?? false,
-  }
-}
-
-type Failed = Extract<Result<unknown>, { ok: false }>
-
-/** Shared mutable pieces of the paired store: cached state, outbox, connectivity. */
-interface Core {
-  readonly deps: SyncDeps
-  readonly net: { online: boolean | null; lastSyncAt: number | null }
-  state(): KidState | null
-  outbox(): Outbox
-  isStopped(): boolean
-  stop(): void
-  setState(next: KidState): void
-  /** Re-reads the stored outbox first, so a second tab's changes are not overwritten. */
-  updateOutbox(change: (current: Outbox) => Outbox): void
-  fail(res: Failed): void
-}
-
-function createCore(deps: SyncDeps): Core {
-  const { storage, childId } = deps
-  let state: KidState | null = readCache(storage, childId)
-  let outbox: Outbox = readOutbox(storage, childId)
-  let stopped = false
-  let unpairedReported = false
-  const net: Core['net'] = { online: null, lastSyncAt: null }
-  return {
-    deps,
-    net,
-    state: () => state,
-    outbox: () => outbox,
-    isStopped: () => stopped,
-    stop() {
-      stopped = true
-    },
-    setState(next) {
-      if (stopped) return
-      state = next
-      writeCache(storage, next)
-    },
-    updateOutbox(change) {
-      if (stopped) return
-      outbox = { ...change(readOutboxOrNull(storage, childId) ?? outbox), childId: childId ?? null }
-      writeOutbox(storage, outbox)
-    },
-    fail(res) {
-      if (isRetryable(res.error, res.code)) net.online = false
-      if ((res.code ?? codeOf(res.error)) === 'not_paired' && !unpairedReported) {
-        unpairedReported = true
-        deps.onUnpaired?.()
-      }
-    },
-  }
-}
-
-/** Move up to one chunk of unsent seconds into a batch with its own id. */
-function takeChunk(newId: () => string): (outbox: Outbox) => Outbox {
-  return (o) => {
-    if (o.inflight || o.pendingSpend <= 0) return o
-    const seconds = Math.min(o.pendingSpend, MAX_SPEND_CHUNK)
-    return { ...o, pendingSpend: o.pendingSpend - seconds, inflight: { batch: newId(), seconds } }
-  }
-}
-
-const clearBatch =
-  (batch: string) =>
-  (o: Outbox): Outbox =>
-    o.inflight?.batch === batch ? { ...o, inflight: null } : o
-
-/** Send spent seconds one chunk at a time; a chunk keeps its batch id until the server confirms it. */
-async function sendSpend(core: Core): Promise<void> {
-  const { rpc, newId } = core.deps
-  while (core.state() && !core.isStopped()) {
-    core.updateOutbox(takeChunk(newId))
-    const sent = core.outbox().inflight
-    if (!sent) return
-    const res = await rpc<number>('spend_time', { p_seconds: sent.seconds, p_batch: sent.batch })
-    if (!res.ok) {
-      if (res.code === 'invalid_input') {
-        core.updateOutbox(clearBatch(sent.batch))
-        continue
-      }
-      return core.fail(res)
-    }
-    core.net.online = true
-    core.updateOutbox(clearBatch(sent.batch))
-    const state = core.state()
-    if (!state) return
-    const balance = typeof res.data === 'number' ? res.data : state.child.balance_seconds - sent.seconds
-    core.setState({ ...state, child: { ...state.child, balance_seconds: clampInt(balance, 0, 86_400, 0) } })
-  }
-}
-
-function awardedOutcome(a: QuestAward): QuestOutcome {
-  return { passed: a.passed, stars: a.stars, secondsAwarded: a.seconds_awarded, capped: a.capped, queued: false, rejected: false, unrewarded: false, tooFast: false }
-}
-
-/** Replay queued quests oldest first. Retryable failures stay queued; coded refusals are dropped. */
-async function replay(core: Core): Promise<Map<string, QuestOutcome>> {
-  const done = new Map<string, QuestOutcome>()
-  for (const item of [...core.outbox().quests]) {
-    if (core.isStopped()) break
-    const res = await core.deps.rpc<QuestAward>('award_quest', { p_quest: item.id, p_correct: item.correct })
-    if (!res.ok && isRetryable(res.error, res.code)) {
-      core.fail(res)
-      return done
-    }
-    core.net.online = true
-    core.updateOutbox((o) => ({ ...o, quests: o.quests.filter((q) => q.id !== item.id) }))
-    if (!res.ok) {
-      core.fail(res)
-      done.set(item.id, localOutcome(item, core.state(), { rejected: true, tooFast: (res.code ?? codeOf(res.error)) === 'too_fast' }))
-      continue
-    }
-    const state = core.state()
-    if (state) core.setState(applyAward(state, res.data, core.deps.now()))
-    done.set(item.id, awardedOutcome(res.data))
-  }
-  return done
-}
-
-async function pull(core: Core): Promise<void> {
-  const res = await core.deps.rpc<unknown>('kid_state')
-  if (!res.ok) return core.fail(res)
-  const fresh = sanitizeKidState(res.data)
-  if (!fresh) return
-  if (core.deps.childId !== undefined && fresh.child.id !== core.deps.childId) return
-  core.net.online = true
-  core.net.lastSyncAt = core.deps.now().getTime()
-  core.setState(fresh)
-}
-
-const REMOTE_FIELDS = ['nickname', 'avatar', 'settings', 'videos', 'balance_seconds', 'stars', 'quests_done', 'locked'] as const
-
-function differsFromCache(state: KidState | null, row: unknown): boolean {
-  const incoming = sanitizeChild(row)
-  if (!incoming) return false
-  if (!state) return true
-  return REMOTE_FIELDS.some((key) => JSON.stringify(incoming[key]) !== JSON.stringify(state.child[key]))
 }
 
 /** Settle with `fallback` if `work` takes longer than `ms`; the work itself keeps running. */
@@ -291,18 +114,67 @@ function raceTimeout<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
   })
 }
 
+interface StartJson {
+  readonly quest_id: string
+  readonly total: number
+}
+
 async function startQuest(core: Core, subject: string, lessonId: string | null): Promise<QuestStart> {
   const fallback = core.state()?.child.settings.questionsPerQuest ?? DEFAULT_SETTINGS.questionsPerQuest
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { questId: null, total: fallback, notice: OFFLINE_NOTICE }
-  const res = await core.deps.rpc<QuestStartInfo>('start_quest', { p_subject: subject, p_lesson: lessonId })
+  const res = await core.deps.rpc<StartJson>('start_quest', { p_subject: subject, p_lesson: lessonId })
   if (res.ok && typeof res.data?.quest_id === 'string' && res.data.quest_id) {
     core.net.online = true
     return { questId: res.data.quest_id, total: clampInt(res.data.total, 1, 20, fallback), notice: null }
   }
-  if (!res.ok) core.fail(res)
-  const code = res.ok ? null : (res.code ?? codeOf(res.error))
+  if (res.ok) return { questId: null, total: fallback, notice: NOT_COUNTED_NOTICE }
+  core.fail(res)
+  const code = codeFrom(res)
+  if (code === 'bedtime' || code === 'subject_off') return { questId: null, total: fallback, notice: null, blocked: code }
   const notice = code === 'rate_limited' ? TOO_BUSY_NOTICE : code === null ? OFFLINE_NOTICE : NOT_COUNTED_NOTICE
   return { questId: null, total: fallback, notice }
+}
+
+async function requestTime(core: Core, minutes: 5 | 10 | 15, reason: RequestReason): Promise<AskResult> {
+  const res = await core.deps.rpc<unknown>('request_time', { p_minutes: minutes, p_reason: reason })
+  if (!res.ok) {
+    core.fail(res)
+    const code = codeFrom(res)
+    if (code === 'not_now' || code === 'daily_limit') return { ok: false, code, error: res.error }
+    return { ok: false, code: code === null ? 'offline' : 'error', error: res.error }
+  }
+  const request = sanitizeRequest(res.data)
+  if (!request) return { ok: false, code: 'error', error: 'Couldn’t send. Try again.' }
+  core.net.online = true
+  const state = core.state()
+  if (state) {
+    const isNew = state.pendingRequest?.id !== request.id && state.lastRequest?.id !== request.id
+    core.setState({ ...state, pendingRequest: request, lastRequest: request, requestsToday: state.requestsToday + (isNew ? 1 : 0) })
+  }
+  return { ok: true, request }
+}
+
+async function cancelRequest(core: Core, id: string): Promise<boolean> {
+  const res = await core.deps.rpc<unknown>('cancel_request', { p_id: id })
+  if (!res.ok) {
+    core.fail(res)
+    if (codeFrom(res) === null) return false
+  }
+  const state = core.state()
+  if (state && state.pendingRequest?.id === id) {
+    const cancelled: TimeRequest = { ...state.pendingRequest, status: 'cancelled' }
+    core.setState({ ...state, pendingRequest: null, lastRequest: cancelled })
+  }
+  return true
+}
+
+const REMOTE_FIELDS = ['nickname', 'avatar', 'settings', 'videos', 'balance_seconds', 'stars', 'quests_done', 'locked', 'locked_until', 'schedule', 'word_list'] as const
+
+function differsFromCache(state: KidSnapshot | null, row: unknown): boolean {
+  const incoming = sanitizeChild(row)
+  if (!incoming) return false
+  if (!state) return true
+  return REMOTE_FIELDS.some((key) => JSON.stringify(incoming[key]) !== JSON.stringify(state.child[key]))
 }
 
 export function createPairedStore(deps: SyncDeps): PairedStore {
@@ -326,32 +198,23 @@ export function createPairedStore(deps: SyncDeps): PairedStore {
       })
     return refreshing
   }
+  const thenNotify = <T>(work: Promise<T>): Promise<T> =>
+    work.then((v) => {
+      notify()
+      return v
+    })
 
   return {
     model: () => buildModel(core.state(), core.outbox(), deps.now()),
     hasData: () => core.state() !== null,
-    status: () => ({
-      online: core.net.online,
-      lastSyncAt: core.net.lastSyncAt,
-      pendingQuests: core.outbox().quests.length,
-      pendingSpend: unsentSpend(core.outbox()),
-    }),
-
+    status: () => ({ online: core.net.online, lastSyncAt: core.net.lastSyncAt, pendingQuests: core.outbox().quests.length, pendingSpend: unsentSpend(core.outbox()) }),
     startQuest: (subject, lessonId) => startQuest(core, subject, lessonId),
-
-    spend(seconds) {
-      const state = core.state()
-      if (seconds <= 0 || !state) return
-      core.updateOutbox((o) => {
-        const room = Math.max(0, state.child.balance_seconds - (o.inflight?.seconds ?? 0))
-        return { ...o, pendingSpend: Math.min(room, o.pendingSpend + Math.floor(seconds)) }
-      })
-    },
+    spend: (seconds, kind, ref) => queueSpend(core, seconds, kind ?? null, ref ?? null),
 
     completeQuest(result: QuestResult) {
       const token = result.questId
       if (!token) return Promise.resolve(localOutcome(result, core.state(), { unrewarded: true }))
-      const item: QueuedQuest = { id: token, subject: result.subject, correct: result.correct, total: result.total, lesson: result.lessonId }
+      const item: QueuedQuest = { id: token, subject: result.subject, correct: result.correct, total: result.total, lesson: result.lessonId, detail: result.detail ?? null }
       // Saved synchronously, before any waiting, so a reload right now cannot lose the result.
       core.updateOutbox((o) => (o.quests.some((q) => q.id === token) ? o : { ...o, quests: [...o.quests, item].slice(-MAX_QUEUE) }))
       const queued = localOutcome(item, core.state(), { queued: true })
@@ -364,7 +227,6 @@ export function createPairedStore(deps: SyncDeps): PairedStore {
     },
 
     flush: () => serial(() => sendSpend(core)),
-
     refresh: () =>
       shared(async () => {
         await replay(core)
@@ -372,15 +234,14 @@ export function createPairedStore(deps: SyncDeps): PairedStore {
         await pull(core)
         notify()
       }),
-
     pull: () =>
       shared(async () => {
         await pull(core)
         notify()
       }),
-
+    requestTime: (minutes, reason) => thenNotify(serial(() => requestTime(core, minutes, reason))),
+    cancelRequest: (id) => thenNotify(serial(() => cancelRequest(core, id))),
     isRemoteChange: (row) => differsFromCache(core.state(), row),
-
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

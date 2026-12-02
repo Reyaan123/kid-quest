@@ -1,0 +1,171 @@
+/* Minute Jar for parents: activity rows, day stepper, child switcher. Tokens only. */
+
+/* ------------------------------------------------------------- activity */
+.pp-acts {
+  list-style: none;
+  padding: 0;
+}
+.pp-act + .pp-act {
+  border-top: var(--b-1);
+}
+.pp-act__row {
+  display: grid;
+  grid-template-columns: 64px 20px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--s-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--s-3) 0;
+  color: var(--ink);
+  text-align: left;
+}
+button.pp-act__row {
+  position: relative;
+  isolation: isolate;
+}
+button.pp-act__row::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--gutter) * -1);
+  z-index: -1;
+  transition: background-color var(--d-fast) var(--ease-std);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.pp-act__row:hover::before {
+    background: var(--sunken);
+  }
+}
+.pp-act__time {
+  color: var(--ink-3);
+  font: var(--p-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-top: 2px;
+}
+.pp-act__day {
+  display: block;
+}
+.pp-act__icon {
+  color: var(--ink-2);
+  padding-top: 2px;
+}
+.pp-act__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pp-act__line {
+  font: var(--p-body);
+  overflow-wrap: anywhere;
+}
+.pp-act__name {
+  font: var(--p-body-strong);
+}
+.pp-act__meta {
+  color: var(--ink-2);
+  font: var(--p-small);
+  font-variant-numeric: tabular-nums;
+}
+.pp-act__chev {
+  color: var(--ink-3);
+  transition: rotate var(--d-fast) var(--ease-std);
+}
+[aria-expanded='true'] > .pp-act__chev {
+  rotate: 180deg;
+}
+.pp-act--compact .pp-act__row {
+  grid-template-columns: 64px 20px minmax(0, 1fr);
+  min-height: 0;
+  padding: var(--s-2) 0;
+}
+.pp-act--compact .pp-act__line {
+  font: var(--p-small);
+}
+.pp-act--compact .pp-act__icon,
+.pp-act--compact .pp-act__time {
+  padding-top: 0;
+}
+
+.pp-act__detail {
+  padding: 0 0 var(--s-3) calc(64px + 20px + 2 * var(--s-3));
+}
+.pp-qs {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+.pp-q {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+.pp-q__mark--ok {
+  color: var(--success);
+}
+.pp-q__mark--bad {
+  color: var(--danger);
+}
+.pp-q__text {
+  display: grid;
+  font: var(--p-small);
+}
+.pp-q__answers {
+  color: var(--ink-2);
+}
+
+.pp-ic--math {
+  color: var(--math);
+}
+.pp-ic--words,
+.pp-ic--spelling {
+  color: var(--words);
+}
+.pp-ic--reading {
+  color: var(--reading);
+}
+.pp-ic--logic,
+.pp-ic--patterns {
+  color: var(--logic);
+}
+.pp-ic--minutes {
+  color: var(--jar-ink);
+}
+:root[data-theme='dark'] :is(.pp-ic--math, .pp-ic--words, .pp-ic--spelling, .pp-ic--reading, .pp-ic--logic, .pp-ic--patterns) {
+  color: var(--ink-2);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-app='parent']:not([data-theme='light']) :is(.pp-ic--math, .pp-ic--words, .pp-ic--spelling, .pp-ic--reading, .pp-ic--logic, .pp-ic--patterns) {
+    color: var(--ink-2);
+  }
+}
+
+.pp-switcher {
+  margin-bottom: var(--s-4);
+}
+.pp-switcher .segmented {
+  max-width: 480px;
+}
+.pp-chip-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline: calc(var(--gutter) * -1);
+  padding-inline: var(--gutter);
+}
+
+.pp-dayrow {
+  display: grid;
+  grid-template-columns: var(--target) minmax(0, 1fr) var(--target);
+  align-items: center;
+  min-height: 48px;
+  margin: 0 calc((var(--icon-btn) - 1.25rem) / -2) var(--s-2);
+}
+.pp-dayrow__title {
+  text-align: center;
+}
+.pp-summary {
+  margin-bottom: var(--s-3);
+  display: grid;
+  gap: var(--s-1);
+}

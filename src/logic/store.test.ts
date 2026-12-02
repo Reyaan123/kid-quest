@@ -10,7 +10,13 @@ function memoryStorage(initial: Record<string, string> = {}): StorageLike & { da
 describe('sanitizeSettings', () => {
   test('clamps out-of-range values', () => {
     const s = sanitizeSettings({ minutesPerQuest: 999, dailyMaxMinutes: -1, questionsPerQuest: 4, passMark: 9, difficulty: 7 })
-    expect(s).toEqual({ minutesPerQuest: 60, dailyMaxMinutes: 5, questionsPerQuest: 4, passMark: 4, difficulty: 3 })
+    expect(s).toEqual({ minutesPerQuest: 60, dailyMaxMinutes: 5, questionsPerQuest: 4, passMark: 4, difficulty: 3, subjects: ['math', 'spelling', 'reading', 'patterns'] })
+  })
+  test('subjects: missing or junk means all four; invalid values are dropped; order is canonical', () => {
+    expect(sanitizeSettings({}).subjects).toEqual(['math', 'spelling', 'reading', 'patterns'])
+    expect(sanitizeSettings({ subjects: 'math' }).subjects).toEqual(['math', 'spelling', 'reading', 'patterns'])
+    expect(sanitizeSettings({ subjects: [] }).subjects).toEqual(['math', 'spelling', 'reading', 'patterns'])
+    expect(sanitizeSettings({ subjects: ['reading', 'bogus', 'math', 'math'] }).subjects).toEqual(['math', 'reading'])
   })
   test('falls back to defaults for junk', () => {
     expect(sanitizeSettings('nope')).toEqual(defaultState().settings)

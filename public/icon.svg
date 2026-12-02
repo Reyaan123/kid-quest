@@ -1,17 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#dbe8d4"/>
-  <path d="M0 360 Q130 290 270 340 T512 320 V512 H0Z" fill="#c9dcbf"/>
-  <path d="M0 420 Q170 360 330 410 T512 400 V512 H0Z" fill="#a9c79f"/>
-  <path d="M104 190 L130 96 L196 160 Z" fill="#e9823a"/>
-  <path d="M408 190 L382 96 L316 160 Z" fill="#e9823a"/>
-  <path d="M126 168 L138 122 L170 156 Z" fill="#f6d3b0"/>
-  <path d="M386 168 L374 122 L342 156 Z" fill="#f6d3b0"/>
-  <ellipse cx="256" cy="270" rx="168" ry="148" fill="#e9823a"/>
-  <path d="M100 290 Q165 392 256 392 Q347 392 412 290 Q347 330 256 330 Q165 330 100 290Z" fill="#fbeee0"/>
-  <circle cx="196" cy="252" r="20" fill="#2f2a24"/>
-  <circle cx="316" cy="252" r="20" fill="#2f2a24"/>
-  <circle cx="203" cy="245" r="6.5" fill="#fff"/>
-  <circle cx="323" cy="245" r="6.5" fill="#fff"/>
-  <ellipse cx="256" cy="326" rx="26" ry="19" fill="#2f2a24"/>
-  <path d="M256 20l12 24 26 4-19 18 5 26-24-13-24 13 5-26-19-18 26-4z" fill="#e8b23c"/>
+  <rect width="512" height="512" fill="#15181C"/>
+  <g transform="translate(256 256) scale(13) translate(-12 -12)">
+    <defs><clipPath id="mj-body"><rect x="4" y="6" width="16" height="16" rx="4"/></clipPath></defs>
+    <rect x="4" y="13" width="16" height="9" fill="#F0A92A" clip-path="url(#mj-body)"/>
+    <line x1="4" y1="13" x2="20" y2="13" stroke="#C98400" stroke-width="1.5" clip-path="url(#mj-body)"/>
+    <rect x="4" y="6" width="16" height="16" rx="4" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <rect x="6" y="2" width="12" height="3" rx="1" fill="#FFFFFF"/>
+  </g>
 </svg>

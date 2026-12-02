@@ -1,123 +1,174 @@
-import { formatClock } from '../logic/rewards'
-import { icon } from '../shared/art'
-import { esc, find, html, toast } from '../shared/dom'
-import { goHome, goPlay, type App } from './app'
-import { lockBadge } from './kidArt'
+/**
+ * Frame for videos and games: shows the jar chip and spends time, but only while the page is visible,
+ * the content is active and play is allowed. Elapsed time uses performance.now() so a throttled timer
+ * can't hand out free minutes. Handles time's up, pauses/play hours starting mid-play, and game idling.
+ */
+import { esc, find, html } from '../shared/dom'
+import { ChevronLeft } from '../shared/icons'
+import { sound } from '../shared/sound'
+import { button, iconButton, jarChip, openSheet, updateJarChip, type SheetController } from '../shared/ui'
+import { goLearn, goPlay, type App } from './app'
+import { canAsk, openAskSheet } from './askTime'
+import type { SpendKind } from './cache'
+import { blockCopy } from './copy'
+import { mountFrame, topBar } from './frame'
 
 const TICK_MS = 500
-const LOW_TIME_SECONDS = 60
+const IDLE_MS = 60_000
 
 export interface FunShell {
-  /** Where the fun app puts its content. */
   readonly body: HTMLElement
-  /** Stop the clock and listeners, and report spent time. */
-  readonly stop: () => void
+  /** Count input for the idle rule (games call this on every tap). */
+  poke(): void
+  stop(): void
 }
 
 export interface FunShellOptions {
   readonly title: string
-  /** Time is only spent while this returns true (e.g. a video is playing). */
+  readonly kind: SpendKind
+  readonly ref: string
+  /** Time is spent only while this returns true (e.g. the video is PLAYING). */
   readonly isActive: () => boolean
-  /** Called once when the time bank hits zero, before the time's-up card shows. */
-  readonly onTimeUp?: () => void
-  readonly onBack?: () => void
-  /** The page was hidden, left, or lost focus: stop anything that keeps playing (e.g. pause the video). */
+  /** Stop anything that keeps playing (pause the video, freeze the game). */
   readonly onSuspend?: () => void
+  /** Games stop the clock after 60 s without input (K7.3). */
+  readonly idle?: boolean
 }
 
-const clockHtml = (seconds: number) => `${icon('clock', 18)}${formatClock(seconds)}`
+type Hold = 'none' | 'timeup' | 'blocked' | 'idle'
 
-/**
- * Frame for every unlocked app: shows the time left and spends it, but only while
- * the page is visible and the app says it is active. Elapsed time is measured with
- * performance.now() so a throttled timer can't hand out free minutes.
- */
-export function mountFunShell(app: App, options: FunShellOptions): FunShell {
-  const view = html(`
-    <main class="shell shell--plain fun-shell">
-      <header class="topbar">
-        <button class="icon-btn" data-back aria-label="Back">${icon('back', 20)}</button>
-        <h1>${esc(options.title)}</h1>
-        <span class="chip chip--time" data-clock aria-live="off">${clockHtml(app.store.model().balanceSeconds)}</span>
-      </header>
-      <section class="fun-body"></section>
-    </main>`)
-  const clock = find(view, '[data-clock]')
-  const body = find(view, '.fun-body')
+export function mountFunShell(app: App, o: FunShellOptions): FunShell {
+  const m = app.store.model()
+  const cap = m.settings.dailyMaxMinutes
+  const back = iconButton({ icon: ChevronLeft, label: 'Back', attrs: { 'data-back': '' } })
+  const body = html('<div class="kid-fun"></div>')
+  const { frame, cleanup } = mountFrame(app, body, { topBar: topBar(back, esc(o.title), jarChip(m.balanceSeconds, cap)), pageClass: 'kid-page--fun' })
+  const chipEl = find(frame, '.jar-chip')
   let last = performance.now()
   let carryMs = 0
-  let finished = false
+  let lastInput = performance.now()
+  let hold: Hold = 'none'
+  let sheet: SheetController | null = null
+
+  const release = () => {
+    hold = 'none'
+    const s = sheet
+    sheet = null
+    void s?.close()
+    last = performance.now()
+    lastInput = last
+  }
+
+  const holdWith = (kind: Hold, title: string, markup: string, dismissible = false) => {
+    o.onSuspend?.()
+    void app.store.flush()
+    hold = kind
+    sheet = openSheet({ title, body: markup, dismissible, onClose: () => kind === 'idle' && hold === 'idle' && release() })
+    sheet.body.querySelector('[data-practice]')?.addEventListener('click', () => {
+      release()
+      goLearn(app)
+    })
+    sheet.body.querySelector('[data-ask]')?.addEventListener('click', () => openAskSheet(app))
+    sheet.body.querySelector('[data-keep]')?.addEventListener('click', () => {
+      lastInput = performance.now()
+      release()
+    })
+  }
 
   const timeUp = () => {
-    finished = true
-    window.clearInterval(interval)
-    options.onTimeUp?.()
-    void app.store.flush()
-    view.append(
-      html(`
-      <div class="overlay" role="dialog" aria-modal="true" aria-labelledby="timeup-h">
-        <div class="sheet pop-in center">
-          <div class="sheet-avatar">${lockBadge(64)}</div>
-          <h2 id="timeup-h">Screen time is up</h2>
-          <p class="muted">Finish another practice session to earn more.</p>
-          <button class="btn btn--primary btn--block" data-home>Back to practice</button>
-        </div>
-      </div>`),
-    )
-    find(view, '[data-home]').addEventListener('click', () => goHome(app))
+    sound.play('timeUp')
+    const now = app.store.model()
+    const ask = canAsk(now) ? button({ label: 'Ask for more time', variant: 'secondary', size: 'L', block: true, attrs: { 'data-ask': '' } }) : ''
+    holdWith('timeup', 'Your jar is empty', `<p class="sheet__line">Practice to add more minutes.</p><div class="btn-stack sheet__actions">${button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } })}${ask}</div>`)
+  }
+
+  const blocked = () => {
+    const now = app.store.model()
+    const copy = blockCopy(now.playState, now.parentName, now.timeZone, now.settings.minutesPerQuest)
+    holdWith('blocked', copy?.title ?? 'Play is paused', `<p class="sheet__line">${esc(copy?.line ?? '')}</p><div class="sheet__actions">${button({ label: 'Back to practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } })}</div>`)
+  }
+
+  const idle = () =>
+    holdWith('idle', 'Still playing?', `<p class="sheet__line">Your time is paused.</p><div class="sheet__actions">${button({ label: 'Keep playing', variant: 'primary', size: 'L', block: true, attrs: { 'data-keep': '' } })}</div>`, true)
+
+  /** Decide whether play may continue; open the matching sheet when not. Returns true when spending may happen. */
+  const check = (): boolean => {
+    const now = app.store.model()
+    if (now.playState.block === 'bedtime') {
+      app.go({ name: 'bedtime' })
+      return false
+    }
+    const out = now.balanceSeconds <= 0
+    const other = !now.playState.canPlay && !out
+    if (hold === 'timeup' && !out && now.playState.canPlay) release()
+    if (hold === 'blocked' && now.playState.canPlay) release()
+    if (hold !== 'none') return false
+    if (other) blocked()
+    else if (out) timeUp()
+    return hold === 'none'
   }
 
   const tick = () => {
     const now = performance.now()
     const delta = Math.min(now - last, 2 * TICK_MS)
     last = now
-    if (finished || document.visibilityState !== 'visible' || !options.isActive()) return
-    if (app.store.model().locked) {
-      toast('Screen time is paused.', 'warn')
-      goPlay(app)
-      return
-    }
+    if (!check()) return
+    if (o.idle && now - lastInput > IDLE_MS) return idle()
+    if (document.visibilityState !== 'visible' || !o.isActive()) return
     carryMs += delta
     const whole = Math.floor(carryMs / 1000)
     if (whole > 0) {
       carryMs -= whole * 1000
-      app.store.spend(whole)
+      app.store.spend(whole, o.kind, o.ref)
     }
     const left = app.store.model().balanceSeconds
-    clock.innerHTML = clockHtml(left)
-    clock.classList.toggle('chip--low', left <= LOW_TIME_SECONDS)
-    if (left <= 0) timeUp()
+    if (left <= 60 && left > 0) sound.play('warn')
+    updateJarChip(chipEl, left, cap)
   }
 
   const interval = window.setInterval(tick, TICK_MS)
-  const suspend = () => options.onSuspend?.()
+  const suspend = () => o.onSuspend?.()
   const onHidden = () => {
-    if (document.visibilityState === 'hidden') suspend()
+    if (document.visibilityState === 'hidden') {
+      suspend()
+      void app.store.flush()
+    }
   }
   // Clicking into the YouTube iframe also blurs the window; only a real focus loss should pause.
   const onBlur = () =>
     window.setTimeout(() => {
       if (!(document.activeElement instanceof HTMLIFrameElement)) suspend()
     }, 0)
+  const unsubscribe = app.store.onChange(() => {
+    if (hold !== 'none') check()
+    updateJarChip(chipEl, app.store.model().balanceSeconds, cap)
+  })
   document.addEventListener('visibilitychange', onHidden)
   window.addEventListener('pagehide', suspend)
   window.addEventListener('blur', onBlur)
-  find(view, '[data-back]').addEventListener('click', () => (options.onBack ? options.onBack() : goPlay(app)))
-  app.root.replaceChildren(view)
-  if (app.store.model().balanceSeconds <= 0) timeUp()
+  find(frame, '[data-back]').addEventListener('click', () => goPlay(app))
+  check()
 
   return {
     body,
+    poke: () => {
+      lastInput = performance.now()
+    },
     stop: () => {
       window.clearInterval(interval)
+      unsubscribe()
       document.removeEventListener('visibilitychange', onHidden)
       window.removeEventListener('pagehide', suspend)
       window.removeEventListener('blur', onBlur)
-      // Count the part of a second that was watched but not yet billed (half a second or more rounds up).
+      const s = sheet
+      sheet = null
+      void s?.close()
+      // Bill the part of a second that was used but not yet counted (half a second or more rounds up).
       const leftover = Math.round(carryMs / 1000)
       carryMs = 0
-      if (!finished && leftover > 0) app.store.spend(leftover)
+      if (hold === 'none' && leftover > 0) app.store.spend(leftover, o.kind, o.ref)
       void app.store.flush()
+      cleanup()
     },
   }
 }

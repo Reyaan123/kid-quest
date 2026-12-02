@@ -1,4 +1,4 @@
-import type { AppState, Difficulty, Settings, Video } from './types'
+import { ALL_SUBJECTS, type AppState, type Difficulty, type Settings, type Subject, type Video } from './types'
 import { STARTER_VIDEOS } from './content'
 import { sanitizeLessons } from './lessons'
 import { clampInt, cleanText, isRecord } from './sanitize'
@@ -21,6 +21,14 @@ export const DEFAULT_SETTINGS: Settings = {
   questionsPerQuest: 5,
   passMark: 4,
   difficulty: 1,
+  subjects: ALL_SUBJECTS,
+}
+
+/** 1–4 distinct known subjects, in catalogue order; anything missing or invalid means all four. */
+export function sanitizeSubjects(raw: unknown): readonly Subject[] {
+  if (!Array.isArray(raw)) return ALL_SUBJECTS
+  const picked = ALL_SUBJECTS.filter((s) => raw.includes(s))
+  return picked.length > 0 ? picked : ALL_SUBJECTS
 }
 
 export function defaultState(): AppState {
@@ -48,6 +56,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     questionsPerQuest,
     passMark: clampInt(r.passMark, 1, questionsPerQuest, Math.min(d.passMark, questionsPerQuest)),
     difficulty: clampInt(r.difficulty, 1, 3, d.difficulty) as Difficulty,
+    subjects: sanitizeSubjects(r.subjects),
   }
 }
 

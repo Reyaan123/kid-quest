@@ -1,0 +1,10 @@
+/*
+ * Child app styles. Layout and screen composition only: every colour, size, radius, shadow and
+ * duration comes from src/shared/ui/tokens.css (DESIGN 4-12).
+ */
+@import './layout.css';
+@import './home.css';
+@import './practice.css';
+@import './play.css';
+@import './games.css';
+@import './sheets.css';

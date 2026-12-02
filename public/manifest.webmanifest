@@ -1,15 +1,17 @@
 {
-  "name": "Kid Quest",
-  "short_name": "Kid Quest",
-  "description": "Finish learning quests to unlock videos and games.",
-  "start_url": "./",
-  "scope": "./",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone"],
+  "name": "Minute Jar",
+  "short_name": "Minute Jar",
+  "description": "Practice adds minutes to your jar. Videos and games use them up.",
+  "id": "./kid/",
+  "start_url": "./kid/",
+  "scope": "./kid/",
+  "display": "standalone",
   "orientation": "any",
-  "background_color": "#fbf7ef",
-  "theme_color": "#7ea575",
+  "background_color": "#F5F6F3",
+  "theme_color": "#F5F6F3",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

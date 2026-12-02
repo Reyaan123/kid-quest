@@ -1,149 +1,152 @@
+/** Child app entry: boot, the router and its gates, live re-rendering, the local schedule clock. */
 import '../shared/theme.css'
-import './style.css'
+import './css/kid.css'
 import { isConfigured, rpc, supabase } from '../shared/backend'
-import { icon } from '../shared/art'
-import { find, html, toast } from '../shared/dom'
-import { goHome, type App, type Cleanup, type View } from './app'
+import { find, html } from '../shared/dom'
+import { sound } from '../shared/sound'
+import { button, initUi, jarGlyph, showToast } from '../shared/ui'
+import { gate, goLearn, isLiveView, type App, type Cleanup, type DeviceAccess, type View } from './app'
+import { renderBedtime } from './bedtime'
 import { clearCache } from './cache'
-import { DEFAULT_DEVICE, DEVICE_KEY, loadDevice, resolveStartMode, saveDevice, type DeviceConfig } from './device'
-import { renderGame } from './games'
+import { kidDemo, type KidDemo } from './demo'
+import { DEFAULT_DEVICE, DEVICE_KEY, loadDevice, resolveStartMode, saveDevice } from './device'
 import { renderHome } from './home'
-import { renderLink } from './link'
-import { createLocalStore } from './localStore'
-import type { KidStore } from './model'
+import { renderLink, renderInstall, shouldInstallFirst } from './link'
+import { renderPairs } from './pairs'
 import { startPairedStore } from './pairedRuntime'
-import { renderParent } from './parent'
-import { renderLessons, renderPlay } from './play'
-import { renderQuest } from './quest'
-import { renderDevicePin, renderSetup } from './setup'
+import { renderPinSetup } from './pinSetup'
+import { renderPlay } from './play'
 import type { PairedStore } from './sync'
-import { renderPlayer, renderVideoList } from './videos'
+import { renderToggle } from './toggle'
 
-function render(app: App, view: View): Cleanup {
-  switch (view.name) {
-    case 'setup':
-      return renderSetup(app)
-    case 'devicePin':
-      return renderDevicePin(app)
-    case 'tab':
-      return view.tab === 'home' ? renderHome(app) : view.tab === 'play' ? renderPlay(app) : renderLessons(app)
-    case 'quest':
-      return renderQuest(app, view.source)
-    case 'videos':
-      return renderVideoList(app)
-    case 'player':
-      return renderPlayer(app, view.video)
-    case 'game':
-      return renderGame(app, view.game)
-    case 'parent':
-      return renderParent(app)
+/** The local schedule clock: play hours and bedtime change on their own (K9.3). */
+const SCHEDULE_TICK_MS = 30_000
+const BOOT_TIMEOUT_MS = 12_000
+
+/** Mount a screen whose code loads on first use (the player and the question banks stay out of the first load). */
+function lazy(load: () => Promise<(app: App) => Cleanup>, app: App): Cleanup {
+  let stop: Cleanup = () => undefined
+  let cancelled = false
+  void load().then(
+    (renderer) => {
+      if (!cancelled) stop = renderer(app)
+    },
+    () => {
+      if (!cancelled) showToast('Couldn’t open that. Check the internet and try again.')
+    },
+  )
+  return () => {
+    cancelled = true
+    stop()
   }
 }
 
-const isFunView = (view: View): boolean => view.name === 'videos' || view.name === 'player' || view.name === 'game'
+function render(app: App, view: View): Cleanup {
+  switch (view.name) {
+    case 'pin':
+      return renderPinSetup(app)
+    case 'learn':
+      return renderHome(app)
+    case 'play':
+      return renderPlay(app)
+    case 'practice':
+      return lazy(() => import('./practice').then((m) => (a: App) => m.renderPractice(a, view.source)), app)
+    case 'player':
+      return lazy(() => import('./player').then((m) => (a: App) => m.renderPlayer(a, view.video)), app)
+    case 'game':
+      return view.game === 'pairs' ? renderPairs(app) : renderToggle(app)
+    case 'bedtime':
+      return renderBedtime(app)
+  }
+}
 
-function createDeviceAccess(): App['device'] {
+function createDeviceAccess(): DeviceAccess {
   return {
     get: () => loadDevice(window.localStorage) ?? DEFAULT_DEVICE,
     set(change) {
       const next = change(loadDevice(window.localStorage) ?? DEFAULT_DEVICE)
-      if (!saveDevice(window.localStorage, next)) toast('This browser isn’t saving settings (private mode?).', 'warn')
+      if (!saveDevice(window.localStorage, next)) showToast('This browser isn’t saving settings.')
       return next
     },
   }
 }
 
-interface Parts {
-  readonly root: HTMLElement
-  readonly store: KidStore
-  readonly local: App['local']
-  readonly paired: PairedStore | null
-  readonly device: App['device']
-}
+/** Live signature: re-render a tab only when something it shows changed. */
+const signature = (app: App): string => JSON.stringify({ m: app.store.model(), online: app.online() })
 
-function createApp(parts: Parts): App {
-  const mode = parts.paired ? 'paired' : 'standalone'
+function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null): App {
+  const device = createDeviceAccess()
   let cleanup: Cleanup = () => undefined
-  let current: View = { name: 'tab', tab: 'home' }
-
-  const needsPin = (): boolean => (parts.paired ? !parts.device.get().pinHash : !parts.local?.state().pinHash)
+  let current: View = { name: 'learn' }
+  let lastSig = ''
+  const hasPin = () => demo !== null || Boolean(device.get().pinHash)
 
   const app: App = {
-    ...parts,
-    mode,
+    root,
+    store,
+    device,
+    demo,
+    current: () => current,
+    online: () => navigator.onLine && store.status().online !== false,
     go(requested) {
       cleanup()
-      let view = requested
-      if (needsPin() && view.name !== 'setup' && view.name !== 'devicePin') view = { name: mode === 'paired' ? 'devicePin' : 'setup' }
-      if (isFunView(view)) {
-        const model = parts.store.model()
-        if (model.locked || model.balanceSeconds <= 0) view = { name: 'tab', tab: 'play' }
-      }
-      current = view
-      cleanup = render(app, view)
+      const m = store.model()
+      current = gate(requested, hasPin(), m.playState.block, m.playState.canPlay)
+      lastSig = signature(app)
+      cleanup = render(app, current)
       window.scrollTo(0, 0)
+      requestAnimationFrame(() => (root.querySelector<HTMLElement>('h1[tabindex="-1"]') ?? null)?.focus({ preventScroll: true }))
     },
     dispose() {
       cleanup()
-      parts.store.stop()
+      window.clearInterval(clock)
+      window.removeEventListener('online', onNetwork)
+      window.removeEventListener('offline', onNetwork)
+      store.stop()
     },
     async unlink() {
       app.dispose()
       clearCache(window.localStorage)
       window.localStorage.removeItem(DEVICE_KEY)
-      const told = await tellServerUnpaired()
-      boot(told ? '' : 'This device was unlinked here, but the server could not be told. A grown-up can remove it in the Grown-ups app.')
+      const res = await rpc<unknown>('unpair_self')
+      try {
+        await supabase()?.auth.signOut({ scope: 'local' })
+      } catch {
+        /* already forgotten here */
+      }
+      boot(res.ok || res.code === 'not_paired' ? '' : 'This device was unlinked here, but the server didn’t hear it. A grown-up can remove it in their app.')
     },
   }
 
-  // Re-draw a main tab when fresh data arrives, without jumping the scroll position.
-  let lastSignature = JSON.stringify(parts.store.model())
-  parts.store.onChange(() => {
-    const signature = JSON.stringify(parts.store.model())
-    if (signature === lastSignature || current.name !== 'tab') return
-    lastSignature = signature
+  /** Re-render live views in place when data, the network or the schedule changed. */
+  const rerender = () => {
+    const next = gate(current, hasPin(), store.model().playState.block, store.model().playState.canPlay)
+    if (next.name !== current.name && (isLiveView(current) || next.name === 'bedtime')) return app.go(next)
+    if (!isLiveView(current) || document.querySelector('.sheet-layer')) return
+    const sig = signature(app)
+    if (sig === lastSig) return
     const scroll = window.scrollY
     app.go(current)
     window.scrollTo(0, scroll)
-  })
+  }
+  const onNetwork = () => rerender()
+  store.onChange(rerender)
+  const clock = window.setInterval(rerender, SCHEDULE_TICK_MS)
+  window.addEventListener('online', onNetwork)
+  window.addEventListener('offline', onNetwork)
   return app
 }
 
-function statusScreen(root: HTMLElement, title: string, message: string, actions: string): HTMLElement {
+function statusScreen(root: HTMLElement, title: string, line: string, actions = ''): HTMLElement {
   const view = html(`
-    <main class="center-screen">
-      <section class="welcome-card card pop-in center">
-        <div class="welcome-art"><span class="brand-mark">${icon('spark', 36)}</span></div>
-        <h1>${title}</h1>
-        <p class="muted" data-msg>${message}</p>
-        ${actions}
-      </section>
+    <main class="page kid-page kid-page--narrow kid-center fade-in" aria-busy="${actions ? 'false' : 'true'}">
+      <div class="kid-center__brand">${jarGlyph(actions ? 0.56 : 0, 48)}</div>
+      <h1 class="k-title" tabindex="-1">${title}</h1>
+      <p class="k-body ink-2">${line}</p>
+      ${actions ? `<div class="btn-stack">${actions}</div>` : ''}
     </main>`)
   root.replaceChildren(view)
   return view
-}
-
-function bootStandalone(root: HTMLElement): void {
-  const device = createDeviceAccess()
-  const local = createLocalStore({
-    storage: window.localStorage,
-    avatar: () => device.get().avatar,
-    onSaveFailed: () => toast('This browser isn’t saving progress (private mode?).', 'warn'),
-  })
-  if (local.recovered) toast('Saved progress couldn’t be read, so we started fresh.', 'warn')
-  goHome(createApp({ root, store: local, local, paired: null, device }))
-}
-
-/** Tell the server this device is gone; never blocks leaving the app. Returns false if it could not. */
-async function tellServerUnpaired(): Promise<boolean> {
-  const res = await rpc<unknown>('unpair_self')
-  const told = res.ok || res.code === 'not_paired'
-  try {
-    await supabase()?.auth.signOut({ scope: 'local' })
-  } catch {
-    /* the pairing is already forgotten on this device */
-  }
-  return told
 }
 
 /** The server no longer knows this device: forget everything and ask for a new link. */
@@ -158,62 +161,67 @@ function forgetPairing(app: App | null, store: PairedStore, notice: string): voi
   boot(notice)
 }
 
-const BOOT_TIMEOUT_MS = 12_000
-const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
-
-function waitingScreen(root: HTMLElement): HTMLElement {
-  return statusScreen(root, 'Getting your quests ready', 'One moment...', '')
-}
-
-function failureScreen(root: HTMLElement, onRetry: () => void, onRelink: () => void): void {
-  const view = statusScreen(
-    root,
-    'Getting your quests ready',
-    'We couldn’t reach the server. Check the internet connection and try again.',
-    '<div class="stack"><button class="btn btn--primary" data-retry>Try again</button><button class="link-btn" data-relink>Link to a different parent</button></div>',
-  )
-  find(view, '[data-retry]').addEventListener('click', onRetry)
-  find(view, '[data-relink]').addEventListener('click', onRelink)
-}
-
-function bootPaired(root: HTMLElement, childId: string): void {
-  const device = createDeviceAccess()
+function bootPaired(root: HTMLElement, childId: string, demo: KidDemo | null): void {
   let app: App | null = null
-  const paired: PairedStore = startPairedStore(childId, () => forgetPairing(app, paired, 'This device was unlinked by a parent. Ask them for a new code.'))
+  const store: PairedStore = startPairedStore(childId, () => forgetPairing(app, store, 'This device was unlinked. Ask your grown-up for a new code.'))
   const launch = () => {
-    app = createApp({ root, store: paired, local: null, paired, device })
-    goHome(app)
+    app = createApp(root, store, demo)
+    goLearn(app)
+    // Warm the practice code so it is cached for offline sets (the service worker keeps it).
+    window.setTimeout(() => void import('./practice').catch(() => undefined), 1500)
   }
-  if (paired.hasData()) {
+  if (store.hasData()) {
     launch()
-    paired.refresh().catch(() => undefined)
+    store.refresh().catch(() => undefined)
     return
   }
-  // First boot: no cache yet. Retrying reuses this one store instead of starting another.
   const relink = () => {
-    paired.stop()
+    store.stop()
     window.localStorage.removeItem(DEVICE_KEY)
     boot()
   }
-  const attempt = () => {
-    waitingScreen(root)
-    const pending = paired.refresh()
+  const tryBoot = () => {
+    statusScreen(root, 'Getting things ready', 'One moment.')
+    const pending = store.refresh()
     void pending.then(() => {
-      if (!app && paired.hasData()) launch()
+      if (!app && store.hasData()) launch()
     })
-    void Promise.race([pending, wait(BOOT_TIMEOUT_MS)]).then(() => {
-      if (!app && !paired.hasData()) failureScreen(root, attempt, relink)
+    const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, BOOT_TIMEOUT_MS))
+    void Promise.race([pending, timeout]).then(() => {
+      if (app || store.hasData()) return
+      const view = statusScreen(
+        root,
+        'Couldn’t reach the server',
+        'Check the Wi-Fi and try again.',
+        button({ label: 'Try again', variant: 'primary', size: 'L', block: true, attrs: { 'data-retry': '' } }) +
+          button({ label: 'Link to a different family', variant: 'quiet', attrs: { 'data-relink': '' } }),
+      )
+      find(view, '[data-retry]').addEventListener('click', tryBoot)
+      find(view, '[data-relink]').addEventListener('click', relink)
     })
   }
-  attempt()
+  tryBoot()
 }
 
+let stopLink: () => void = () => undefined
+
 function boot(notice = ''): void {
+  stopLink()
   const root = find(document, '#app')
-  const device: DeviceConfig | null = loadDevice(window.localStorage)
-  const mode = resolveStartMode(isConfigured(), device)
-  if (mode === 'link') {
-    renderLink(
+  const demo = kidDemo()
+  let device = loadDevice(window.localStorage)
+  // The demo's kid session starts linked to a sample child: adopt it.
+  if (demo?.childId && (!device || device.mode !== 'paired')) {
+    device = saveDevice(window.localStorage, { ...DEFAULT_DEVICE, ...device, mode: 'paired', childId: demo.childId }) ? loadDevice(window.localStorage) : device
+  }
+  const mode = resolveStartMode(isConfigured() && supabase() !== null, device)
+  if (mode === 'unavailable') {
+    statusScreen(root, 'Minute Jar isn’t set up yet', 'This copy of the app has no server to link to.')
+    return
+  }
+  if (mode === 'paired' && device?.childId) return bootPaired(root, device.childId, demo)
+  const link = () => {
+    stopLink = renderLink(
       root,
       {
         onPaired(childId) {
@@ -221,20 +229,22 @@ function boot(notice = ''): void {
           boot()
         },
       },
+      demo,
       notice,
     )
-    return
   }
-  if (mode === 'paired' && device?.childId) bootPaired(root, device.childId)
-  else bootStandalone(root)
+  if (!demo && shouldInstallFirst()) renderInstall(root, link)
+  else link()
 }
 
 function registerServiceWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('../sw.js').catch(() => toast('Offline mode is not available.', 'warn'))
+    navigator.serviceWorker.register('../sw.js').catch(() => undefined)
   })
 }
 
+initUi('kid')
+sound.installUnlock()
 boot()
 registerServiceWorker()

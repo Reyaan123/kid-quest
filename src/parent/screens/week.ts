@@ -1,0 +1,145 @@
+/**
+ * Weekly summary (P8, DESIGN 14.9): real totals against last week, a per-day chart, subjects,
+ * the weakest skills with an at-home tip, most watched videos, requests and the streak.
+ */
+import { esc } from '../../shared/dom'
+import { BookOpen, Calculator, CalendarDays, ChevronLeft, ChevronRight, School, Shapes, SpellCheck, icon, type IconNode } from '../../shared/icons'
+import { bindRadioGroup, emptyState, iconButton, list, listRow, progressBar, sectionHeader, stat } from '../../shared/ui'
+import type { Mount } from '../app/session'
+import * as api from '../data/api'
+import { thumbnailUrl } from '../../logic/youtube'
+import { addDays, durationText, localDay, mondayOf, percentText, weekRange } from '../lib/format'
+import type { SubjectOrLesson, WeeklySummary } from '../lib/model'
+import { routeHash } from '../lib/route'
+import { SUBJECT_NAMES } from '../lib/rules'
+import { skillHint, skillName } from '../lib/skills'
+import { accuracyDelta, deltaText, hasPractice, requestsLine, streakLine, worthPractising } from '../lib/week'
+import { childSwitcher } from './activity'
+import { bindChart, dayChart } from './parts/dayChart'
+import { header, mountSkeleton, showError, whenFamily } from './common'
+
+const WEEKS_BACK = 16
+
+const SUBJECT_ICON: Record<SubjectOrLesson, IconNode> = { math: Calculator, spelling: SpellCheck, reading: BookOpen, patterns: Shapes, lesson: School }
+
+function stats(w: WeeklySummary): string {
+  const t = w.totals
+  const p = w.prevTotals
+  const delta = (s: string | null) => (w.hasPrevData && s ? `<span class="pp-delta">${esc(s)}</span>` : '')
+  const pct = percentText(t.correct, t.total)
+  const cell = (inner: string, d: string) => `<div class="pp-statcell">${inner}${d}</div>`
+  return (
+    `<div class="stat-grid pp-week__stats">` +
+    cell(stat({ label: 'Practice sets', value: t.sets ? `${t.passed} of ${t.sets}` : null, sub: t.sets ? 'passed' : 'No sets yet' }), delta(deltaText(t.sets, p.sets, 'count'))) +
+    cell(stat({ label: 'Accuracy', value: pct, sub: t.total ? `${t.correct} of ${t.total} right` : 'No answers yet' }), delta(accuracyDelta(w))) +
+    cell(stat({ label: 'Earned', value: durationText(t.earnedS), sub: t.givenS ? `+${durationText(t.givenS)} given` : 'Nothing given' }), delta(deltaText(t.earnedS, p.earnedS, 'seconds'))) +
+    cell(stat({ label: 'Played', value: durationText(t.playedS) }), delta(deltaText(t.playedS, p.playedS, 'seconds'))) +
+    `</div>`
+  )
+}
+
+function subjects(w: WeeklySummary): string {
+  if (w.subjects.length === 0) return ''
+  const rows = w.subjects
+    .map((s) => {
+      const pct = percentText(s.correct, s.total)
+      const bar = s.total ? progressBar({ value: s.correct, max: s.total, label: `${SUBJECT_NAMES[s.subject]} accuracy`, valueText: `${s.correct} of ${s.total} right` }) : ''
+      return `<tr><th scope="row"><span class="pp-subj">${icon(SUBJECT_ICON[s.subject], { size: 20 })}${esc(SUBJECT_NAMES[s.subject])}</span></th><td class="tnum">${s.sets}</td><td><span class="pp-acc"><span class="tnum">${esc(pct ?? '—')}</span>${bar}</span></td></tr>`
+    })
+    .join('')
+  return `<section class="section">${sectionHeader({ title: 'By subject' })}<table class="pp-table"><thead><tr><th scope="col">Subject</th><th scope="col">Sets</th><th scope="col">Accuracy</th></tr></thead><tbody>${rows}</tbody></table></section>`
+}
+
+function skills(w: WeeklySummary): string {
+  const top = worthPractising(w)
+  const none = w.skills.length ? 'No skill stands out this week. Everything practised was at least 90% right.' : 'Not enough practice this week to point out skills.'
+  const inner = top.length
+    ? `<ul class="list" role="list">${top
+        .map((s) => {
+          const hint = skillHint(s.skill)
+          return `<li><div class="list-row pp-skill"><span class="list-row__text"><span class="list-row__title">${esc(skillName(s.skill))}</span><span class="list-row__sub">${esc(`${s.correct} of ${s.total} right`)}</span>${hint ? `<span class="pp-hint">${esc(hint)}</span>` : ''}</span></div></li>`
+        })
+        .join('')}</ul>`
+    : `<p class="ink-2">${esc(none)}</p>`
+  return `<section class="section">${sectionHeader({ title: 'Worth practising' })}${inner}</section>`
+}
+
+function videos(w: WeeklySummary): string {
+  if (w.videos.length === 0) return ''
+  const rows = w.videos.map((v) =>
+    listRow({
+      title: v.title,
+      value: durationText(v.seconds),
+      lead: `<img class="pp-thumb pp-thumb--sm" src="${esc(thumbnailUrl(v.id))}" alt="" loading="lazy" width="64" height="36">`,
+    }),
+  )
+  return `<section class="section">${sectionHeader({ title: 'Most watched' })}${list(rows)}</section>`
+}
+
+function weekBody(w: WeeklySummary, today: string, current: boolean, lastWeekHref: string): string {
+  if (!hasPractice(w) && w.totals.playedS === 0) {
+    return emptyState({ icon: CalendarDays, title: current ? 'No practice this week yet.' : 'No practice this week.', line: 'Sets and play time show up here as they happen.' }) +
+      `<p><a href="${esc(lastWeekHref)}">See last week</a></p>`
+  }
+  return (
+    stats(w) +
+    `<section class="section">${sectionHeader({ title: 'By day' })}${dayChart(w, today)}</section>` +
+    subjects(w) +
+    skills(w) +
+    videos(w) +
+    `<section class="section">${sectionHeader({ title: 'Requests' })}<p>${esc(requestsLine(w.requests))}</p></section>` +
+    `<section class="section">${sectionHeader({ title: 'Streak' })}<p>${esc(streakLine(w.streakDays, current))}</p></section>`
+  )
+}
+
+const drawWeek: Mount = (host, session, route, scope) => {
+  if (route.name !== 'week') return
+  const children = session.store.today ?? []
+  const child = children.find((c) => c.id === route.child) ?? children[0]
+  if (!child) {
+    session.go('#onboarding/1')
+    return
+  }
+  const clock = session.clock()
+  const today = localDay(clock.now, clock.tz)
+  const thisWeek = mondayOf(today)
+  const oldest = addDays(thisWeek, -7 * WEEKS_BACK)
+  const week = route.week && mondayOf(route.week) <= thisWeek && mondayOf(route.week) >= oldest ? mondayOf(route.week) : thisWeek
+  const current = week === thisWeek
+  const href = (c: string, wk: string) => routeHash({ name: 'week', child: c, week: wk === thisWeek ? null : wk })
+
+  host.innerHTML =
+    header('Week') +
+    childSwitcher(children, child.id, false, 'Whose week') +
+    `<div class="pp-dayrow">` +
+    iconButton({ icon: ChevronLeft, label: 'Previous week', disabled: week <= oldest, attrs: { 'data-week': addDays(week, -7) } }) +
+    `<h2 class="t-h3 pp-dayrow__title">${esc(current ? `This week · ${weekRange(week)}` : weekRange(week))}</h2>` +
+    iconButton({ icon: ChevronRight, label: 'Next week', disabled: current, attrs: { 'data-week': addDays(week, 7) } }) +
+    `</div><div data-body></div>`
+  const body = host.querySelector<HTMLElement>('[data-body]') as HTMLElement
+
+  const load = async () => {
+    mountSkeleton(body, 'panels', scope)
+    const r = await api.week(child.id, week)
+    if (scope.dead) return
+    if (!r.ok) {
+      showError(body, session.store.online ? 'Couldn’t load this week. Try again.' : 'Not available offline. Connect to see this week.', () => void load())
+      return
+    }
+    body.innerHTML = weekBody(r.data, today, current, href(child.id, addDays(week, -7)))
+    const chart = body.querySelector<HTMLElement>('.pp-chart')
+    if (chart) scope.add(bindChart(chart, r.data))
+  }
+
+  const group = host.querySelector<HTMLElement>('.pp-switcher [role="radiogroup"]')
+  if (group) scope.add(bindRadioGroup(group, (v) => session.go(href(v, week))))
+  scope.listen(host, 'click', (e) => {
+    const step = (e.target as HTMLElement).closest<HTMLElement>('[data-week]')
+    if (step && step.getAttribute('aria-disabled') !== 'true') session.go(href(child.id, step.dataset.week ?? thisWeek))
+  })
+  void load()
+}
+
+export const mountWeek: Mount = (host, session, route, scope) => {
+  whenFamily(host, session, scope, () => drawWeek(host, session, route, scope))
+}

@@ -1,0 +1,222 @@
+/**
+ * Family data for the parent app (API.md 3, 5). Direct writes only touch the columns parents own
+ * (nickname, avatar, settings, schedule, word_list, videos; profile display_name/timezone/teaching/
+ * onboarded). Time and pause always go through RPCs.
+ */
+import { callFunction, supabase } from '../../shared/backend'
+import {
+  mapActivityList,
+  mapChild,
+  mapDevice,
+  mapInsights,
+  mapNamedRequest,
+  mapProfile,
+  mapTodayList,
+  mapWeek,
+  DEFAULT_RULES,
+  DEFAULT_SCHEDULE,
+} from '../lib/mappers'
+import type {
+  ActivityItem,
+  AvatarColor,
+  ChildInsights,
+  ChildRecord,
+  ChildToday,
+  Device,
+  GradeBand,
+  NamedRequest,
+  Profile,
+  RequestStatus,
+  Rules,
+  Schedule,
+  Video,
+  WeeklySummary,
+} from '../lib/model'
+import { defaultVideos, titleFromOembed } from '../lib/videos'
+import { call, callRpc, mapRes, type Res } from './net'
+
+const CHILD_COLUMNS = 'id, nickname, avatar, settings, schedule, word_list, videos, balance_seconds, locked, locked_until, created_at'
+
+// ---------------------------------------------------------------- profile
+
+export async function getProfile(id: string): Promise<Res<Profile>> {
+  const r = await call<unknown>((db) => db.from('profiles').select('display_name, timezone, teaching, onboarded').eq('id', id).maybeSingle())
+  return mapRes(r, (row) => mapProfile(row, id))
+}
+
+export type ProfilePatch = Partial<{ display_name: string; timezone: string; teaching: boolean; onboarded: boolean }>
+
+export const updateProfile = (id: string, patch: ProfilePatch): Promise<Res<unknown>> =>
+  call((db) => db.from('profiles').update(patch).eq('id', id))
+
+// --------------------------------------------------------------- children
+
+export async function listChildren(): Promise<Res<ChildRecord[]>> {
+  const r = await call<unknown[]>((db) => db.from('children').select(CHILD_COLUMNS).order('created_at', { ascending: true }))
+  return mapRes(r, (rows) => (rows ?? []).map(mapChild))
+}
+
+export async function getChild(id: string): Promise<Res<ChildRecord>> {
+  const r = await call<unknown>((db) => db.from('children').select(CHILD_COLUMNS).eq('id', id).maybeSingle())
+  if (!r.ok) return r
+  if (!r.data) return { ok: false, error: 'That child isn’t in your family.', code: 'not_found', details: null }
+  return { ok: true, data: mapChild(r.data) }
+}
+
+export interface NewChild {
+  readonly nickname: string
+  readonly avatar: AvatarColor
+  readonly band: GradeBand
+}
+
+/** New children start with an empty video list in the database, so the defaults are added here. */
+export async function createChild(ownerId: string, c: NewChild): Promise<Res<ChildRecord>> {
+  const row = {
+    owner_id: ownerId,
+    nickname: c.nickname,
+    avatar: c.avatar,
+    settings: { ...DEFAULT_RULES, difficulty: c.band },
+    schedule: DEFAULT_SCHEDULE,
+    videos: defaultVideos(c.band),
+  }
+  const r = await call<unknown>((db) => db.from('children').insert(row).select(CHILD_COLUMNS).single())
+  return mapRes(r, mapChild)
+}
+
+export type ChildPatch = Partial<{
+  nickname: string
+  avatar: AvatarColor
+  settings: Rules
+  schedule: Schedule
+  word_list: readonly string[]
+  videos: readonly Video[]
+}>
+
+export const updateChild = (id: string, patch: ChildPatch): Promise<Res<unknown>> =>
+  call((db) => db.from('children').update(patch).eq('id', id))
+
+export const saveRules = (id: string, rules: Rules, schedule: Schedule): Promise<Res<unknown>> => updateChild(id, { settings: rules, schedule })
+
+export const deleteChild = (id: string): Promise<Res<unknown>> => call((db) => db.from('children').delete().eq('id', id))
+
+// ------------------------------------------------------------- read models
+
+export async function today(): Promise<Res<ChildToday[]>> {
+  return mapRes(await callRpc<unknown>('today_overview'), mapTodayList)
+}
+
+export async function activity(child: string | null, day: string): Promise<Res<ActivityItem[]>> {
+  return mapRes(await callRpc<unknown>('activity_feed', { p_child: child, p_day: day }), mapActivityList)
+}
+
+export async function week(child: string, weekStart: string): Promise<Res<WeeklySummary>> {
+  return mapRes(await callRpc<unknown>('weekly_summary', { p_child: child, p_week_start: weekStart }), mapWeek)
+}
+
+export async function insights(child: string): Promise<Res<ChildInsights>> {
+  return mapRes(await callRpc<unknown>('child_insights', { p_child: child }), mapInsights)
+}
+
+export async function requests(days = 30): Promise<Res<NamedRequest[]>> {
+  const r = await callRpc<unknown>('list_requests', { p_days: days })
+  return mapRes(r, (rows) => (Array.isArray(rows) ? rows.map(mapNamedRequest) : []))
+}
+
+// ----------------------------------------------------------------- actions
+
+export interface Decision {
+  readonly status: RequestStatus
+  readonly grantedMinutes: number | null
+}
+
+export async function decide(id: string, approve: boolean, minutes?: number): Promise<Res<Decision>> {
+  const args: Record<string, unknown> = { p_id: id, p_approve: approve }
+  if (approve && minutes !== undefined) args.p_minutes = minutes
+  const r = await callRpc<{ status?: string; granted_minutes?: number | null }>('decide_request', args)
+  return mapRes(r, (d) => ({ status: (d?.status as RequestStatus) ?? (approve ? 'approved' : 'denied'), grantedMinutes: d?.granted_minutes ?? null }))
+}
+
+export const addBonus = (child: string, minutes: number): Promise<Res<number>> => callRpc<number>('add_bonus', { p_child: child, p_minutes: minutes })
+
+export type PauseMode = 'hour' | 'tomorrow' | 'indefinite' | 'off'
+
+export const setPause = (child: string, mode: PauseMode): Promise<Res<unknown>> => callRpc('set_pause', { p_child: child, p_mode: mode })
+
+// ----------------------------------------------------------------- devices
+
+export async function listDevices(child: string): Promise<Res<Device[]>> {
+  const r = await call<unknown[]>((db) =>
+    db.from('devices').select('user_id, label, paired_at, last_seen').eq('child_id', child).order('paired_at', { ascending: false }),
+  )
+  return mapRes(r, (rows) => (rows ?? []).map(mapDevice))
+}
+
+/** Every device of every own child: used for "Maya's iPad · active 4 min ago" lines. */
+export async function listAllDevices(): Promise<Res<(Device & { childId: string })[]>> {
+  const r = await call<{ child_id?: string }[]>((db) => db.from('devices').select('user_id, child_id, label, paired_at, last_seen').order('paired_at', { ascending: false }))
+  return mapRes(r, (rows) => (rows ?? []).map((row) => ({ ...mapDevice(row), childId: String(row.child_id ?? '') })))
+}
+
+export const unlinkDevice = (userId: string): Promise<Res<unknown>> => call((db) => db.from('devices').delete().eq('user_id', userId))
+
+export interface PairingCode {
+  readonly code: string
+  readonly expiresAt: string
+}
+
+export async function createPairingCode(child: string): Promise<Res<PairingCode>> {
+  const r = await callRpc<{ code?: string; expires_at?: string } | string>('create_pairing_code', { p_child: child })
+  if (!r.ok) return r
+  const code = typeof r.data === 'string' ? r.data : r.data?.code
+  const expiresAt = typeof r.data === 'object' && r.data?.expires_at ? r.data.expires_at : new Date(Date.now() + 15 * 60_000).toISOString()
+  return code ? { ok: true, data: { code, expiresAt } } : { ok: false, error: 'Couldn’t make a code just now. Try again.', code: 'try_again', details: null }
+}
+
+// ----------------------------------------------------------------- classes
+
+export async function joinClass(code: string, child: string): Promise<Res<{ name: string }>> {
+  const r = await callRpc<{ class_id: string; name: string } | null>('join_class', { p_code: code, p_child: child })
+  if (!r.ok) return r
+  return r.data ? { ok: true, data: { name: r.data.name } } : { ok: false, error: 'That class code didn’t work. Check it with the teacher.', code: 'invalid_code', details: null }
+}
+
+export async function childClasses(child: string): Promise<Res<{ id: string; name: string }[]>> {
+  const r = await call<{ classes: { id: string; name: string } | { id: string; name: string }[] | null }[]>((db) =>
+    db.from('class_members').select('classes(id, name)').eq('child_id', child),
+  )
+  return mapRes(r, (rows) => (rows ?? []).flatMap((m) => (Array.isArray(m.classes) ? m.classes : m.classes ? [m.classes] : [])))
+}
+
+// ------------------------------------------------------------------ videos
+
+const OEMBED_TIMEOUT_MS = 4000
+
+/** YouTube oEmbed title with a 4 s timeout; falls back to "YouTube video" (P12.2). */
+export async function videoTitle(id: string): Promise<string> {
+  const ctrl = new AbortController()
+  const timer = window.setTimeout(() => ctrl.abort(), OEMBED_TIMEOUT_MS)
+  try {
+    const url = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`
+    const res = await fetch(url, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+    return res.ok ? titleFromOembed(await res.json()) : 'YouTube video'
+  } catch {
+    return 'YouTube video'
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+// ----------------------------------------------------------------- account
+
+export async function deleteAccount(): Promise<Res<unknown>> {
+  const r = await callFunction<unknown>('delete-account', {})
+  return r.ok ? { ok: true, data: r.data } : { ok: false, error: r.error, code: null, details: null }
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    await supabase()?.auth.signOut()
+  } catch {
+    /* already signed out */
+  }
+}

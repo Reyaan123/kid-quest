@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CACHE_KEY, QUEUE_KEY, readCache, readOutbox, sanitizeKidState, writeCache } from './cache'
-import { MAX_SPEND_CHUNK, applyAward, createPairedStore, isRetryable, reconcileBalance, utcDay } from './sync'
-import { MemoryStorage, OFFLINE, award, fail, fakeRpc, kidState, ok } from './testkit'
+import { CACHE_KEY, QUEUE_KEY, readCache, readOutbox, writeCache } from './cache'
+import { sanitizeSnapshot } from './state'
+import { MAX_SPEND_CHUNK, applyAward, createPairedStore, isRetryable, reconcileBalance } from './sync'
+import { MemoryStorage, OFFLINE, award, fail, fakeRpc, kidState, ok, snap } from './testkit'
 
 const NOW = new Date('2026-12-01T10:00:00Z')
 
@@ -27,7 +28,7 @@ describe('cache', () => {
   it('writes and reads the kid state under the documented key', () => {
     const storage = new MemoryStorage()
     expect(readCache(storage)).toBeNull()
-    expect(writeCache(storage, kidState())).toBe(true)
+    expect(writeCache(storage, snap())).toBe(true)
     expect(storage.getItem(CACHE_KEY)).not.toBeNull()
     expect(readCache(storage)?.child.nickname).toBe('Ava')
   })
@@ -36,7 +37,7 @@ describe('cache', () => {
     const storage = new MemoryStorage()
     storage.setItem(CACHE_KEY, '{oops')
     expect(readCache(storage)).toBeNull()
-    const state = sanitizeKidState({
+    const state = sanitizeSnapshot({
       child: { id: 'c', nickname: 'x'.repeat(99), avatar: 'dragon', balance_seconds: -5, locked: 'yes' },
       lessons: 'nope',
     })
@@ -45,7 +46,7 @@ describe('cache', () => {
     expect(state?.child.balance_seconds).toBe(0)
     expect(state?.child.locked).toBe(false)
     expect(state?.lessons).toEqual([])
-    expect(sanitizeKidState({ child: {} })).toBeNull()
+    expect(sanitizeSnapshot({ child: {} })).toBeNull()
   })
 
   it('keeps teacher lessons through sanitizing', () => {
@@ -56,7 +57,7 @@ describe('cache', () => {
       text: 'Bees make honey.',
       questions: [{ prompt: 'Bees make _____', choices: ['honey', 'milk'], answer: 'honey' }],
     }
-    expect(sanitizeKidState({ ...kidState(), lessons: [lesson] })?.lessons).toHaveLength(1)
+    expect(sanitizeSnapshot({ ...kidState(), lessons: [lesson] })?.lessons).toHaveLength(1)
   })
 })
 
@@ -101,7 +102,7 @@ describe('refresh', () => {
 
   it('keeps rendering from the cache when offline', async () => {
     const storage = new MemoryStorage()
-    writeCache(storage, kidState({ balance_seconds: 300 }))
+    writeCache(storage, snap({ balance_seconds: 300 }))
     const { store } = setup({ kid_state: () => fail(OFFLINE) }, storage)
     await store.refresh()
     expect(store.model().balanceSeconds).toBe(300)
@@ -181,8 +182,8 @@ describe('quests', () => {
   })
 
   it('starts a new daily total on a new day', () => {
-    const next = applyAward(kidState({ earned_date: '2026-11-30', earned_seconds: 900 }), award({ seconds_awarded: 300 }), NOW)
-    expect(next.child.earned_date).toBe(utcDay(NOW))
+    const next = applyAward(snap({ earned_date: '2026-11-30', earned_seconds: 900 }), award({ seconds_awarded: 300 }), NOW)
+    expect(next.child.earned_date).toBe('2026-12-01')
     expect(next.child.earned_seconds).toBe(300)
   })
 })
@@ -247,7 +248,7 @@ describe('spending', () => {
     const a = setup({ kid_state: () => ok(kidState({ balance_seconds: 100 })), spend_time: () => fail(OFFLINE) }, storage)
     await a.store.refresh()
     a.store.spend(30)
-    expect(storage.getItem(QUEUE_KEY)).toContain('"pendingSpend":30')
+    expect(readOutbox(storage).pending).toEqual([{ kind: null, ref: null, seconds: 30 }])
     const b = setup({}, storage)
     expect(b.store.model().balanceSeconds).toBe(70)
   })
@@ -267,7 +268,7 @@ describe('contract: tokens, batches and pairing', () => {
     await store.refresh()
     const start = await store.startQuest('math', null)
     expect(start.questId).toBeNull()
-    expect(start.notice).toMatch(/Connect to the internet/)
+    expect(start.notice).toMatch(/offline/)
     const outcome = await store.completeQuest({ ...quest, questId: start.questId })
     expect(outcome).toMatchObject({ unrewarded: true, queued: false, secondsAwarded: 0, passed: true })
     expect(store.model().pendingQuests).toBe(0)
@@ -352,7 +353,7 @@ describe('contract: tokens, batches and pairing', () => {
 
   it('ignores a cache and outbox that belong to another child', () => {
     const storage = new MemoryStorage()
-    writeCache(storage, kidState({ id: 'someone-else', stars: 99 }))
+    writeCache(storage, snap({ id: 'someone-else', stars: 99 }))
     const stale = { quests: [{ id: 'q', subject: 'math', correct: 1, total: 5, lesson: null }], pendingSpend: 50, inflight: null, childId: 'someone-else' }
     storage.setItem(QUEUE_KEY, JSON.stringify(stale))
     const { store } = setup({}, storage)

@@ -1,0 +1,180 @@
+/* PIN pad (DESIGN 13.26), grown-up device sheet (15.15), ask-for-time (15.11) */
+
+.pin-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  text-align: center;
+}
+
+.pin-pad__title {
+  font: var(--k-title);
+  letter-spacing: var(--tracking-tight);
+}
+
+h2.pin-pad__title {
+  font: var(--k-h2);
+}
+
+.pin-pad__help {
+  font: var(--k-body);
+  color: var(--ink-2);
+}
+
+.pin-pad__dots {
+  display: flex;
+  gap: var(--s-4);
+  padding: var(--s-2) 0;
+}
+
+.pin-pad__dot {
+  width: var(--pin-dot);
+  height: var(--pin-dot);
+  border-radius: var(--r-full);
+  border: 2px solid var(--line-strong);
+}
+
+.pin-pad__dot.is-filled {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pin-pad__dots.is-shaking {
+    animation: kid-shake var(--d-shake) var(--ease-std) 2;
+  }
+}
+
+@keyframes kid-shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+.pin-pad__msg {
+  min-height: 1.625rem;
+  font: var(--k-body);
+  color: var(--ink-2);
+}
+
+.pin-pad__msg.is-error {
+  color: var(--danger);
+}
+
+.pin-pad__keys {
+  display: grid;
+  grid-template-columns: repeat(3, var(--pin-key));
+  gap: var(--s-3);
+}
+
+.pin-pad__key {
+  display: grid;
+  place-items: center;
+  width: var(--pin-key);
+  height: var(--pin-key);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: var(--b-2);
+  font: var(--t-pin-key);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    transform var(--d-fast) var(--ease-std);
+}
+
+.pin-pad__key:active {
+  background: var(--sunken);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pin-pad__key:active {
+    transform: scale(0.98);
+  }
+}
+
+.pin-pad__key[aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+.pin-pad__key--del {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+/* This device */
+.kid-device {
+  display: flex;
+  flex-direction: column;
+}
+
+.kid-device__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3) 0;
+  border-bottom: var(--b-1);
+}
+
+.kid-device__row .switch-row {
+  min-height: var(--target);
+}
+
+.kid-details {
+  border-bottom: var(--b-1);
+}
+
+.kid-guide {
+  padding-bottom: var(--s-4);
+}
+
+.kid-guide__title {
+  font: var(--k-row);
+  margin: var(--s-3) 0 var(--s-2);
+}
+
+.kid-guide__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-left: var(--s-5);
+  font: var(--k-small);
+  color: var(--ink);
+}
+
+.kid-version {
+  margin-top: var(--s-2);
+}
+
+/* Ask for more time */
+.kid-ask__amount {
+  margin-bottom: var(--s-2);
+}
+
+.kid-ask__error:empty {
+  display: none;
+}
+
+.kid-ask__error {
+  color: var(--danger);
+}
+
+.kid-ask__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.kid-ask__fill {
+  align-self: center;
+}
+
+.kid-ask__line {
+  margin-bottom: var(--s-2);
+}

@@ -1,12 +1,54 @@
-/** First run when a backend exists: link this device to a parent, or use it alone. */
-import { icon } from '../shared/art'
+/**
+ * First run: "Add to Home Screen first" on iOS Safari (K1.1) and the link screen (K1.2–K1.3, DESIGN 15.1–15.2).
+ */
 import { friendlyError, rpc, supabase, type Result } from '../shared/backend'
 import { esc, find, html } from '../shared/dom'
-import { normalizeCode, pairDevice, PAIR_CODE_LENGTH, type PairDeps } from './device'
-import { extraIcon } from './kidArt'
+import { AppWindow, icon, Share, SquarePlus } from '../shared/icons'
+import { bindCodeInput, button, codeField, jarGlyph, setBusy, wordmark } from '../shared/ui'
+import { bindDemoExit, kidDemoStrip, type KidDemo } from './demo'
+import { deviceLabel, normalizeCode, pairDevice, PAIR_CODE_LENGTH, type PairDeps } from './device'
+
+const SKIP_INSTALL_KEY = 'mj.installSkipped'
 
 export interface LinkHandlers {
   readonly onPaired: (childId: string) => void
+}
+
+/** iPhone/iPad Safari tab that is not a Home Screen app: links made here are lost (separate storage). */
+export function shouldInstallFirst(): boolean {
+  const nav = navigator as Navigator & { standalone?: boolean }
+  if (nav.standalone !== false) return false
+  try {
+    return window.sessionStorage.getItem(SKIP_INSTALL_KEY) !== '1'
+  } catch {
+    return true
+  }
+}
+
+export function renderInstall(root: HTMLElement, onContinue: () => void): void {
+  const step = (n: number, glyph: string, text: string) => `<li class="kid-steps__item"><span class="kid-steps__n">${n}</span>${glyph}<span>${text}</span></li>`
+  const view = html(`
+    <main class="page kid-page kid-page--narrow kid-center fade-in">
+      <div class="kid-center__brand">${wordmark({ size: 32 })}</div>
+      <h1 class="k-title" tabindex="-1">Add Minute Jar to the Home Screen</h1>
+      <ol class="kid-steps" role="list">
+        ${step(1, icon(Share, { size: 24 }), 'Tap the Share button at the bottom of Safari.')}
+        ${step(2, icon(SquarePlus, { size: 24 }), 'Tap Add to Home Screen, then Add.')}
+        ${step(3, icon(AppWindow, { size: 24 }), 'Open Minute Jar from your Home Screen.')}
+      </ol>
+      <p class="k-small ink-2">This keeps your link safe. Safari forgets it.</p>
+      ${button({ label: 'Continue in Safari', variant: 'quiet', flush: true, attrs: { 'data-continue': '' } })}
+    </main>`)
+  find(view, '[data-continue]').addEventListener('click', () => {
+    try {
+      window.sessionStorage.setItem(SKIP_INSTALL_KEY, '1')
+    } catch {
+      /* the choice lasts for this page */
+    }
+    onContinue()
+  })
+  root.replaceChildren(view)
+  find(view, 'h1').focus()
 }
 
 function realPairDeps(): PairDeps {
@@ -30,49 +72,83 @@ function realPairDeps(): PairDeps {
       }
     },
     rpc,
+    label: deviceLabel(navigator.userAgent, navigator.maxTouchPoints),
   }
 }
 
-export function renderLink(root: HTMLElement, handlers: LinkHandlers, notice = ''): void {
+/** K1.3 error copy. */
+function linkError(res: Extract<Result<string>, { ok: false }>): string {
+  if (!navigator.onLine) return 'You’re offline. Connect to Wi-Fi to link.'
+  if (res.code === 'rate_limited' || /rate_limited|Too many/i.test(res.error)) return 'Too many tries. Wait a few minutes and try again.'
+  if (/reach the server|network|timed out/i.test(res.error)) return 'You’re offline. Connect to Wi-Fi to link.'
+  if (/letters and numbers/.test(res.error)) return res.error
+  return 'That code didn’t work. Codes last 15 minutes. Ask for a new one.'
+}
+
+function demoChoices(demo: KidDemo): string {
+  return demo.children
+    .map((c) => button({ label: `Use the demo child: ${c.nickname}`, variant: 'secondary', size: 'L', block: true, attrs: { 'data-demo-child': c.id } }))
+    .join('')
+}
+
+export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidDemo | null, notice = ''): () => void {
   const view = html(`
-    <main class="center-screen">
-      <section class="welcome-card card pop-in">
-        <div class="welcome-art"><span class="brand-mark">${icon('spark', 36)}</span></div>
-        <h1>Link to a parent</h1>
-        ${notice ? `<p class="form-msg is-error" role="status">${esc(notice)}</p>` : ''}
-        <p class="muted">Open the Parent app, choose your student and tap <b>Link a student device</b>. Then type the ${PAIR_CODE_LENGTH}-letter code here.</p>
-        <form class="stack" novalidate>
-          <label class="field" for="pair-code">Code
-            <input id="pair-code" class="code-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" inputmode="text" placeholder="ABCD2345" aria-describedby="pair-msg" />
-          </label>
-          <p class="form-msg" id="pair-msg" role="status" aria-live="polite"></p>
-          <button class="btn btn--primary btn--block" type="submit">${extraIcon('link', 20)}Link this device</button>
+    <div class="kid-frame">
+      ${demo ? kidDemoStrip('') : ''}
+      <main class="page kid-page kid-page--narrow kid-center fade-in">
+        <div class="kid-center__brand">${jarGlyph(0.56, 48)}</div>
+        <h1 class="k-title" tabindex="-1">Link this device</h1>
+        ${notice ? `<p class="k-body kid-error" role="alert">${esc(notice)}</p>` : ''}
+        <p class="k-body ink-2">Ask your grown-up for the 8-letter code in their Minute Jar app.</p>
+        <form class="kid-link" novalidate>
+          ${codeField({ label: 'Code', id: 'pair-code', length: PAIR_CODE_LENGTH, attrs: { 'aria-describedby': 'pair-msg' } })}
+          <p class="k-body kid-link__msg" id="pair-msg" role="status" aria-live="polite"></p>
+          ${button({ label: 'Link this device', variant: 'primary', size: 'L', block: true, type: 'submit', icon: undefined, attrs: { 'data-submit': '' } })}
         </form>
-      </section>
-    </main>`)
+        ${demo ? `<div class="btn-stack kid-link__demo">${demoChoices(demo)}</div>` : `<a class="btn btn--quiet btn--flush kid-link__try" href="?demo=1"><span class="btn__label">Try the demo</span></a>`}
+      </main>
+    </div>`)
   const form = find<HTMLFormElement>(view, 'form')
   const input = find<HTMLInputElement>(view, '#pair-code')
   const msg = find(view, '#pair-msg')
-  const submit = find<HTMLButtonElement>(view, 'button[type=submit]')
+  const submit = find<HTMLButtonElement>(view, '[data-submit]')
 
-  input.addEventListener('input', () => {
-    input.value = normalizeCode(input.value)
-    msg.textContent = ''
-  })
-
+  const link = () => {
+    if (submit.getAttribute('aria-busy') === 'true') return
+    setBusy(submit, true)
+    msg.classList.remove('kid-error')
+    msg.textContent = 'Linking…'
+    void pairDevice(realPairDeps(), input.value).then((res) => {
+      if (res.ok) return handlers.onPaired(res.data)
+      setBusy(submit, false)
+      msg.classList.add('kid-error')
+      msg.textContent = linkError(res)
+      input.focus()
+    })
+  }
+  const stopCode = bindCodeInput(input, PAIR_CODE_LENGTH, link)
+  const onInput = () => {
+    const clean = normalizeCode(input.value)
+    if (clean !== input.value && clean.length < PAIR_CODE_LENGTH) input.value = clean
+  }
+  input.addEventListener('input', onInput)
   form.addEventListener('submit', (e) => {
     e.preventDefault()
-    submit.disabled = true
-    msg.className = 'form-msg'
-    msg.textContent = 'Linking...'
-    void pairDevice(realPairDeps(), input.value).then((result) => {
-      if (result.ok) return handlers.onPaired(result.data)
-      submit.disabled = false
-      msg.className = 'form-msg is-error'
-      msg.textContent = result.error
-    })
+    link()
   })
-
+  view.querySelectorAll<HTMLElement>('[data-demo-child]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.demoChild ?? ''
+      setBusy(btn, true)
+      void demo?.useChild(id).then((ok) => (ok ? handlers.onPaired(id) : setBusy(btn, false)))
+    }),
+  )
+  const stopDemo = bindDemoExit(view, demo)
   root.replaceChildren(view)
   input.focus()
+  return () => {
+    stopCode()
+    stopDemo()
+    input.removeEventListener('input', onInput)
+  }
 }

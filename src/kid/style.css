@@ -1,5 +1,0 @@
-/* Student app styles. Everything is scoped under body.kid-app so it wins over shared/theme.css. */
-@import './css/base.css';
-@import './css/home.css';
-@import './css/quest.css';
-@import './css/play.css';

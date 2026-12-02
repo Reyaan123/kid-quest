@@ -1,0 +1,323 @@
+/* Minute Jar for parents: child detail, rules, words, videos, devices, settings, teaching. */
+
+/* --------------------------------------------------------- child detail */
+.pp-childhead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin-bottom: var(--s-2);
+}
+.pp-childhead h1 {
+  margin-bottom: var(--s-1);
+}
+.pp-childjar {
+  margin-top: var(--s-5);
+}
+.pp-sub {
+  margin: calc(var(--s-2) * -1) 0 var(--s-2);
+}
+.pp-spark {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pp-spark circle {
+  stroke: none;
+}
+.pp-spark--math {
+  stroke: var(--math);
+  fill: none;
+}
+.pp-spark--math circle {
+  fill: var(--math);
+}
+.pp-spark--words {
+  stroke: var(--words);
+}
+.pp-spark--words circle {
+  fill: var(--words);
+}
+.pp-spark--reading {
+  stroke: var(--reading);
+}
+.pp-spark--reading circle {
+  fill: var(--reading);
+}
+.pp-spark--logic {
+  stroke: var(--logic);
+}
+.pp-spark--logic circle {
+  fill: var(--logic);
+}
+.pp-pct {
+  min-width: 4ch;
+  text-align: right;
+  font: var(--p-body-strong);
+  font-variant-numeric: tabular-nums;
+}
+.pp-skillbar {
+  display: inline-block;
+  width: 64px;
+}
+.pp-danger {
+  padding-top: var(--s-4);
+  border-top: var(--b-1);
+}
+
+/* ---------------------------------------------------------------- rules */
+.pp-rules .panel {
+  padding-block: 0;
+}
+.pp-ctl-row {
+  flex-wrap: wrap;
+  row-gap: var(--s-2);
+}
+.pp-ctl-row + .pp-ctl-row,
+[data-pass] {
+  border-top: var(--b-1);
+}
+.pp-ctl {
+  margin-left: auto;
+}
+.pp-ctl .segmented {
+  min-width: 200px;
+}
+.pp-subject-row {
+  gap: var(--s-3);
+}
+.pp-subject-row + .pp-subject-row {
+  border-top: var(--b-1);
+}
+.pp-subject-row .switch-row {
+  flex: 1;
+}
+.pp-subject-row__icon {
+  flex: none;
+}
+.pp-seg-level {
+  max-width: 360px;
+}
+.pp-savebar {
+  flex-wrap: wrap;
+}
+.pp-savebar .btn--quiet {
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- words */
+.pp-words {
+  margin-top: var(--s-3);
+  display: grid;
+  gap: var(--s-2);
+}
+.pp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.pp-words__invalid {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+  color: var(--danger);
+  font: var(--p-small);
+}
+.pp-words__invalid .icon {
+  margin-top: 2px;
+}
+.pp-words__status {
+  color: var(--ink-2);
+  font: var(--p-small);
+  min-height: 1.25rem;
+  margin-top: var(--s-2);
+}
+.pp-words__actions {
+  margin-top: var(--s-3);
+}
+
+/* --------------------------------------------------------------- videos */
+.pp-paste {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-3);
+}
+.pp-paste .field {
+  flex: 1;
+  min-width: 0;
+}
+.pp-video-tabs {
+  margin: var(--s-6) 0 var(--s-2);
+  max-width: 360px;
+}
+.pp-alllevels {
+  margin-bottom: var(--s-2);
+}
+.pp-vgroup {
+  margin-bottom: var(--s-3);
+}
+.pp-vgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4) var(--s-3);
+  list-style: none;
+  padding: 0;
+}
+@media (min-width: 768px) {
+  .pp-vgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .pp-vgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pp-vcard {
+  display: grid;
+  gap: var(--s-1);
+  width: 100%;
+  text-align: left;
+  color: var(--ink);
+  border-radius: var(--r-md);
+}
+.pp-vcard__thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--sunken);
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  transition: outline-color var(--d-fast) var(--ease-std);
+}
+.pp-vcard__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pp-vcard[aria-pressed='true'] .pp-vcard__thumb {
+  outline-color: var(--primary);
+}
+.pp-vcard__mark {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-2);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  border: var(--b-2);
+  color: var(--ink);
+}
+.pp-vcard__mark--on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.pp-vcard__title {
+  font: var(--t-segment);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: var(--s-1);
+}
+.pp-vcard__meta {
+  color: var(--ink-2);
+  font: var(--p-small);
+}
+.pp-new {
+  animation: pp-changed var(--d-highlight) var(--ease-out);
+}
+
+/* -------------------------------------------------------------- devices */
+.pp-disclosure .list-row__trail .icon {
+  transition: rotate var(--d-fast) var(--ease-std);
+}
+.pp-disclosure[aria-expanded='true'] .list-row__trail .icon {
+  rotate: 180deg;
+}
+.pp-lockdown {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-2) 0 var(--s-4);
+}
+.pp-lockdown h3 {
+  margin-top: var(--s-2);
+}
+
+/* ------------------------------------------------------------- settings */
+.pp-theme {
+  max-width: 360px;
+}
+.pp-account-actions {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+  padding-top: var(--s-4);
+  border-top: var(--b-1);
+}
+.pp-bullets {
+  display: grid;
+  gap: var(--s-3);
+  padding-left: var(--s-5);
+}
+
+/* ------------------------------------------------------------- teaching */
+.pp-classcode {
+  display: grid;
+  gap: var(--s-2);
+  max-width: 420px;
+}
+.pp-lesson {
+  --stack-gap: var(--s-5);
+}
+.pp-qblocks {
+  display: grid;
+  gap: var(--s-4);
+  list-style: none;
+  padding: 0;
+}
+.pp-qblock {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: var(--b-1);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.pp-qblock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pp-qprompt {
+  min-height: 0;
+}
+.pp-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.pp-choice .input {
+  flex: 1;
+  min-width: 0;
+}
+.pp-choice .radio {
+  flex: none;
+}
+
+.pp-vlist .list-row__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+[data-head] .pp-quick {
+  max-width: 420px;
+}

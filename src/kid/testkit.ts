@@ -1,6 +1,7 @@
 /** Shared helpers for kid-app unit tests. */
 import { DEFAULT_SETTINGS, type StorageLike } from '../logic/store'
-import type { KidState, QuestAward, Result } from '../shared/backend'
+import type { QuestAward, Result } from '../shared/backend'
+import { sanitizeSnapshot, type KidSnapshot } from './state'
 import type { RpcFn } from './sync'
 
 export class MemoryStorage implements StorageLike {
@@ -16,7 +17,8 @@ export class MemoryStorage implements StorageLike {
   }
 }
 
-export function kidState(overrides: Partial<KidState['child']> = {}): KidState {
+/** Raw `kid_state` JSON as the server sends it (API 4.1). */
+export function kidState(overrides: Record<string, unknown> = {}, top: Record<string, unknown> = {}) {
   return {
     child: {
       id: 'child-1',
@@ -32,8 +34,21 @@ export function kidState(overrides: Partial<KidState['child']> = {}): KidState {
       locked: false,
       ...overrides,
     },
-    lessons: [],
+    lessons: [] as unknown[],
+    family: { timezone: 'UTC', parent_name: 'Alex' },
+    streak_days: 0,
+    pending_request: null,
+    last_request: null,
+    requests_today: 0,
+    ...top,
   }
+}
+
+/** The same state as the device stores it. */
+export function snap(overrides: Record<string, unknown> = {}, top: Record<string, unknown> = {}): KidSnapshot {
+  const s = sanitizeSnapshot(kidState(overrides, top))
+  if (!s) throw new Error('bad test state')
+  return s
 }
 
 export const award = (overrides: Partial<QuestAward> = {}): QuestAward => ({

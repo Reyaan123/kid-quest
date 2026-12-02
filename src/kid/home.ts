@@ -1,126 +1,146 @@
-/** Home tab: a study dashboard with the screen time bank, today's practice and assigned lessons. */
-import { formatClock } from '../logic/rewards'
+/** Learn tab (DESIGN 15.4): the jar, today's earning, the streak row, practice and teacher lessons. */
 import type { Subject } from '../logic/types'
-import { icon } from '../shared/art'
-import { esc, find, html, onLongPress } from '../shared/dom'
-import type { App, Cleanup } from './app'
-import { extraIcon, monogram, starSolid } from './kidArt'
-import { dailyFraction, type KidModel } from './model'
-import { mountTab } from './shell'
-import { SUBJECTS } from './subjects'
+import { esc, html } from '../shared/dom'
+import { BookOpen, Calculator, Clock, icon, Lock, Moon, Pause, Play, School, Shapes, SpellCheck, Users, type IconNode } from '../shared/icons'
+import { chip, iconSquare, jar, jarGlyph, list, listRow, progressBar, sectionHeader, streakRow } from '../shared/ui'
+import type { App, Cleanup, QuestSource } from './app'
+import { blockCopy, SUBJECT_NAMES } from './copy'
+import { mountFrame } from './frame'
+import { bindGrownup, grownupButton } from './grownup'
+import { capReached, type KidModel } from './model'
 
-const HOLD_MS = 1200
-const PREVIEW_LESSONS = 3
-const UNLOCKS = ['Videos', 'Bubble Pop', 'Memory Match']
+const SUBJECT_ICONS: Record<Subject, IconNode> = { math: Calculator, spelling: SpellCheck, reading: BookOpen, patterns: Shapes }
+const SUBJECT_TONE = { math: 'math', spelling: 'words', reading: 'reading', patterns: 'logic' } as const
+/** Children take about 35 s per question. */
+const SECONDS_PER_QUESTION = 35
+const BLOCK_ICONS: Record<string, IconNode> = { paused: Pause, before_window: Clock, after_window: Lock, empty: Lock, bedtime: Moon }
 
-function greeting(hour: number): string {
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
-}
-
-function headerHtml(model: KidModel, now: Date): string {
-  const first = model.name.trim().split(/\s+/)[0] ?? ''
+function header(m: KidModel): string {
+  const first = m.name.trim().split(/\s+/)[0] ?? ''
   return `
-    <header class="dash-head">
-      <div class="who">
-        ${monogram(model.name, model.avatar, 52)}
-        <div><p class="eyebrow">${greeting(now.getHours())}</p><h1>${first ? `Hi, ${esc(first)}` : 'Welcome back'}</h1></div>
-      </div>
-      <button class="btn btn--soft btn--sm grownup-btn" aria-label="Parent controls: press and hold" title="Press and hold for parent controls">${icon('lock', 18)}<span>Parent</span></button>
+    <header class="kid-head">
+      <h1 class="k-title" tabindex="-1">${first ? `Hi, ${esc(first)}` : 'Hi there'}</h1>
+      ${grownupButton()}
     </header>`
 }
 
-function bankHtml(model: KidModel): string {
-  const earned = Math.round(model.earnedTodaySeconds / 60)
-  const cap = model.settings.dailyMaxMinutes
-  const open = model.balanceSeconds > 0 && !model.locked
-  const status = model.locked ? 'Screen time is paused by a parent.' : open ? 'Unlocked and ready to play.' : 'Finish practice below to unlock play.'
-  const unlocks = UNLOCKS.map((u) => `<span class="chip ${open ? 'chip--good' : ''}">${icon(open ? 'unlock' : 'lock', 16)}${u}</span>`).join('')
-  const sync = model.pendingQuests > 0 ? `<span class="chip chip--warn">${extraIcon('cloud', 16)}Will sync when online</span>` : ''
+function earnedBlock(m: KidModel): string {
+  const cap = m.settings.dailyMaxMinutes
+  const earned = Math.floor(m.earnedTodaySeconds / 60)
+  if (capReached(m)) return `<p class="k-small ink-2 kid-jar__line">You’ve earned today’s ${cap} minutes. Practice still counts for your streak.</p>`
   return `
-    <section class="card bank" aria-labelledby="bank-h">
-      <div class="bank-top">
-        <div>
-          <h2 id="bank-h" class="label">Screen time bank</h2>
-          <p class="bank-number" aria-label="${Math.floor(model.balanceSeconds / 60)} minutes available">${formatClock(model.balanceSeconds)}<small>min</small></p>
-          <p class="muted">${status}</p>
-        </div>
-        ${open ? '<button class="btn btn--primary" data-play>Play now</button>' : ''}
-      </div>
-      <div class="bank-progress">
-        <div class="spread"><span class="label">Earned today</span><b>${earned} of ${cap} min</b></div>
-        <div class="progress" role="progressbar" aria-label="Screen time earned today" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${earned}"><i style="width:${Math.round(dailyFraction(model) * 100)}%"></i></div>
-      </div>
-      <div class="chips">${unlocks}</div>
-      <div class="stats">
-        <div class="stat">${starSolid(24)}<div><b>${esc(model.stars)}</b><span>Stars</span></div></div>
-        <div class="stat">${icon('check', 24)}<div><b>${esc(model.questsDone)}</b><span>Sessions done</span></div></div>
-        ${sync}
-      </div>
+    <p class="k-small ink-2 kid-jar__line">Earned ${earned} of ${cap} today</p>
+    ${progressBar({ value: earned, max: cap, label: 'Earned today', earned: true, valueText: `${earned} of ${cap} minutes` })}`
+}
+
+function blockLine(m: KidModel): string {
+  const copy = blockCopy(m.playState, m.parentName, m.timeZone, m.settings.minutesPerQuest)
+  if (!copy || m.playState.block === 'empty') return ''
+  return `<p class="kid-note">${icon(BLOCK_ICONS[m.playState.block] ?? Lock, { size: 16 })}<span>${esc(copy.homeLine)}</span></p>`
+}
+
+function jarBlock(m: KidModel): string {
+  const cap = m.settings.dailyMaxMinutes
+  return `
+    <section class="kid-jar" aria-label="Your jar">
+      ${jar({ balance: m.balanceSeconds / 60, cap, withCap: true, seconds: m.balanceSeconds })}
+      <div class="kid-jar__meta">${earnedBlock(m)}${blockLine(m)}</div>
     </section>`
 }
 
-function practiceHtml(model: KidModel): string {
-  const open = model.earnedTodaySeconds < model.settings.dailyMaxMinutes * 60
-  const reward = open ? `+${model.settings.minutesPerQuest} min` : 'Stars only'
-  const rows = SUBJECTS.map(
-    (s) => `
-      <button class="row-item" data-subject="${s.subject}">
-        <span class="row-icon tone-${s.tone}">${icon(s.icon, 26)}</span>
-        <span class="grow"><span class="title">${s.title}</span><span class="sub">${s.blurb}</span></span>
-        <span class="chip ${open ? 'chip--blue' : ''}">${reward}</span>
-        ${icon('back', 20).replace('class="icon"', 'class="icon chevron"')}
-      </button>`,
-  ).join('')
+function streakBlock(m: KidModel): string {
+  const n = m.streakDays
+  const lead = n === 1 ? '1 day in a row' : n === 0 ? 'Start a streak today' : `${n} days in a row`
   return `
-    <section aria-labelledby="practice-h">
-      <div class="section-title"><h2 id="practice-h">Daily practice</h2></div>
-      <div class="list">${rows}</div>
+    <section class="kid-streak" aria-label="Streak">
+      <p class="k-row">${esc(lead)}</p>
+      ${streakRow(n, [...m.streakWeek], m.settings.difficulty === 1)}
     </section>`
 }
 
-function assignedHtml(model: KidModel): string {
-  if (model.lessons.length === 0) return ''
-  const rows = model.lessons
-    .slice(0, PREVIEW_LESSONS)
-    .map(
-      (l) => `
-      <button class="row-item" data-lesson="${esc(l.id)}">
-        <span class="row-icon tone-teal">${icon('school', 26)}</span>
-        <span class="grow"><span class="title">${esc(l.title)}</span><span class="sub">${l.teacher ? `Assigned by ${esc(l.teacher)}` : 'Assigned by your teacher'} · ${l.questions.length} questions</span></span>
-        ${icon('back', 20).replace('class="icon"', 'class="icon chevron"')}
-      </button>`,
-    )
-    .join('')
+function introCard(): string {
+  const line = (glyph: string, text: string) => `<li class="kid-intro__line">${glyph}<span>${text}</span></li>`
   return `
-    <section aria-labelledby="assigned-h">
-      <div class="section-title"><h2 id="assigned-h">Assigned</h2>${model.lessons.length > PREVIEW_LESSONS ? '<button data-see-all>See all</button>' : ''}</div>
-      <div class="list">${rows}</div>
+    <section class="panel kid-intro" aria-labelledby="intro-h">
+      <h2 class="k-h2" id="intro-h">How it works</h2>
+      <ul class="kid-intro__lines" role="list">
+        ${line(jarGlyph(0.56, 24), 'Practice adds minutes to your jar.')}
+        ${line(icon(Play, { size: 24 }), 'Videos and games use them up.')}
+        ${line(icon(Users, { size: 24 }), 'Your grown-up sets the rules.')}
+      </ul>
+      <button type="button" class="btn btn--quiet btn--flush" data-intro-done><span class="btn__label">Got it</span></button>
     </section>`
+}
+
+function practiceSub(m: KidModel, subject: Subject): string {
+  const n = m.settings.questionsPerQuest
+  const base = `${n} questions`
+  if (subject === 'spelling' && m.wordList.length > 0) {
+    const fromList = Math.min(m.wordList.length, Math.round(n * 0.6))
+    return `${base} · ${fromList} from your list`
+  }
+  return `${base} · about ${Math.max(1, Math.round((n * SECONDS_PER_QUESTION) / 60))} min`
+}
+
+function practiceList(m: KidModel): string {
+  const reward = capReached(m) ? chip('Cap reached') : chip(`+${m.settings.minutesPerQuest} min`, 'minutes')
+  const rows = m.subjects.map((s) =>
+    listRow({
+      title: SUBJECT_NAMES[s],
+      sub: practiceSub(m, s),
+      lead: iconSquare(SUBJECT_ICONS[s], { subject: SUBJECT_TONE[s], size: 48 }),
+      trail: reward,
+      action: true,
+      chevron: true,
+      attrs: { 'data-subject': s },
+    }),
+  )
+  return `<section class="section" aria-labelledby="practice-h">${sectionHeader({ title: 'Practice', id: 'practice-h' })}${list(rows)}</section>`
+}
+
+function lessonList(m: KidModel): string {
+  if (m.lessons.length === 0) return ''
+  const rows = m.lessons.map((l) =>
+    listRow({
+      title: l.title,
+      sub: `${l.teacher ? `${l.teacher} · ` : ''}${l.questions.length === 1 ? '1 question' : `${l.questions.length} questions`}`,
+      lead: iconSquare(School, { size: 48 }),
+      action: true,
+      chevron: true,
+      attrs: { 'data-lesson': l.id },
+    }),
+  )
+  return `<section class="section" aria-labelledby="lessons-h">${sectionHeader({ title: 'From your teacher', id: 'lessons-h' })}${list(rows)}</section>`
 }
 
 export function renderHome(app: App): Cleanup {
-  const model = app.store.model()
+  const m = app.store.model()
+  const intro = app.device.get().seenIntro ? '' : introCard()
   const view = html(`
-    <div class="dash">
-      ${headerHtml(model, new Date())}
-      <div class="dash-grid">
-        <div class="stack">${bankHtml(model)}</div>
-        <div class="stack">${practiceHtml(model)}${assignedHtml(model)}</div>
+    <div class="kid-home">
+      ${header(m)}
+      <div class="kid-home__grid">
+        <div class="kid-home__side">${jarBlock(m)}${streakBlock(m)}</div>
+        <div class="kid-home__main">${intro}${practiceList(m)}${lessonList(m)}</div>
       </div>
     </div>`)
-
-  view.querySelectorAll<HTMLButtonElement>('[data-subject]').forEach((btn) =>
-    btn.addEventListener('click', () => app.go({ name: 'quest', source: { kind: 'subject', subject: btn.dataset.subject as Subject } })),
-  )
-  view.querySelectorAll<HTMLButtonElement>('[data-lesson]').forEach((btn) =>
-    btn.addEventListener('click', () => app.go({ name: 'quest', source: { kind: 'lesson', lessonId: btn.dataset.lesson ?? '' } })),
-  )
-  view.querySelector('[data-play]')?.addEventListener('click', () => app.go({ name: 'tab', tab: 'play' }))
-  view.querySelector('[data-see-all]')?.addEventListener('click', () => app.go({ name: 'tab', tab: 'lessons' }))
-  const stopHold = onLongPress(find(view, '.grownup-btn'), HOLD_MS, () => app.go({ name: 'parent' }))
-
-  mountTab(app, 'home', view)
-  return stopHold
+  const onClick = (e: Event) => {
+    const target = e.target as HTMLElement
+    const subject = target.closest<HTMLElement>('[data-subject]')?.dataset.subject as Subject | undefined
+    const lesson = target.closest<HTMLElement>('[data-lesson]')?.dataset.lesson
+    const source: QuestSource | null = subject ? { kind: 'subject', subject } : lesson ? { kind: 'lesson', lessonId: lesson } : null
+    if (source) return app.go({ name: 'practice', source })
+    if (target.closest('[data-intro-done]')) {
+      app.device.set((d) => ({ ...d, seenIntro: true }))
+      target.closest('.kid-intro')?.remove()
+    }
+  }
+  view.addEventListener('click', onClick)
+  const { cleanup } = mountFrame(app, view, { tab: 'learn', offlineBanner: true })
+  const stopHold = bindGrownup(view, app)
+  return () => {
+    view.removeEventListener('click', onClick)
+    stopHold()
+    cleanup()
+  }
 }

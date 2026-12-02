@@ -1,0 +1,146 @@
+/**
+ * Rules and schedule: presets, the optional `subjects` key (PRODUCT 12.2, normalised here because
+ * src/logic/store.ts sanitizeSettings doesn't know it yet), validation (P5.2) and the plain-words
+ * preview (P5.5). Pure.
+ */
+import { clockRange, clockText } from './format'
+import type { GradeBand, Rules, Schedule, Subject, SubjectOrLesson } from './model'
+import { SUBJECTS } from './mappers'
+
+export const SUBJECT_NAMES: Record<SubjectOrLesson, string> = {
+  math: 'Math',
+  spelling: 'Words',
+  reading: 'Reading',
+  patterns: 'Logic',
+  lesson: 'Teacher lesson',
+}
+
+/** Subject id -> the design-system tint name used by iconSquare. */
+export const SUBJECT_TONE: Record<Subject, 'math' | 'words' | 'reading' | 'logic'> = {
+  math: 'math',
+  spelling: 'words',
+  reading: 'reading',
+  patterns: 'logic',
+}
+
+export const BAND_NAMES: Record<GradeBand, string> = { 1: 'K–1', 2: '2–3', 3: '4–5' }
+
+/** Grade picker K..5 -> band (PRODUCT P2.2). */
+export const GRADES = ['K', '1', '2', '3', '4', '5'] as const
+export type Grade = (typeof GRADES)[number]
+export const bandForGrade = (g: Grade): GradeBand => (g === 'K' || g === '1' ? 1 : g === '2' || g === '3' ? 2 : 3)
+
+/** Subjects that are on; a missing key means all four. */
+export function enabledSubjects(rules: Rules): Subject[] {
+  const on = rules.subjects ? SUBJECTS.filter((s) => rules.subjects?.includes(s)) : [...SUBJECTS]
+  return on.length > 0 ? on : [...SUBJECTS]
+}
+
+/** Writes the subjects key the way the database expects: omitted when all four are on. */
+export function withSubjects(rules: Rules, on: readonly Subject[]): Rules {
+  const clean = SUBJECTS.filter((s) => on.includes(s))
+  const { subjects: _drop, ...rest } = rules
+  return clean.length === 0 || clean.length === SUBJECTS.length ? rest : { ...rest, subjects: clean }
+}
+
+export interface Preset {
+  readonly id: 'light' | 'standard' | 'generous'
+  readonly name: string
+  readonly minutesPerQuest: number
+  readonly dailyMaxMinutes: number
+}
+
+export const PRESETS: readonly Preset[] = [
+  { id: 'light', name: 'Light', minutesPerQuest: 5, dailyMaxMinutes: 30 },
+  { id: 'standard', name: 'Standard', minutesPerQuest: 10, dailyMaxMinutes: 60 },
+  { id: 'generous', name: 'Generous', minutesPerQuest: 15, dailyMaxMinutes: 90 },
+]
+
+export const presetLine = (p: Preset): string => `${p.minutesPerQuest} min per set · up to ${p.dailyMaxMinutes} min a day`
+
+/** Onboarding default (P2.3): play hours on. */
+export const ONBOARDING_SCHEDULE: Schedule = {
+  v: 1,
+  enabled: true,
+  schoolDays: [1, 2, 3, 4, 5],
+  school: { playFrom: '15:00', playUntil: '19:30', bedtime: '20:00' },
+  free: { playFrom: '08:00', playUntil: '19:30', bedtime: '20:30' },
+  wake: '07:00',
+}
+
+export type RuleField =
+  | 'passMark'
+  | 'subjects'
+  | 'school.playFrom'
+  | 'school.playUntil'
+  | 'school.bedtime'
+  | 'free.playFrom'
+  | 'free.playUntil'
+  | 'free.bedtime'
+  | 'wake'
+
+export type RuleErrors = Partial<Record<RuleField, string>>
+
+const STEP_RE = /^([01]\d|2[0-3]):[0-5][05]$/
+
+function windowErrors(prefix: 'school' | 'free', w: Schedule['school'], h24: boolean): RuleErrors {
+  const out: RuleErrors = {}
+  const label = prefix === 'school' ? 'school days' : 'other days'
+  for (const key of ['playFrom', 'playUntil', 'bedtime'] as const) {
+    if (!STEP_RE.test(w[key])) out[`${prefix}.${key}`] = 'Use 5-minute steps, like 3:05 or 3:10.'
+  }
+  if (Object.keys(out).length) return out
+  if (w.playFrom >= w.playUntil) out[`${prefix}.playUntil`] = `Play on ${label} has to end after it starts.`
+  else if (w.playUntil > w.bedtime) out[`${prefix}.playUntil`] = `Play on ${label} has to end by bedtime (${clockText(w.bedtime, h24)}).`
+  if (w.bedtime < '18:00' || w.bedtime > '23:30') out[`${prefix}.bedtime`] = 'Pick a bedtime between 6:00 pm and 11:30 pm.'
+  return out
+}
+
+/** P5.2 validation. Empty object = valid. */
+export function validateRules(rules: Rules, schedule: Schedule, h24 = false): RuleErrors {
+  const out: RuleErrors = {}
+  if (rules.passMark > rules.questionsPerQuest) {
+    out.passMark = `The pass mark can't be more than the ${rules.questionsPerQuest} questions in a set.`
+  }
+  if (rules.subjects && rules.subjects.length === 0) out.subjects = 'At least one subject stays on.'
+  if (!STEP_RE.test(schedule.wake)) out.wake = 'Use 5-minute steps, like 7:00 or 7:05.'
+  else if (schedule.wake < '05:00' || schedule.wake > '09:30') out.wake = 'Pick a time between 5:00 am and 9:30 am.'
+  if (!schedule.enabled) return out
+  return { ...out, ...windowErrors('school', schedule.school, h24), ...windowErrors('free', schedule.free, h24) }
+}
+
+/** "Maya can play 3:00–7:30 pm. Bedtime 8:00 pm, everything off until 7:00 am." */
+function windowSentence(name: string, lead: string, w: Schedule['school'], wake: string, h24: boolean): string {
+  return `${lead}, ${name} can play ${clockRange(w.playFrom, w.playUntil, h24)}. Bedtime ${clockText(w.bedtime, h24)}, everything off until ${clockText(wake, h24)}.`
+}
+
+/** P5.5 one-line preview (two sentences when school days and other days differ). */
+export function schedulePreview(name: string, s: Schedule, h24 = false): string {
+  if (!s.enabled) return `Play hours are off. ${name} can play whenever there are minutes in the jar.`
+  const allSchool = s.schoolDays.length === 7
+  const noSchool = s.schoolDays.length === 0
+  if (noSchool) return windowSentence(name, 'Every day', s.free, s.wake, h24)
+  if (allSchool) return windowSentence(name, 'Every day', s.school, s.wake, h24)
+  const school = windowSentence(name, 'On school days', s.school, s.wake, h24)
+  const free = `On other days, ${clockRange(s.free.playFrom, s.free.playUntil, h24)}, bedtime ${clockText(s.free.bedtime, h24)}.`
+  return `${school} ${free}`
+}
+
+/** Child detail row sub: "10 min per set · 60 min a day · play 3:00–7:30 pm". */
+export function rulesSummary(rules: Rules, s: Schedule, h24 = false): string {
+  const base = `${rules.minutesPerQuest} min per set · ${rules.dailyMaxMinutes} min a day`
+  if (!s.enabled) return `${base} · no play hours`
+  const w = s.schoolDays.length === 0 ? s.free : s.school
+  return `${base} · play ${clockRange(w.playFrom, w.playUntil, h24)}`
+}
+
+export function sameRules(a: Rules, b: Rules): boolean {
+  return JSON.stringify(withSubjects(a, enabledSubjects(a))) === JSON.stringify(withSubjects(b, enabledSubjects(b)))
+}
+
+export const sameSchedule = (a: Schedule, b: Schedule): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** Pass mark follows the question count down (4 of 5 -> 3 of 3) so a smaller set stays valid. */
+export function withQuestions(rules: Rules, questions: number): Rules {
+  return { ...rules, questionsPerQuest: questions, passMark: Math.min(rules.passMark, questions) }
+}

@@ -1,0 +1,168 @@
+/**
+ * Child detail (P9, DESIGN 14.5): how this child is doing (jar, this week, subjects over four
+ * weeks, weakest skills) and where to change their settings. Remove needs the typed nickname.
+ */
+import { esc } from '../../shared/dom'
+import { BookOpen, Calculator, Clapperboard, ListChecks, School, Shapes, SlidersHorizontal, SpellCheck, TabletSmartphone, Trash2, type IconNode } from '../../shared/icons'
+import { button, chip, iconSquare, jar, list, listRow, monogram, progressBar, sectionHeader, stat, statusLine } from '../../shared/ui'
+import type { Session } from '../app/session'
+import * as api from '../data/api'
+import { agoText, durationText, localDay, mondayOf, percentText } from '../lib/format'
+import type { ChildInsights, ChildRecord, ChildToday, Subject } from '../lib/model'
+import { BAND_NAMES, SUBJECT_NAMES, SUBJECT_TONE, enabledSubjects, rulesSummary } from '../lib/rules'
+import { skillName } from '../lib/skills'
+import { jarText, pausedText, statusText } from '../lib/today'
+import type { ChildMount } from './child'
+import { backLink, plural } from './common'
+import { handleQuickAction, quickActions } from './parts/actions'
+import { joinClassSheet, removeChildSheet } from './parts/childSheets'
+
+const SUBJECT_ICON: Record<Subject, IconNode> = { math: Calculator, spelling: SpellCheck, reading: BookOpen, patterns: Shapes }
+const SKILLS_SHOWN = 5
+
+function sparkline(weeks: ChildInsights['subjects'][number]['weeks'], tone: string): string {
+  const pts = weeks.map((w, i) => ({ x: 4 + i * 18.6, y: w.total ? 20 - (w.correct / w.total) * 16 : null }))
+  const drawn = pts.filter((p): p is { x: number; y: number } => p.y !== null)
+  if (drawn.length === 0) return ''
+  const path = drawn.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+  const last = drawn[drawn.length - 1] as { x: number; y: number }
+  return `<svg class="pp-spark pp-spark--${tone}" viewBox="0 0 64 24" width="64" height="24" aria-hidden="true"><path d="${path}"/><circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2"/></svg>`
+}
+
+function subjectRows(ins: ChildInsights | null, record: ChildRecord): string {
+  const on = enabledSubjects(record.rules)
+  const rows = (['math', 'spelling', 'reading', 'patterns'] as const).map((s) => {
+    const data = ins?.subjects.find((x) => x.subject === s)
+    const latest = [...(data?.weeks ?? [])].reverse().find((w) => w.total > 0)
+    const pct = latest ? percentText(latest.correct, latest.total) : null
+    const tone = SUBJECT_TONE[s]
+    const trail = `${data ? sparkline(data.weeks, tone) : ''}<span class="pp-pct tnum">${esc(pct ?? '—')}</span>${pct ? '' : '<span class="visually-hidden">No data</span>'}`
+    return listRow({
+      title: SUBJECT_NAMES[s],
+      sub: on.includes(s) ? 'Last 4 weeks' : 'Switched off · last 4 weeks',
+      lead: iconSquare(SUBJECT_ICON[s], { subject: tone, size: 40, iconSize: 24 }),
+      trail,
+    })
+  })
+  return `<section class="section">${sectionHeader({ title: 'Subjects' })}${list(rows)}</section>`
+}
+
+function skillRows(ins: ChildInsights | null, name: string, all: boolean): string {
+  const skills = ins?.skills ?? []
+  if (skills.length === 0) return `<section class="section">${sectionHeader({ title: 'Skills' })}<p class="ink-2">No practice yet. Results show here after the first set.</p></section>`
+  const shown = all ? skills : skills.slice(0, SKILLS_SHOWN)
+  const rows = shown.map((s) =>
+    listRow({
+      title: skillName(s.skill),
+      trail: `<span class="tnum">${s.correct} of ${s.total}</span><span class="pp-skillbar">${progressBar({ value: s.correct, max: s.total, label: `${skillName(s.skill)} for ${name}`, valueText: `${s.correct} of ${s.total} right` })}</span>`,
+    }),
+  )
+  const more = !all && skills.length > SKILLS_SHOWN ? button({ label: `Show all ${skills.length}`, variant: 'quiet', flush: true, attrs: { 'data-all-skills': '' } }) : ''
+  return `<section class="section" data-skills>${sectionHeader({ title: 'Skills' })}<p class="t-small ink-2 pp-sub">Last 28 days, weakest first</p>${list(rows)}${more}</section>`
+}
+
+function weekBlock(w: Awaited<ReturnType<typeof api.week>> | null, id: string): string {
+  const link = { label: 'See the week', href: `#week/${id}` }
+  if (!w || !w.ok) return `<section class="section">${sectionHeader({ title: 'This week', link })}<p class="ink-2">${w ? 'Couldn’t load this week.' : ''}</p></section>`
+  const t = w.data.totals
+  return (
+    `<section class="section">${sectionHeader({ title: 'This week', link })}<div class="stat-row">` +
+    stat({ label: 'Sets', value: t.sets ? `${t.passed} of ${t.sets}` : null, sub: t.sets ? 'passed' : 'None yet' }) +
+    stat({ label: 'Accuracy', value: percentText(t.correct, t.total) }) +
+    stat({ label: 'Played', value: durationText(t.playedS) }) +
+    `</div></section>`
+  )
+}
+
+function settingsRows(session: Session, r: ChildRecord, devices: string, classes: string): string {
+  const base = `#child/${r.id}`
+  return (
+    `<section class="section">${sectionHeader({ title: `Settings for ${r.nickname}` })}` +
+    list([
+      listRow({ title: 'Rules and schedule', sub: rulesSummary(r.rules, r.schedule, session.clock().h24), lead: iconSquare(SlidersHorizontal, { size: 40, iconSize: 24 }), href: `${base}/rules` }),
+      listRow({ title: 'Word list', sub: r.wordList.length ? plural(r.wordList.length, 'word', 'words') : 'Not set', lead: iconSquare(ListChecks, { size: 40, iconSize: 24 }), href: `${base}/words` }),
+      listRow({ title: 'Videos', sub: plural(r.videos.length, 'video', 'videos'), lead: iconSquare(Clapperboard, { size: 40, iconSize: 24 }), href: `${base}/videos` }),
+      listRow({ title: 'Devices', sub: devices, lead: iconSquare(TabletSmartphone, { size: 40, iconSize: 24 }), href: `${base}/devices` }),
+      listRow({ title: 'Classes', sub: classes, lead: iconSquare(School, { size: 40, iconSize: 24 }), action: true, attrs: { 'data-join': '' } }),
+    ]) +
+    `</section>`
+  )
+}
+
+function head(r: ChildRecord, today: ChildToday | undefined, session: Session): string {
+  const clock = session.clock()
+  const status = today ? statusText(today, clock) : null
+  const paused = today ? pausedText(today, clock) : null
+  const minutes = (today?.balanceSeconds ?? r.balanceSeconds) / 60
+  return (
+    backLink('Today', '#today') +
+    `<header class="pp-childhead">${monogram(r.nickname, r.avatar, 56)}<div><h1 class="t-title" tabindex="-1">${esc(r.nickname)}</h1>` +
+    `<p class="t-small ink-2">${esc(BAND_NAMES[r.rules.difficulty])} level</p>${status ? statusLine(status.text, status.tone) : ''}</div></header>` +
+    `<div class="pp-panel__jar pp-childjar"><div class="pp-panel__jarfig">${jar({ balance: minutes, cap: r.rules.dailyMaxMinutes, size: 'compact' })}</div>` +
+    `<div class="pp-panel__amount"><span class="t-stat-lg">${esc(jarText(today?.balanceSeconds ?? r.balanceSeconds))}</span><span class="t-small ink-2">in the jar</span></div>` +
+    `<div class="pp-panel__sched">${paused ? chip(paused) : ''}</div></div>` +
+    (today ? quickActions(today) : '')
+  )
+}
+
+export const mountChildOverview: ChildMount = (host, session, record, scope) => {
+  let showAll = false
+  let insights: ChildInsights | null = null
+  let weekRes: Awaited<ReturnType<typeof api.week>> | null = null
+  let deviceLine = '…'
+  let classLine = '…'
+
+  const draw = () => {
+    const today = session.store.child(record.id)
+    host.innerHTML =
+      `<div data-head>${head(record, today, session)}</div>` +
+      weekBlock(weekRes, record.id) +
+      subjectRows(insights, record) +
+      skillRows(insights, record.nickname, showAll) +
+      settingsRows(session, record, deviceLine, classLine) +
+      `<div class="section pp-danger">${button({ label: `Remove ${record.nickname}`, variant: 'danger-quiet', icon: Trash2, flush: true, attrs: { 'data-remove': '' } })}</div>`
+  }
+
+  const load = async () => {
+    const clock = session.clock()
+    const monday = mondayOf(localDay(clock.now, clock.tz))
+    const [ins, wk, devs, cls] = await Promise.all([api.insights(record.id), api.week(record.id, monday), api.listDevices(record.id), api.childClasses(record.id)])
+    if (scope.dead) return
+    insights = ins.ok ? ins.data : null
+    weekRes = wk
+    deviceLine = devs.ok
+      ? devs.data.length === 0
+        ? 'No device linked'
+        : devs.data.map((d) => `${d.label}${d.lastSeen ? ` · active ${agoText(d.lastSeen, clock.now, clock.tz)}` : ''}`).join(', ')
+      : 'Couldn’t load devices'
+    classLine = cls.ok ? (cls.data.length ? cls.data.map((c) => c.name).join(', ') : 'Not in a class') : 'Couldn’t load classes'
+    draw()
+  }
+
+  draw()
+  void load()
+  scope.add(
+    session.store.on((e) => {
+      if (e.type !== 'today') return
+      const headHost = host.querySelector<HTMLElement>('[data-head]')
+      const focusInHead = headHost?.contains(document.activeElement)
+      if (headHost && !focusInHead) headHost.innerHTML = head(record, session.store.child(record.id), session)
+    }),
+  )
+  scope.listen(host, 'click', (e) => {
+    const t = e.target as HTMLElement
+    if (handleQuickAction(e, session)) return
+    if (t.closest('[data-all-skills]')) {
+      showAll = true
+      draw()
+      host.querySelector<HTMLElement>('[data-skills] .list-row')?.focus()
+    }
+    if (t.closest('[data-join]')) void joinClassSheet(record).then((joined) => joined && void load())
+    if (t.closest('[data-remove]'))
+      void removeChildSheet(record).then((removed) => {
+        if (!removed) return
+        void session.store.refresh()
+        session.go('#family')
+      })
+  })
+}

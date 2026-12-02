@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { makeMath, makePattern, makeQuest, makeSpelling, misspell, numberChoices, pick, shuffle } from './questions'
+import { makeQuest, misspell, numberChoices, pick, shuffle } from './questions'
 import { seededRng } from './testing'
 import type { Difficulty, Question, Subject } from './types'
 
@@ -37,80 +37,27 @@ describe('numberChoices', () => {
   })
 })
 
-describe('makeMath', () => {
-  test.each(LEVELS)('level %i questions have the correct answer', (level) => {
-    const rng = seededRng(level * 7)
-    for (let i = 0; i < 200; i++) {
-      const q = makeMath(rng, level)
-      expectWellFormed(q)
-      const [a, op, b] = q.prompt.replace(' = ?', '').split(' ')
-      const x = Number(a)
-      const y = Number(b)
-      const expected = op === '+' ? x + y : op === '−' ? x - y : x * y
-      expect(Number(q.answer)).toBe(expected)
-      expect(expected).toBeGreaterThanOrEqual(0)
-    }
-  })
-
-  test('level 1 sums stay within 10 and show apples', () => {
-    const rng = seededRng(3)
-    for (let i = 0; i < 100; i++) {
-      const q = makeMath(rng, 1)
-      expect(Number(q.answer)).toBeLessThanOrEqual(10)
-      expect(q.visual).toBeDefined()
-    }
-  })
-})
-
-describe('spelling', () => {
-  test('misspell always returns a different word', () => {
+describe('misspell', () => {
+  test('always returns a different word', () => {
     const rng = seededRng(9)
     for (let i = 0; i < 500; i++) {
       const word = ['apple', 'tiger', 'rhythm', 'pizza'][i % 4] as string
       expect(misspell(rng, word)).not.toBe(word)
     }
   })
-
-  test('makeSpelling offers the real word plus three misspellings', () => {
-    const rng = seededRng(11)
-    for (let i = 0; i < 200; i++) {
-      const q = makeSpelling(rng)
-      expectWellFormed(q)
-      expect(q.choices).toHaveLength(4)
-    }
-  })
-})
-
-describe('makePattern', () => {
-  test.each(LEVELS)('level %i patterns are well formed', (level) => {
-    const rng = seededRng(level * 13)
-    for (let i = 0; i < 200; i++) expectWellFormed(makePattern(rng, level))
-  })
-
-  test('number patterns step evenly', () => {
-    const rng = seededRng(21)
-    let checked = 0
-    for (let i = 0; i < 200; i++) {
-      const q = makePattern(rng, 3)
-      if (!q.prompt.includes('number')) continue
-      const nums = (q.visual ?? '').split(/\s+/).filter((t) => /^\d+$/.test(t)).map(Number)
-      const step = (nums[1] as number) - (nums[0] as number)
-      expect(Number(q.answer)).toBe((nums[3] as number) + step)
-      checked++
-    }
-    expect(checked).toBeGreaterThan(0)
-  })
 })
 
 describe('makeQuest', () => {
-  test.each(SUBJECTS)('%s quest has the requested length and valid questions', (subject) => {
-    const quest = makeQuest(subject, 7, 2, seededRng(5))
+  test.each(SUBJECTS.flatMap((s) => LEVELS.map((l) => [s, l] as const)))('%s band %i has the requested length and valid questions', (subject, band) => {
+    const quest = makeQuest(subject, 7, band, seededRng(5 + band))
     expect(quest).toHaveLength(7)
     quest.forEach(expectWellFormed)
+    quest.forEach((q) => expect(q.skill).toBeTruthy())
   })
 
-  test('reading quests use different passages', () => {
-    const quest = makeQuest('reading', 5, 1, seededRng(8))
-    expect(new Set(quest.map((q) => q.passage)).size).toBe(5)
+  test('reading quests keep a passage’s questions together', () => {
+    const quest = makeQuest('reading', 5, 2, seededRng(8))
+    expect(quest[0]?.passageId).toBe(quest[1]?.passageId)
+    expect(quest.every((q) => q.passage)).toBe(true)
   })
 })

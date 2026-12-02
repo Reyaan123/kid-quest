@@ -4,11 +4,15 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Question, Settings, Video } from '../logic/types'
+import { demoClient, demoFamily, resetDemo, useDemoChild } from './demo'
 
-/** `code` is set when the server answered with one of the contract's coded errors. */
+/**
+ * `code` is set when the server answered with one of the contract's coded errors; `details` carries the extra
+ * data a few codes have (for `not_pending`: the request's current status).
+ */
 export type Result<T> =
   | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly error: string; readonly code?: string }
+  | { readonly ok: false; readonly error: string; readonly code?: string; readonly details?: string }
 
 export interface ChildRow {
   readonly id: string
@@ -62,6 +66,16 @@ export const PERMANENT_CODES = [
   'invalid_quest',
   'quest_expired',
   'not_assigned',
+  // family layer (docs/overhaul/API.md section 9)
+  'bedtime',
+  'subject_off',
+  'not_now',
+  'daily_limit',
+  'not_pending',
+  'not_found',
+  'not_owner',
+  'invalid_timezone',
+  'try_again',
 ] as const
 
 /** The coded error inside a raw or friendly message, if there is one. */
@@ -86,6 +100,14 @@ const FRIENDLY: Record<string, string> = {
   not_paired: 'This device isn’t linked to a child yet.',
   not_owner: 'You don’t have access to that.',
   ai_not_configured: 'AI question writing is turned off. Using the free question maker instead.',
+  bedtime: 'It’s bedtime. Practice opens again in the morning.',
+  subject_off: 'That subject is switched off right now.',
+  not_now: 'You can’t ask for more time right now.',
+  daily_limit: 'That’s 5 asks today. Try again tomorrow.',
+  not_pending: 'That request was already answered or has expired.',
+  not_found: 'That couldn’t be found. It may have been removed.',
+  invalid_timezone: 'That time zone isn’t recognised.',
+  try_again: 'Please try again.',
 }
 
 export function friendlyError(raw: unknown): string {
@@ -104,8 +126,110 @@ export function readConfig(env: Record<string, string | undefined> = import.meta
   return { url: env.VITE_SUPABASE_URL, anonKey: env.VITE_SUPABASE_ANON_KEY }
 }
 
-export function isConfigured(config: BackendConfig = readConfig()): boolean {
+function hasBackend(config: BackendConfig): boolean {
   return Boolean(config.url && config.anonKey)
+}
+
+/** sessionStorage flag set by `?demo=1` (and cleared by `?demo=0`) so the demo survives in-app navigation. */
+export const DEMO_FLAG_KEY = 'minutejar.demo.on'
+
+/** Reads `?demo=1` / `?demo=0` (sticky for this tab); false outside a browser. */
+function demoRequested(): boolean {
+  try {
+    const value = new URLSearchParams(location.search).get('demo')
+    if (value === '1') sessionStorage.setItem(DEMO_FLAG_KEY, '1')
+    if (value === '0') sessionStorage.removeItem(DEMO_FLAG_KEY)
+    return sessionStorage.getItem(DEMO_FLAG_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Demo mode: a seeded sample family that lives entirely in this browser (docs/overhaul/DEMO.md). On when the
+ * Supabase env vars are missing (the free GitHub Pages build), or when this tab was opened with `?demo=1`.
+ */
+export function isDemo(config: BackendConfig = readConfig()): boolean {
+  return !hasBackend(config) || demoRequested()
+}
+
+/** True when the apps can run their connected mode: a real backend, or the demo backend. */
+export function isConfigured(config: BackendConfig = readConfig()): boolean {
+  return isDemo(config) || hasBackend(config)
+}
+
+export interface DemoChild {
+  readonly id: string
+  readonly nickname: string
+  readonly avatar: string
+  readonly deviceLabel: string | null
+}
+
+/** What the demo strip (DESIGN.md "Demo strip") and the kid app's demo shortcuts need. */
+export interface DemoInfo {
+  readonly on: true
+  readonly app: 'parent' | 'kid'
+  /** The strip text for this app, e.g. "Demo · Sample family, saved only in this browser". */
+  readonly text: string
+  readonly parentName: string
+  readonly children: readonly DemoChild[]
+  /** Kid app: the sample child this browser's kid session is linked to (null when not linked). */
+  readonly childId: string | null
+  readonly childName: string | null
+  /** The waiting-screen tip for the kid app. */
+  readonly tip: string
+  /** False when there is no real backend to go back to (exit then opens the landing page). */
+  readonly canExit: boolean
+  /** Regenerate the sample family and reload every open demo tab. */
+  readonly reset: () => void
+  /** Leave the demo (reload without it), or open the landing page when no backend exists. */
+  readonly exit: () => void
+  /** Kid app one-tap ("Use demo child"): sign the kid session in as that child's sample device. */
+  readonly useChild: (childId: string) => Promise<boolean>
+}
+
+export const DEMO_TIP = 'Demo tip: open the parent app in another tab to answer.'
+
+function exitDemo(config: BackendConfig): void {
+  try {
+    sessionStorage.removeItem(DEMO_FLAG_KEY)
+    if (!hasBackend(config)) {
+      location.assign(new URL('../', location.href).toString())
+      return
+    }
+    const url = new URL(location.href)
+    url.searchParams.set('demo', '0')
+    location.replace(url.toString())
+  } catch {
+    /* not in a browser */
+  }
+}
+
+const demoApp = (): 'grownup' | 'kid' => (authStorageKey() === 'kidquest.auth.grownup' ? 'grownup' : 'kid')
+
+/** Demo details for the strip, or null when the real backend is in use. */
+export function demoInfo(config: BackendConfig = readConfig()): DemoInfo | null {
+  if (!isDemo(config)) return null
+  const app = demoApp() === 'grownup' ? 'parent' : 'kid'
+  const family = demoFamily()
+  const child = family.children.find((c) => c.id === family.kidChildId) ?? null
+  const text = app === 'parent'
+    ? 'Demo · Sample family, saved only in this browser'
+    : child ? `Demo · ${child.nickname}’s device` : 'Demo · Sample family'
+  return {
+    on: true,
+    app,
+    text,
+    parentName: family.parentName,
+    children: family.children,
+    childId: child?.id ?? null,
+    childName: child?.nickname ?? null,
+    tip: DEMO_TIP,
+    canExit: hasBackend(config),
+    reset: () => resetDemo(),
+    exit: () => exitDemo(config),
+    useChild: (childId) => useDemoChild(childId),
+  }
 }
 
 let client: SupabaseClient | null = null
@@ -115,9 +239,10 @@ export function authStorageKey(pathname: string = typeof location === 'undefined
   return /\/parent(\/|$)/.test(pathname) ? 'kidquest.auth.grownup' : 'kidquest.auth.kid'
 }
 
-/** The shared Supabase client, or null in standalone (offline-only) mode. */
+/** The shared Supabase client: the in-browser demo client in demo mode (see isDemo), else the real one. */
 export function supabase(config: BackendConfig = readConfig()): SupabaseClient | null {
-  if (!isConfigured(config)) return null
+  if (isDemo(config)) return demoClient(demoApp())
+  if (!hasBackend(config)) return null
   client ??= createClient(config.url as string, config.anonKey as string, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: authStorageKey() },
   })
@@ -141,22 +266,25 @@ function withTimeout<T>(work: PromiseLike<T>, ms: number): Promise<T> {
   })
 }
 
-function failure(raw: unknown): { readonly ok: false; readonly error: string; readonly code?: string } {
+type Failure = { readonly ok: false; readonly error: string; readonly code?: string; readonly details?: string }
+
+function failure(raw: unknown, details?: string | null): Failure {
   const text = raw instanceof Error ? raw.message : typeof raw === 'string' ? raw : ''
   const code = codeOf(text)
-  return code ? { ok: false, error: friendlyError(text), code } : { ok: false, error: friendlyError(raw) }
+  if (!code) return { ok: false, error: friendlyError(raw) }
+  return details ? { ok: false, error: friendlyError(text), code, details } : { ok: false, error: friendlyError(text), code }
 }
 
 /** Run a Supabase call and turn any failure (including a timeout) into a friendly Result. */
 export async function attempt<T>(
-  run: (db: SupabaseClient) => PromiseLike<{ data: T | null; error: { message: string } | null }>,
+  run: (db: SupabaseClient) => PromiseLike<{ data: T | null; error: { message: string; details?: string | null } | null }>,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
 ): Promise<Result<T>> {
   const db = supabase()
   if (!db) return { ok: false, error: 'The app isn’t connected to a server yet.' }
   try {
     const { data, error } = await withTimeout(run(db), timeoutMs)
-    if (error) return failure(error.message)
+    if (error) return failure(error.message, error.details)
     return { ok: true, data: data as T }
   } catch (err) {
     return failure(err)

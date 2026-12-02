@@ -1,14 +1,24 @@
-/** localStorage cache + queues for paired mode. Pure: storage is injected. */
-import { sanitizeLessons } from '../logic/lessons'
+/** localStorage cache + outbox for the paired device. Pure: storage is injected. */
 import { clampInt, cleanText, isRecord } from '../logic/sanitize'
-import { sanitizeSettings, sanitizeVideos, type StorageLike } from '../logic/store'
-import type { ChildRow, KidState } from '../shared/backend'
-import { asAvatar } from './model'
+import type { StorageLike } from '../logic/store'
+import { sanitizeSnapshot, snapshotJson, type KidSnapshot } from './state'
+
+export { sanitizeChild } from './state'
 
 export const CACHE_KEY = 'kidquest.kid.cache.v1'
 export const QUEUE_KEY = 'kidquest.kid.queue.v1'
 const MAX_QUEUE = 50
 const MAX_SECONDS = 86_400
+const MAX_DETAIL = 20
+
+/** One answered question, as sent with award_quest (API 8.5). */
+export interface QuestDetail {
+  readonly s: string
+  readonly ok: boolean
+  readonly q: string
+  readonly a: string
+  readonly c: string
+}
 
 export interface QueuedQuest {
   /** The server's quest token; replaying `award_quest` with it is idempotent. */
@@ -17,70 +27,78 @@ export interface QueuedQuest {
   readonly correct: number
   readonly total: number
   readonly lesson: string | null
+  readonly detail: readonly QuestDetail[] | null
+}
+
+export type SpendKind = 'video' | 'game'
+
+/** Spent seconds that belong to one video or game (kind/ref sent with spend_time). */
+export interface SpendSegment {
+  readonly kind: SpendKind | null
+  readonly ref: string | null
+  readonly seconds: number
 }
 
 /** Work that must survive a reload: finished quests and spent-but-unsent seconds. */
 export interface Outbox {
   readonly quests: readonly QueuedQuest[]
-  /** Seconds spent but not yet put into a batch. */
-  readonly pendingSpend: number
+  /** Seconds spent but not yet put into a batch, oldest first. */
+  readonly pending: readonly SpendSegment[]
   /** A chunk already sent (or being sent) under this batch id; retried with the same id so the server can dedupe. */
-  readonly inflight: { readonly batch: string; readonly seconds: number } | null
+  readonly inflight: { readonly batch: string; readonly seconds: number; readonly kind: SpendKind | null; readonly ref: string | null } | null
   /** The child this outbox belongs to; a mismatch means it is stale and must be discarded. */
   readonly childId: string | null
 }
 
-export const EMPTY_OUTBOX: Outbox = { quests: [], pendingSpend: 0, inflight: null, childId: null }
+export const EMPTY_OUTBOX: Outbox = { quests: [], pending: [], inflight: null, childId: null }
+
+export const pendingSeconds = (outbox: Outbox): number => outbox.pending.reduce((sum, s) => sum + s.seconds, 0)
 
 /** Everything the child has spent that the server hasn't confirmed yet. */
 export function unsentSpend(outbox: Outbox): number {
-  return outbox.pendingSpend + (outbox.inflight?.seconds ?? 0)
-}
-
-export function sanitizeChild(raw: unknown): ChildRow | null {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id === '') return null
-  const date = typeof raw.earned_date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw.earned_date) ? raw.earned_date.slice(0, 10) : null
-  return {
-    id: raw.id,
-    nickname: cleanText(raw.nickname, 20),
-    avatar: asAvatar(raw.avatar),
-    settings: sanitizeSettings(raw.settings),
-    videos: sanitizeVideos(raw.videos),
-    balance_seconds: clampInt(raw.balance_seconds, 0, MAX_SECONDS, 0),
-    earned_date: date,
-    earned_seconds: clampInt(raw.earned_seconds, 0, MAX_SECONDS, 0),
-    stars: clampInt(raw.stars, 0, 1_000_000, 0),
-    quests_done: clampInt(raw.quests_done, 0, 1_000_000, 0),
-    locked: raw.locked === true,
-  }
-}
-
-/** Accepts server or cached data; returns null if it is not usable. */
-export function sanitizeKidState(raw: unknown): KidState | null {
-  if (!isRecord(raw)) return null
-  const child = sanitizeChild(raw.child)
-  if (!child) return null
-  return { child, lessons: sanitizeLessons(raw.lessons) }
+  return pendingSeconds(outbox) + (outbox.inflight?.seconds ?? 0)
 }
 
 /** The cached state, or null when missing, corrupt, or belonging to a different child. */
-export function readCache(storage: StorageLike, childId?: string): KidState | null {
+export function readCache(storage: StorageLike, childId?: string): KidSnapshot | null {
   try {
     const text = storage.getItem(CACHE_KEY)
-    const state = text ? sanitizeKidState(JSON.parse(text)) : null
+    const state = text ? sanitizeSnapshot(JSON.parse(text)) : null
     return state && (childId === undefined || state.child.id === childId) ? state : null
   } catch {
     return null
   }
 }
 
-export function writeCache(storage: StorageLike, state: KidState): boolean {
+export function writeCache(storage: StorageLike, state: KidSnapshot): boolean {
   try {
-    storage.setItem(CACHE_KEY, JSON.stringify(state))
+    storage.setItem(CACHE_KEY, JSON.stringify(snapshotJson(state)))
     return true
   } catch {
     return false
   }
+}
+
+const NO_ANGLES = /[<>]/g
+
+/** Make a detail list fit the server's check (API 8.5): five keys, lengths, no angle brackets. */
+export function cleanDetail(raw: readonly QuestDetail[]): QuestDetail[] {
+  const fit = (v: unknown, max: number): string => {
+    const text = cleanText(v, 400).replace(NO_ANGLES, '')
+    return text.length > max ? `${text.slice(0, max - 1)}…` : text
+  }
+  return raw.slice(0, MAX_DETAIL).map((d) => ({
+    s: typeof d.s === 'string' && /^[a-z0-9_.]{1,40}$/.test(d.s) ? d.s : 'lesson',
+    ok: d.ok === true,
+    q: fit(d.q, 140) || 'Question',
+    a: fit(d.a, 80) || '—',
+    c: fit(d.c, 80) || '—',
+  }))
+}
+
+function sanitizeDetail(raw: unknown): QuestDetail[] | null {
+  if (!Array.isArray(raw)) return null
+  return cleanDetail(raw.filter(isRecord) as unknown as QuestDetail[])
 }
 
 function sanitizeQueued(raw: unknown): QueuedQuest | null {
@@ -93,13 +111,28 @@ function sanitizeQueued(raw: unknown): QueuedQuest | null {
     correct: clampInt(raw.correct, 0, total, 0),
     total,
     lesson: typeof raw.lesson === 'string' && raw.lesson ? raw.lesson.slice(0, 40) : null,
+    detail: sanitizeDetail(raw.detail),
   }
 }
+
+const KINDS: readonly SpendKind[] = ['video', 'game']
+const asKind = (raw: unknown): SpendKind | null => KINDS.find((k) => k === raw) ?? null
+const asRef = (raw: unknown): string | null => (typeof raw === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(raw) ? raw : null)
 
 function sanitizeInflight(raw: unknown): Outbox['inflight'] {
   if (!isRecord(raw) || typeof raw.batch !== 'string' || raw.batch === '') return null
   const seconds = clampInt(raw.seconds, 0, MAX_SECONDS, 0)
-  return seconds > 0 ? { batch: raw.batch.slice(0, 40), seconds } : null
+  return seconds > 0 ? { batch: raw.batch.slice(0, 40), seconds, kind: asKind(raw.kind), ref: asRef(raw.ref) } : null
+}
+
+function sanitizePending(raw: Record<string, unknown>): SpendSegment[] {
+  // Older outboxes stored one untagged number.
+  const legacy = clampInt(raw.pendingSpend, 0, MAX_SECONDS, 0)
+  const list = (Array.isArray(raw.pending) ? raw.pending : [])
+    .filter(isRecord)
+    .map((s) => ({ kind: asKind(s.kind), ref: asRef(s.ref), seconds: clampInt(s.seconds, 0, MAX_SECONDS, 0) }))
+    .filter((s) => s.seconds > 0)
+  return legacy > 0 ? [{ kind: null, ref: null, seconds: legacy }, ...list] : list
 }
 
 /** The stored outbox, or null if nothing usable is stored (distinct from an empty one). */
@@ -111,12 +144,7 @@ export function readOutboxOrNull(storage: StorageLike, childId?: string): Outbox
     const owner = typeof raw.childId === 'string' && raw.childId ? raw.childId : null
     if (childId !== undefined && owner !== null && owner !== childId) return null
     const quests = (Array.isArray(raw.quests) ? raw.quests : []).map(sanitizeQueued).filter((q): q is QueuedQuest => q !== null)
-    return {
-      quests: quests.slice(-MAX_QUEUE),
-      pendingSpend: clampInt(raw.pendingSpend, 0, MAX_SECONDS, 0),
-      inflight: sanitizeInflight(raw.inflight),
-      childId: owner,
-    }
+    return { quests: quests.slice(-MAX_QUEUE), pending: sanitizePending(raw), inflight: sanitizeInflight(raw.inflight), childId: owner }
   } catch {
     return null
   }
@@ -133,6 +161,23 @@ export function writeOutbox(storage: StorageLike, outbox: Outbox): boolean {
   } catch {
     return false
   }
+}
+
+/** Add spent seconds, merging into the newest segment when it is for the same video or game. */
+export function addSpend(pending: readonly SpendSegment[], seconds: number, kind: SpendKind | null, ref: string | null): SpendSegment[] {
+  if (seconds <= 0) return [...pending]
+  const last = pending[pending.length - 1]
+  if (last && last.kind === kind && last.ref === ref) return [...pending.slice(0, -1), { ...last, seconds: last.seconds + seconds }]
+  return [...pending, { kind, ref, seconds }]
+}
+
+/** Remove `seconds` from the front of the queue (used when a chunk is taken for sending). */
+export function takeSpend(pending: readonly SpendSegment[], max: number): { taken: SpendSegment | null; rest: SpendSegment[] } {
+  const first = pending[0]
+  if (!first || max <= 0) return { taken: null, rest: [...pending] }
+  const seconds = Math.min(first.seconds, max)
+  const rest = seconds === first.seconds ? pending.slice(1) : [{ ...first, seconds: first.seconds - seconds }, ...pending.slice(1)]
+  return { taken: { ...first, seconds }, rest }
 }
 
 export function clearCache(storage: StorageLike & { removeItem?: (key: string) => void }): void {

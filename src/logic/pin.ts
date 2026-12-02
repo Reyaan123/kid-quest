@@ -1,5 +1,5 @@
 export const MAX_PIN_ATTEMPTS = 5
-export const PIN_LOCK_MS = 30_000
+export const PIN_LOCK_MS = 60_000
 const PIN_SALT = 'kid-quest:v1:'
 
 export interface PinLock {

@@ -1,0 +1,27 @@
+{
+  "schedule": {"v": 1, "enabled": true, "schoolDays": [1, 2, 3, 4, 5],
+    "school": {"playFrom": "15:00", "playUntil": "19:30", "bedtime": "20:00"},
+    "free": {"playFrom": "08:00", "playUntil": "19:30", "bedtime": "20:30"}, "wake": "07:00"},
+  "cases": [
+    {"name": "Wed 14:00 before play hours", "tz": "America/Los_Angeles", "now": "2026-12-02T22:00:00Z", "block": "before_window", "until": "2026-12-02T23:00:00.000Z"},
+    {"name": "Wed 16:00 ok", "tz": "America/Los_Angeles", "now": "2026-12-03T00:00:00Z", "block": "ok", "until": null},
+    {"name": "Wed 19:45 after play hours", "tz": "America/Los_Angeles", "now": "2026-12-03T03:45:00Z", "block": "after_window", "until": "2026-12-03T23:00:00.000Z"},
+    {"name": "Wed 20:00 bedtime", "tz": "America/Los_Angeles", "now": "2026-12-03T04:00:00Z", "block": "bedtime", "until": "2026-12-03T15:00:00.000Z"},
+    {"name": "Thu 06:00 still bedtime", "tz": "America/Los_Angeles", "now": "2026-12-03T14:00:00Z", "block": "bedtime", "until": "2026-12-03T15:00:00.000Z"},
+    {"name": "Sat 09:00 ok", "tz": "America/Los_Angeles", "now": "2026-12-05T17:00:00Z", "block": "ok", "until": null},
+    {"name": "Sat 07:30 before play hours", "tz": "America/Los_Angeles", "now": "2026-12-05T15:30:00Z", "block": "before_window", "until": "2026-12-05T16:00:00.000Z"},
+    {"name": "Fri 19:45 after, opens Sat 08:00", "tz": "America/Los_Angeles", "now": "2026-12-05T03:45:00Z", "block": "after_window", "until": "2026-12-05T16:00:00.000Z"},
+    {"name": "Sat 20:15 after, opens Sun 08:00", "tz": "America/Los_Angeles", "now": "2026-12-06T04:15:00Z", "block": "after_window", "until": "2026-12-06T16:00:00.000Z"},
+    {"name": "Sat 20:30 bedtime", "tz": "America/Los_Angeles", "now": "2026-12-06T04:30:00Z", "block": "bedtime", "until": "2026-12-06T15:00:00.000Z"},
+    {"name": "paused for an hour", "tz": "America/Los_Angeles", "now": "2026-12-03T00:00:00Z", "locked": true, "lockedUntil": "2026-12-03T02:00:00Z", "block": "paused", "until": "2026-12-03T02:00:00.000Z"},
+    {"name": "pause over", "tz": "America/Los_Angeles", "now": "2026-12-03T02:30:00Z", "locked": true, "lockedUntil": "2026-12-03T02:00:00Z", "block": "ok", "until": null},
+    {"name": "bedtime wins over pause", "tz": "America/Los_Angeles", "now": "2026-12-03T04:30:00Z", "locked": true, "lockedUntil": "2026-12-03T05:00:00Z", "block": "bedtime", "until": "2026-12-03T15:00:00.000Z"},
+    {"name": "indefinite pause", "tz": "America/Los_Angeles", "now": "2026-12-03T00:00:00Z", "locked": true, "lockedUntil": null, "block": "paused", "until": null},
+    {"name": "empty jar", "tz": "America/Los_Angeles", "now": "2026-12-03T00:00:00Z", "balance": 0, "block": "empty", "until": null},
+    {"name": "DST spring forward", "tz": "America/New_York", "now": "2026-03-08T02:00:00Z", "block": "bedtime", "until": "2026-03-08T11:00:00.000Z"},
+    {"name": "DST fall back", "tz": "America/New_York", "now": "2026-11-01T01:00:00Z", "block": "bedtime", "until": "2026-11-01T12:00:00.000Z"},
+    {"name": "schedule off: ok at midnight", "tz": "America/Los_Angeles", "now": "2026-12-03T08:00:00Z", "enabled": false, "block": "ok", "until": null},
+    {"name": "schedule off: pause still blocks", "tz": "Europe/Berlin", "now": "2026-12-03T08:00:00Z", "enabled": false, "locked": true, "lockedUntil": null, "block": "paused", "until": null},
+    {"name": "no school days: Monday uses the free window", "tz": "UTC", "now": "2026-11-30T09:00:00Z", "schoolDays": [], "block": "ok", "until": null}
+  ]
+}

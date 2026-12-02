@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { DEVICE_KEY, loadDevice, normalizeCode, pairDevice, resolveStartMode, saveDevice, type DeviceConfig } from './device'
+import { DEVICE_KEY, deviceLabel, loadDevice, normalizeCode, pairDevice, resolveStartMode, saveDevice, type DeviceConfig } from './device'
 import { MemoryStorage, fail, fakeRpc, ok } from './testkit'
 
-const PAIRED: DeviceConfig = { mode: 'paired', childId: 'c1', pinHash: null, avatar: 'teal' }
+const PAIRED: DeviceConfig = { mode: 'paired', childId: 'c1', pinHash: null, avatar: 'teal', seenIntro: false }
 
 describe('resolveStartMode', () => {
-  it('is standalone whenever the backend is not configured', () => {
-    expect(resolveStartMode(false, null)).toBe('standalone')
-    expect(resolveStartMode(false, PAIRED)).toBe('standalone')
+  it('has nothing to start without a backend client', () => {
+    expect(resolveStartMode(false, null)).toBe('unavailable')
+    expect(resolveStartMode(false, PAIRED)).toBe('unavailable')
   })
 
   it('asks to link a never-set-up device when configured', () => {
@@ -39,7 +39,7 @@ describe('device config storage', () => {
   it('drops a malformed pin hash and unknown avatars', () => {
     const storage = new MemoryStorage()
     storage.setItem(DEVICE_KEY, JSON.stringify({ mode: 'standalone', pinHash: 'abc', avatar: 'dragon' }))
-    expect(loadDevice(storage)).toEqual({ mode: 'standalone', childId: null, pinHash: null, avatar: 'blue' })
+    expect(loadDevice(storage)).toEqual({ mode: 'standalone', childId: null, pinHash: null, avatar: 'blue', seenIntro: false })
   })
 })
 
@@ -79,7 +79,7 @@ describe('pairDevice', () => {
     const res = await pairDevice({ ...s.deps, rpc }, 'abcd-2345')
     expect(res).toEqual({ ok: true, data: 'child-9' })
     expect(s.signIns).toHaveLength(1)
-    expect(calls[0]).toEqual({ name: 'pair_device', args: { p_code: 'ABCD2345', p_label: 'Kid tablet' } })
+    expect(calls[0]).toEqual({ name: 'pair_device', args: { p_code: 'ABCD2345', p_label: 'Tablet' } })
   })
 
   it('reuses an existing session', async () => {
@@ -100,5 +100,15 @@ describe('pairDevice', () => {
     const deps = { hasSession: async () => false, signInAnonymously: async () => fail('nope'), rpc }
     expect((await pairDevice(deps, 'ABCD2345')).ok).toBe(false)
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('deviceLabel', () => {
+  it('names common devices', () => {
+    expect(deviceLabel('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)')).toBe('iPad')
+    expect(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)', 5)).toBe('iPad')
+    expect(deviceLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)')).toBe('iPhone')
+    expect(deviceLabel('Mozilla/5.0 (Linux; Android 14) Mobile')).toBe('Android phone')
+    expect(deviceLabel('Mozilla/5.0 (Windows NT 10.0)')).toBe('Tablet')
   })
 })

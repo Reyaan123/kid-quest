@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import {
   addStudent,
-  closeDialog,
+  finishLinking,
   completeMathSet,
   enterCode,
   eventually,
@@ -71,14 +71,15 @@ test.describe('Accessibility', () => {
       await openKidApp(kid)
       await scan(kid, 'student link screen')
       await enterCode(kid, code)
-      await expect(kid.getByText(/pick a device pin/i)).toBeVisible({ timeout: 20_000 })
+      await expect(kid.getByRole('heading', { name: /choose a 4-digit pin/i })).toBeVisible({ timeout: 20_000 })
       await scan(kid, 'student device PIN')
       await tapPin(kid, DEVICE_PIN)
-      await expect(kid.getByText(/type the pin again/i)).toBeVisible()
+      await expect(kid.getByRole('heading', { name: /type the pin again/i })).toBeVisible()
       await tapPin(kid, DEVICE_PIN)
       await expect(kid.getByRole('button', { name: /^math/i })).toBeVisible({ timeout: 20_000 })
       await scan(kid, 'student home')
-      await expect(parent.getByRole('dialog')).toHaveCount(0, { timeout: 20_000 }).catch(() => closeDialog(parent))
+      await finishLinking(parent)
+      await scan(parent, 'parent today')
 
       // Quiz, results, play.
       let sawResults = false
@@ -86,8 +87,12 @@ test.describe('Accessibility', () => {
       sawResults = set.questions > 0
       await scan(kid, 'student results')
       expect(sawResults).toBe(true)
-      await kid.getByRole('button', { name: /go to play|done/i }).click()
-      await kidTab(kid, 'Play').catch(() => undefined)
+      const goPlay = kid.getByRole('button', { name: /^go play$/i })
+      if (await goPlay.isVisible()) await goPlay.click()
+      else {
+        await kid.getByRole('button', { name: /^back to practice$/i }).click()
+        await kidTab(kid, 'Play')
+      }
       await expect(kid.getByRole('heading', { name: /^play$/i })).toBeVisible()
       await scan(kid, 'student play (unlocked)')
 
@@ -99,8 +104,9 @@ test.describe('Accessibility', () => {
       await kidTab(kid, 'Play').catch(() => undefined)
       await scan(kid, 'student play (paused)')
       await parent.goBack().catch(() => undefined)
+      await scan(parent, 'parent today (paused)')
       await parent.goto('/parent/#family')
-      await expect(parent.getByRole('heading', { name: /^students$/i })).toBeVisible()
+      await expect(parent.getByRole('heading', { name: /^family$/i })).toBeVisible()
       await expect(parent.getByText(student).first()).toBeVisible()
       await scan(parent, 'student list (with student)')
     } finally {

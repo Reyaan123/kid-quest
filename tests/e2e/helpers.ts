@@ -59,97 +59,148 @@ export async function openParentApp(page: Page): Promise<void> {
 }
 
 export async function showSignUp(page: Page): Promise<void> {
-  await control(page, /^sign up$/i).first().click()
+  await page.getByRole('link', { name: /create an account/i }).click()
+  await expect(page.getByRole('heading', { name: /create your account/i })).toBeVisible()
   await expect(page.getByLabel(/^email/i)).toBeVisible()
 }
 
+/** Signs up a new grown-up; ends on onboarding step 1 ("Who's going to use Minute Jar?"). */
 export async function parentSignUp(page: Page, creds: ParentCreds): Promise<void> {
-  await openParentApp(page)
-  await showSignUp(page)
-  const name = page.getByLabel(/your name/i)
-  if (await name.count()) await name.fill(creds.name)
+  await page.goto('/parent/#signup')
+  await expect(page.getByRole('heading', { name: /create your account/i })).toBeVisible()
+  await page.getByLabel(/your name/i).fill(creds.name)
   await page.getByLabel(/^email/i).fill(creds.email)
   await page.getByLabel(/^password/i).fill(creds.password)
-  await page.getByRole('button', { name: /create account|sign up/i }).last().click()
-  await expect(page.getByRole('heading', { name: /^students$/i })).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: /^create account$/i }).click()
+  await expect(page.getByRole('heading', { name: /who.s going to use minute jar/i })).toBeVisible({ timeout: 20_000 })
 }
 
 export async function parentSignIn(page: Page, email: string, password: string): Promise<void> {
   await openParentApp(page)
   await page.getByLabel(/^email/i).fill(email)
   await page.getByLabel(/^password/i).fill(password)
-  await page.getByRole('button', { name: /^sign in$/i }).last().click()
+  await page.getByRole('button', { name: /^sign in$/i }).click()
 }
 
-/** Adds a student from the Students list and lands on the new student's page. */
+/**
+ * Adds a child. A new parent goes through onboarding steps 1-2; later children use Family ->
+ * "Add a child". Either way the page ends on "Link {name}'s device" / the child's Devices page.
+ */
 export async function addStudent(page: Page, nickname: string): Promise<void> {
-  await page.getByRole('button', { name: /add (a )?student/i }).first().click()
+  const onboarding = page.getByRole('heading', { name: /who.s going to use minute jar/i })
+  if (await onboarding.isVisible()) {
+    await page.getByLabel(/first name or nickname/i).fill(nickname)
+    await page.getByRole('button', { name: /^continue$/i }).click()
+    await expect(page.getByRole('heading', { name: new RegExp(`set the deal for ${nickname}`, 'i') })).toBeVisible({ timeout: 15_000 })
+    // Play hours off so flows don't depend on the time of day (bedtime blocks practice).
+    const hours = page.getByRole('switch', { name: /turn on play hours/i })
+    if ((await hours.getAttribute('aria-checked')) === 'true') await hours.click()
+    await expect(hours).toHaveAttribute('aria-checked', 'false')
+    await page.getByRole('button', { name: /^continue$/i }).click()
+    await expect(page.getByRole('heading', { name: new RegExp(`link ${nickname}.s device`, 'i') })).toBeVisible({ timeout: 15_000 })
+    return
+  }
+  await page.goto('/parent/#family')
+  await page.getByRole('button', { name: /add a child/i }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel(/first name|nickname/i).fill(nickname)
-  await dialog.getByRole('button', { name: /add student/i }).click()
-  await expect(page.getByRole('heading', { name: nickname }).first()).toBeVisible({ timeout: 15_000 })
+  await dialog.getByLabel(/first name or nickname/i).fill(nickname)
+  await dialog.getByRole('button', { name: /^add child$/i }).click()
+  await expect(page.getByRole('heading', { name: /^devices$/i })).toBeVisible({ timeout: 15_000 })
 }
 
 const CODE_RE = /\b([A-HJ-NP-Z2-9]{4})[\s-]?([A-HJ-NP-Z2-9]{4})\b/
 
-/** Opens the "link a device" sheet on the student page and returns the 8-character code (sheet stays open). */
+/**
+ * Returns the 8-character pairing code. On onboarding step 3 the code is on the page; on a
+ * child's Devices page it opens the "Link a device" sheet (which stays open).
+ */
 export async function openPairingSheet(page: Page): Promise<string> {
-  await page.getByRole('button', { name: /link a student device/i }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText(CODE_RE)
-  const match = CODE_RE.exec(await dialog.innerText())
-  if (!match) throw new Error('pairing code not found in dialog')
+  const linkButton = page.getByRole('button', { name: /^link a device$/i })
+  const scope: Locator = (await linkButton.isVisible()) ? page.getByRole('dialog') : page.locator('main')
+  if (await linkButton.isVisible()) await linkButton.click()
+  await expect(scope).toBeVisible()
+  await expect(scope.getByText(/expires in/i)).toBeVisible({ timeout: 15_000 })
+  const match = CODE_RE.exec(await scope.locator('.code-display').first().innerText())
+  if (!match) throw new Error('pairing code not found')
   return `${match[1]}${match[2]}`
+}
+
+/** After the kid device links: the parent sees "Linked: ..." and goes to Today. */
+export async function finishLinking(page: Page): Promise<void> {
+  await expect(page.getByText(/^linked:/i).first()).toBeVisible({ timeout: 20_000 })
+  const dialog = page.getByRole('dialog')
+  if (await dialog.count()) await expect(dialog).toHaveCount(0, { timeout: 10_000 })
+  const go = page.getByRole('button', { name: /^go to today$/i })
+  if (await go.count()) await go.click()
+  else await page.goto('/parent/#today')
+  await expect(page.getByRole('heading', { name: /^today$/i })).toBeVisible({ timeout: 15_000 })
 }
 
 export async function closeDialog(page: Page): Promise<void> {
   const dialog = page.getByRole('dialog')
   if (await dialog.count()) {
-    await dialog.getByRole('button', { name: /close|cancel/i }).first().click()
+    await dialog.getByRole('button', { name: /close|cancel|keep/i }).first().click()
     await expect(dialog).toHaveCount(0)
   }
 }
 
+/** Pause ("Until I turn it back on") or resume play from the Today panel. */
 export async function setPause(page: Page, paused: boolean): Promise<void> {
-  const toggle = page.getByRole('switch', { name: /pause play time/i })
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('aria-checked')) !== String(paused)) await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-checked', String(paused))
+  if (!/#today$/.test(page.url())) await page.goto('/parent/#today')
+  const pause = page.getByRole('button', { name: /^pause play for /i }).first()
+  const resume = page.getByRole('button', { name: /^resume play for /i }).first()
+  await expect(pause.or(resume)).toBeVisible({ timeout: 15_000 })
+  if (paused && (await pause.isVisible())) {
+    await pause.click()
+    await page.getByRole('dialog').getByRole('button', { name: /until i turn it back on/i }).click()
+  } else if (!paused && (await resume.isVisible())) {
+    await resume.click()
+  }
+  await expect(paused ? resume : pause).toBeVisible({ timeout: 15_000 })
 }
 
 // ---------------------------------------------------------------------- kid
 
+/** Opens /kid/. On iPhone Safari (not a Home Screen app) the "Add to Home Screen" screen comes first: continue in Safari. */
 export async function openKidApp(page: Page): Promise<void> {
   await page.goto('/kid/')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const install = page.getByRole('button', { name: /^continue in safari$/i })
+  if (await install.isVisible()) {
+    await install.click()
+    await expect(page.getByRole('heading', { name: /link this device/i })).toBeVisible()
+  }
 }
 
+/** Types the code (the field auto-submits at 8 characters); presses "Link this device" when it is still there. */
 export async function enterCode(page: Page, code: string): Promise<void> {
   await page.getByLabel(/^code/i).fill(code)
-  await page.getByRole('button', { name: /link this device|link|connect/i }).first().click()
+  if (code.length >= 8) return // 8 characters submit on their own
+  await page.getByRole('button', { name: /^link this device$/i }).click()
 }
 
 export async function tapPin(page: Page, pin: string): Promise<void> {
   for (const digit of pin) await page.getByRole('button', { name: digit, exact: true }).click()
 }
 
-/** Pair step on the kid app: code, then the two-step device PIN. Ends on the kid home screen. */
+/** Pair step on the kid app: code, then the grown-up PIN twice. Ends on the Learn tab. */
 export async function kidPairWithCode(page: Page, code: string, pin: string = DEVICE_PIN): Promise<void> {
   await openKidApp(page)
   await enterCode(page, code)
-  await expect(page.getByText(/pick a device pin/i)).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: /choose a 4-digit pin/i })).toBeVisible({ timeout: 20_000 })
   await tapPin(page, pin)
-  await expect(page.getByText(/type the pin again/i)).toBeVisible()
+  await expect(page.getByRole('heading', { name: /type the pin again/i })).toBeVisible()
   await tapPin(page, pin)
   await expect(page.getByRole('button', { name: /^math/i })).toBeVisible({ timeout: 20_000 })
 }
 
+/** The child app has two tabs, Learn and Play ("Home" maps to Learn; lessons now live on Learn). */
 export async function kidTab(page: Page, name: 'Home' | 'Play' | 'Assigned'): Promise<void> {
-  await control(page.getByRole('navigation', { name: /main/i }), name).click()
+  const label = name === 'Play' ? /^play/i : /^learn$/i
+  await page.getByRole('navigation', { name: /main/i }).getByRole('link', { name: label }).click()
 }
 
-const MATH_RE = /(\d+)\s*([+−×x*-])\s*(\d+)\s*=\s*\?/
+const MATH_RE = /(\d+)\s*([+−×÷x*-])\s*(\d+)\s*=\s*\?/
 
 export function solveMath(prompt: string): number {
   const m = MATH_RE.exec(prompt)
@@ -158,6 +209,7 @@ export function solveMath(prompt: string): number {
   const b = Number(m[3])
   if (m[2] === '+') return a + b
   if (m[2] === '×' || m[2] === 'x' || m[2] === '*') return a * b
+  if (m[2] === '÷') return a / b
   return a - b
 }
 
@@ -167,41 +219,45 @@ export interface SetResult {
   readonly resultText: string
 }
 
-/** Walks a practice set; `onQuestion` runs on every question screen (e.g. an a11y scan). Ends on the results screen. */
+/**
+ * Walks a Math set at a realistic pace and answers correctly. Not every prompt is an equation (dots, clocks,
+ * shapes), so the correct index comes from the dev-only `data-e2e-answer` hook on the choices group.
+ * `onQuestion` runs on the first question screen (e.g. an a11y scan). Ends on the results screen.
+ */
 export async function completeMathSet(page: Page, onQuestion?: (index: number) => Promise<void>): Promise<SetResult> {
   await page.getByRole('button', { name: /^math/i }).click()
-  const prompt = page.getByText(MATH_RE)
-  const results = page.getByText(/minutes earned/i)
+  const group = page.locator('[data-e2e-answer]')
+  const score = page.getByRole('heading', { name: /^\d+ of \d+ right$/ })
   let questions = 0
   for (let guard = 0; guard < 25; guard++) {
-    await prompt.or(results).first().waitFor({ timeout: 20_000 })
-    if (await results.isVisible()) break
+    await group.or(score).first().waitFor({ timeout: 20_000 })
+    if (await score.isVisible()) break
     if (questions === 0 && onQuestion) await onQuestion(questions)
     await page.waitForTimeout(PACE_MS) // realistic pacing: the server rejects < 3 s per question
-    const answer = String(solveMath((await prompt.first().innerText()).trim()))
-    const label = new RegExp(`^(?:[A-F]\\s*)?${answer}$`)
-    await page.getByRole('radio', { name: label }).or(page.getByRole('button', { name: label })).first().click()
-    await page.getByRole('button', { name: /^check$/i }).click()
-    await page.getByRole('button', { name: /^(continue|finish)$/i }).click()
+    const index = await group.getAttribute('data-e2e-answer')
+    await group.locator(`[data-choice="${index}"]`).click()
+    await page.getByRole('button', { name: /^(next|see my score)$/i }).click()
     questions++
   }
-  await expect(results).toBeVisible({ timeout: 30_000 })
+  await expect(score).toBeVisible({ timeout: 30_000 })
+  const line = page.getByText(/minutes? added|practice only|already earned|need \d+ right|too quick|couldn.t be saved|will be added/i).first()
+  await expect(line).toBeVisible({ timeout: 15_000 })
   const resultText = await page.locator('body').innerText()
-  const minutes = Number(/\+\s*(\d+)\s*minutes earned/i.exec(resultText)?.[1] ?? Number.NaN)
+  const minutes = Number(/(\d+) minutes? added/i.exec(resultText)?.[1] ?? Number.NaN)
   return { questions, minutes, resultText }
 }
 
-/** Press and hold the "Parent" control, then type a PIN on the pad. */
+/** Press and hold the grown-up control (1.5 s), then type the PIN on the pad. */
 export async function openParentZone(page: Page, pin: string): Promise<void> {
-  const hold = page.getByRole('button', { name: /parent controls|parent/i }).first()
+  const hold = page.getByRole('button', { name: /grown-up settings/i }).first()
   await hold.scrollIntoViewIfNeeded()
   const box = await hold.boundingBox()
-  if (!box) throw new Error('parent control has no box')
+  if (!box) throw new Error('grown-up control has no box')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
-  await page.waitForTimeout(1600)
+  await page.waitForTimeout(1800)
   await page.mouse.up()
-  await expect(page.getByText(/parent pin/i)).toBeVisible()
+  await expect(page.getByRole('heading', { name: /grown-up pin/i })).toBeVisible()
   await tapPin(page, pin)
 }
 
@@ -230,7 +286,7 @@ export interface PairedSetup {
   readonly pin: string
 }
 
-/** Parent signs up, adds a student, pairs a second (kid) context with the code. Parent page ends on the student's page. */
+/** Parent signs up, adds a student, pairs a second (kid) context with the code. Parent page ends on Today. */
 export async function setupPairedStudent(browser: Browser, testInfo: TestInfo): Promise<PairedSetup> {
   const parentContext = await newDeviceContext(browser, testInfo)
   const kidContext = await newDeviceContext(browser, testInfo)
@@ -242,8 +298,8 @@ export async function setupPairedStudent(browser: Browser, testInfo: TestInfo): 
   await addStudent(parent, student)
   const code = await openPairingSheet(parent)
   await kidPairWithCode(kid, code)
-  // The sheet closes itself once the parent app notices the link (polls every few seconds).
-  await expect(parent.getByRole('dialog')).toHaveCount(0, { timeout: 20_000 })
+  // The parent app notices the link (realtime devices INSERT, or its 5 s poll), then goes to Today.
+  await finishLinking(parent)
   return { parent, kid, parentContext, kidContext, creds, student, code, pin: DEVICE_PIN }
 }
 

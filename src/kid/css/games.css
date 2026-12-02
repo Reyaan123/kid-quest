@@ -1,0 +1,187 @@
+/* Pairs and Toggle (DESIGN 15.9, 15.10) */
+
+.kid-game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  padding-top: var(--s-2);
+}
+
+.kid-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+}
+
+@media (min-width: 768px) {
+  .kid-cards {
+    max-width: 560px;
+  }
+}
+
+.kid-card {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: var(--target);
+  border-radius: var(--r-lg);
+}
+
+.kid-card__back,
+.kid-card__front {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-lg);
+  transition: opacity var(--d-base) var(--ease-std);
+}
+
+.kid-card__back {
+  background: var(--surface);
+  border: var(--b-choice);
+  color: var(--line-strong);
+}
+
+.kid-card__front {
+  opacity: 0;
+}
+
+.kid-card.is-up .kid-card__front {
+  opacity: 1;
+}
+
+.kid-card.is-up .kid-card__back {
+  opacity: 0;
+}
+
+.kid-card.is-matched .kid-card__front {
+  opacity: 0.6;
+}
+
+.kid-card__front--math {
+  background: var(--math-tint);
+  color: var(--math);
+}
+.kid-card__front--words {
+  background: var(--words-tint);
+  color: var(--words);
+}
+.kid-card__front--reading {
+  background: var(--reading-tint);
+  color: var(--reading);
+}
+.kid-card__front--logic {
+  background: var(--logic-tint);
+  color: var(--logic);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kid-card:not(.is-up):hover .kid-card__back {
+    background: var(--sunken);
+  }
+}
+
+.kid-toggle {
+  display: grid;
+  grid-template-columns: repeat(var(--size, 3), minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 360px;
+}
+
+@media (min-width: 768px) {
+  .kid-toggle {
+    max-width: 480px;
+  }
+}
+
+.kid-toggle__cell {
+  aspect-ratio: 1;
+  min-height: var(--target);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: var(--b-choice);
+  transition:
+    background-color var(--d-fast) var(--ease-std),
+    border-color var(--d-fast) var(--ease-std);
+}
+
+.kid-toggle__cell[aria-pressed='true'] {
+  background: var(--jar);
+  border-color: var(--jar-edge);
+}
+
+.kid-toggle__actions {
+  justify-content: center;
+}
+
+.kid-win {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-4);
+  width: 100%;
+  max-width: 420px;
+  padding: var(--s-5);
+}
+
+/* Bedtime (DESIGN 15.13) */
+:root.is-night,
+:root.is-night body {
+  background: var(--night);
+}
+
+.kid-page--night {
+  min-height: 100dvh;
+  --focus: var(--night-focus);
+}
+
+.kid-night {
+  position: relative;
+  min-height: calc(100dvh - 2 * var(--s-9));
+  display: grid;
+  place-items: center;
+}
+
+.kid-night__corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.kid-night__corner .kid-hold,
+.kid-night__corner .kid-hold-wrap {
+  color: var(--night-ink-2);
+}
+
+.kid-night__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--s-3);
+}
+
+.kid-night__moon {
+  color: var(--jar);
+  margin-bottom: var(--s-3);
+}
+
+.kid-night__title {
+  font: 800 2rem/2.375rem var(--font-sans);
+  letter-spacing: var(--tracking-tight);
+  color: var(--night-ink);
+}
+
+.kid-night__line {
+  font: var(--k-body);
+  color: var(--night-ink-2);
+}
+
+.kid-night__clock {
+  font: var(--k-clock);
+  color: var(--night-ink-2);
+}

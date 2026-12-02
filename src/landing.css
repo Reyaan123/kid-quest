@@ -1,0 +1,134 @@
+/* Landing page (DESIGN 14.1). Tokens only; no decoration, the product is the picture. */
+.lp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  max-width: calc(var(--wide-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: var(--safe-top) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
+}
+.lp-top .btn--quiet {
+  margin-right: calc(var(--s-4) * -1);
+}
+
+.lp-main {
+  max-width: calc(var(--wide-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: 0 max(var(--gutter), var(--safe-right)) var(--s-8) max(var(--gutter), var(--safe-left));
+}
+
+.lp-hero {
+  display: grid;
+  gap: var(--s-8);
+  padding-top: var(--s-7);
+}
+@media (min-width: 1024px) {
+  .lp-hero {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: var(--s-9);
+    padding-top: var(--s-9);
+  }
+}
+.lp-hero__text {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-5);
+}
+.lp-hero h1 {
+  max-width: 16ch;
+}
+.lp-sub {
+  font: var(--k-body);
+  color: var(--ink-2);
+  max-width: 34ch;
+}
+.lp-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  width: 100%;
+}
+@media (max-width: 767px) {
+  .lp-cta .btn {
+    width: 100%;
+  }
+}
+
+.lp-example {
+  display: grid;
+  gap: var(--s-3);
+  max-width: 440px;
+  width: 100%;
+  justify-self: center;
+}
+.lp-example__parts {
+  display: grid;
+  gap: var(--s-5);
+}
+.lp-example__jar {
+  display: flex;
+  justify-content: center;
+}
+.lp-example__caption {
+  font: var(--p-label);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.lp-how {
+  margin-top: var(--s-10);
+}
+.lp-how h2,
+.lp-privacy h2 {
+  margin-bottom: var(--s-5);
+}
+.lp-steps {
+  display: grid;
+  gap: 0;
+}
+@media (min-width: 1024px) {
+  .lp-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s-7);
+  }
+}
+.lp-step {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-5) 0;
+  border-top: var(--b-1);
+}
+.lp-step h3 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+.lp-step__n {
+  color: var(--jar-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-privacy {
+  margin-top: var(--s-9);
+}
+.lp-bullets {
+  display: grid;
+  gap: var(--s-3);
+  padding-left: var(--s-5);
+  color: var(--ink-2);
+}
+
+.lp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  justify-content: space-between;
+  max-width: calc(var(--wide-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: var(--s-6) max(var(--gutter), var(--safe-right)) calc(var(--s-6) + var(--safe-bottom)) max(var(--gutter), var(--safe-left));
+  border-top: var(--b-1);
+  color: var(--ink-2);
+  font: var(--p-small);
+}

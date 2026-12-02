@@ -4,32 +4,46 @@ import { newId } from './ids'
 import { createPairedStore, type PairedStore } from './sync'
 
 const REFRESH_EVERY_MS = 60_000
-const FLUSH_EVERY_MS = 15_000
+/** Spend batches go out about every 30 s while playing (API 4.4). */
+const FLUSH_EVERY_MS = 30_000
 /** Focus, visibility, "online" and the timer can all fire together; run at most one refresh per window. */
 const MIN_AUTO_REFRESH_MS = 5_000
+/** Realtime payloads are only a signal: debounce, then pull kid_state (API 6). */
+const PULL_DEBOUNCE_MS = 250
 
 let storeCounter = 0
 
-/** Listen for changes to this child's row. Realtime is a nicety: any failure here must not stop the app. */
+type Db = NonNullable<ReturnType<typeof supabase>>
+
+/** Listen for this child's row and its time requests. Realtime is a nicety: any failure here must not stop the app. */
 function listenForChanges(store: PairedStore, childId: string): () => void {
+  let db: Db | null = null
+  let timer = 0
+  const pullSoon = () => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => void store.pull(), PULL_DEBOUNCE_MS)
+  }
   try {
-    const db = supabase()
+    db = supabase()
     if (!db) return () => undefined
     const channel = db
       .channel(`kid-${childId}-${++storeCounter}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'children', filter: `id=eq.${childId}` }, (payload) => {
-        if (store.isRemoteChange(payload.new)) void store.pull()
+        if (store.isRemoteChange(payload.new)) pullSoon()
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'time_requests', filter: `child_id=eq.${childId}` }, pullSoon)
       .subscribe()
+    const client = db
     return () => {
+      window.clearTimeout(timer)
       try {
-        void db.removeChannel(channel)
+        void client.removeChannel(channel)
       } catch {
         /* already gone */
       }
     }
   } catch {
-    return () => undefined
+    return () => window.clearTimeout(timer)
   }
 }
 
