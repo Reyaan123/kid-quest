@@ -1,6 +1,6 @@
 /*
- * Minute Jar base layer: reset, typography, focus, motion preferences, iOS web-app niceties.
- * DESIGN.md 4, 9, 12.4, 12.5, 16.
+ * Minute Jar base layer (Design v2, iOS-native): reset, type, focus, motion preferences,
+ * iOS web-app niceties, large-title page header and the inline title bar.
  */
 
 *,
@@ -18,10 +18,10 @@ html {
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   background: var(--bg);
+  accent-color: var(--primary);
   /* Sticky bars must never cover the focused element (WCAG 2.4.11). */
-  scroll-padding-top: calc(var(--safe-top) + var(--s-4));
+  scroll-padding-top: calc(var(--safe-top) + var(--nav-bar-h) + var(--s-2));
   scroll-padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--s-4));
-  hanging-punctuation: first;
 }
 
 body {
@@ -29,13 +29,16 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: var(--body-font);
+  letter-spacing: -0.006em;
   font-synthesis: none;
   font-optical-sizing: auto;
+  font-kerning: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   touch-action: manipulation;
   overscroll-behavior-y: none;
+  caret-color: var(--primary);
 }
 
 :root[data-app='kid'] body {
@@ -93,8 +96,16 @@ button:disabled,
 
 a {
   color: var(--primary);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.18em;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  p a:hover,
+  li a:not([class]):hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
 }
 
 p,
@@ -135,7 +146,7 @@ table {
   color: var(--ink);
 }
 
-/* Focus: 2 px --focus outline, 2 px offset, keyboard only. */
+/* Focus: keyboard only. A soft accent ring, the way iPadOS draws keyboard focus. */
 :focus {
   outline: none;
 }
@@ -143,16 +154,18 @@ table {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+  border-radius: var(--r-sm);
 }
 
 [tabindex='-1']:focus-visible {
   outline: none;
 }
 
-/* Typography utilities ---------------------------------------------------- */
-.t-display {
-  font: var(--p-display);
-  letter-spacing: var(--tracking-tight);
+/* Typography utilities (iOS ramp) ------------------------------------------ */
+.t-display,
+.t-title {
+  font: var(--ios-large-title);
+  letter-spacing: var(--tracking-title);
 }
 @media (min-width: 1024px) {
   .t-display {
@@ -160,57 +173,69 @@ table {
     letter-spacing: var(--tracking-tight);
   }
 }
-.t-title {
-  font: var(--p-title);
-  letter-spacing: var(--tracking-tight);
+.t-title1 {
+  font: var(--ios-title1);
+  letter-spacing: var(--tracking-title);
 }
-.t-h2 {
-  font: var(--p-h2);
+.t-title2 {
+  font: var(--ios-title2);
 }
-.t-h3 {
-  font: var(--p-h3);
+.t-h2,
+.t-title3 {
+  font: var(--ios-title3);
+}
+.t-h3,
+.t-headline,
+.t-body-strong {
+  font: var(--ios-headline);
 }
 .t-body {
-  font: var(--p-body);
+  font: var(--ios-body);
 }
-.t-body-strong {
-  font: var(--p-body-strong);
+.t-callout {
+  font: var(--ios-callout);
 }
-.t-small {
-  font: var(--p-small);
+.t-small,
+.t-subheadline {
+  font: var(--ios-subheadline);
 }
-.t-label {
-  font: var(--p-label);
+.t-label,
+.t-footnote {
+  font: var(--ios-footnote);
+  letter-spacing: 0;
+}
+.t-caption {
+  font: var(--ios-caption);
+  letter-spacing: 0;
 }
 .t-stat {
   font: var(--p-stat);
-  letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .t-stat-lg {
   font: var(--p-stat-lg);
-  letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .k-jar {
   font: var(--k-jar);
-  letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .k-title {
   font: var(--k-title);
-  letter-spacing: var(--tracking-tight);
+  letter-spacing: var(--tracking-title);
 }
 .k-title-lg {
   font: var(--k-title-lg);
-  letter-spacing: var(--tracking-tight);
+  letter-spacing: var(--tracking-title);
 }
 .k-h2 {
   font: var(--k-h2);
 }
 .k-prompt {
   font: var(--k-prompt);
-  letter-spacing: var(--tracking-tight);
 }
 .k-row {
   font: var(--k-row);
@@ -265,10 +290,15 @@ table {
   width: 100%;
   max-width: calc(var(--content-max) + 2 * var(--gutter));
   margin-inline: auto;
-  padding-top: max(20px, var(--safe-top));
+  padding-top: calc(var(--safe-top) + var(--s-2));
   padding-right: max(var(--gutter), var(--safe-right));
-  padding-bottom: calc(var(--s-7) + var(--safe-bottom));
+  padding-bottom: calc(var(--s-8) + var(--safe-bottom));
   padding-left: max(var(--gutter), var(--safe-left));
+}
+
+/* With the demo strip on top, the strip already clears the safe area. */
+:root:has(.demo-strip) .page {
+  padding-top: var(--s-2);
 }
 
 .stack > * + * {
@@ -297,6 +327,92 @@ table {
   }
 }
 
+/* Large title page header (iOS navigation bar, large-title mode) ----------- */
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  min-height: calc(var(--nav-bar-h) + 2.5625rem);
+  padding-top: var(--s-2);
+  margin-bottom: var(--s-4);
+}
+
+.page-header__title {
+  font: var(--ios-large-title);
+  letter-spacing: var(--tracking-title);
+  min-width: 0;
+}
+
+:root[data-app='kid'] .page-header__title {
+  font: var(--k-title);
+}
+
+.page-header__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-bottom: 0.3rem;
+  font: var(--ios-subheadline);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inline title bar: appears once the large title scrolls under it (see ui/nav.ts). */
+.nav-inline {
+  position: fixed;
+  top: var(--nav-inline-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-sticky);
+  display: grid;
+  place-items: center;
+  height: calc(var(--nav-bar-h) + var(--nav-inline-safe, var(--safe-top)));
+  padding: var(--nav-inline-safe, var(--safe-top)) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 var(--hairline) 0 var(--line);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--d-fast) var(--ease-std),
+    visibility 0s linear var(--d-fast);
+}
+
+.nav-inline[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--d-fast) var(--ease-std);
+}
+
+.nav-inline__title {
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--ios-headline);
+  color: var(--ink);
+}
+
+:root.sheet-open .nav-inline {
+  visibility: hidden;
+}
+
+@media (min-width: 1024px) {
+  :root[data-app='parent'] .nav-inline {
+    left: var(--sidebar-w);
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nav-inline {
+    background: var(--material-solid);
+  }
+}
+
 /* Reduced motion: no transforms, colour/opacity at most --d-fast, jar jumps. */
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -319,6 +435,6 @@ table {
 @media (hover: hover) and (pointer: fine) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-color: var(--ink-4) transparent;
   }
 }

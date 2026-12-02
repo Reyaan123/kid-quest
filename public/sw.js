@@ -2,9 +2,9 @@
 // Same-origin GETs are network-first with a cache fallback. Cross-origin
 // requests (Supabase, YouTube, fonts), non-GET requests and anything carrying
 // an Authorization header go straight to the network and are never cached.
-const CACHE = 'minutejar-v1'
+const CACHE = 'minutejar-v2'
 const SHELLS = ['./', './index.html', './kid/', './kid/index.html', './parent/', './parent/index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png',
-  './fonts/AtkinsonHyperlegibleNext-latin.woff2', './fonts/AtkinsonHyperlegibleNext-latin-ext.woff2', './fonts/AtkinsonHyperlegibleMono-latin.woff2']
+  './fonts/InterVariable-latin.woff2']
 
 self.addEventListener('install', (event) => {
   // Cache what exists; a missing shell (e.g. dev server) must not fail the whole install.

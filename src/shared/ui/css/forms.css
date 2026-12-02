@@ -1,4 +1,5 @@
-/* DESIGN 13.3 Inputs (text, select, code, time, stepper, textarea) + checkbox/radio */
+/* Inputs (Design v2): iOS filled fields, no borders. Text, select, code, time, stepper, textarea,
+   checkbox and radio. Errors are a red footnote; the field itself only gets a hairline red ring. */
 
 .field {
   display: flex;
@@ -8,24 +9,29 @@
 }
 
 .field__label {
-  font: var(--p-label);
+  font: var(--ios-footnote);
   color: var(--ink-2);
+  padding-inline: var(--s-1);
 }
 
 .field__help {
-  font: var(--p-small);
-  color: var(--ink-3);
+  font: var(--ios-footnote);
+  color: var(--ink-2);
+  padding-inline: var(--s-1);
 }
 
 .field__error {
   display: flex;
   align-items: flex-start;
   gap: var(--s-1);
-  font: var(--p-small);
+  font: var(--ios-footnote);
   color: var(--danger);
+  padding-inline: var(--s-1);
 }
 
 .field__error > .icon {
+  width: 14px;
+  height: 14px;
   margin-top: 2px;
 }
 
@@ -33,18 +39,18 @@
   width: 100%;
   height: var(--input-h);
   padding: 0 var(--input-px);
-  background: var(--surface);
+  background: var(--fill);
   color: var(--ink);
-  border: var(--b-2);
-  border-radius: var(--r-sm);
-  font: var(--p-body);
+  border: 0;
+  border-radius: var(--r-md);
+  font: var(--ios-body);
   /* 16 px minimum keeps iOS from zooming on focus. */
-  font-size: max(1rem, 16px);
+  font-size: max(1.0625rem, 16px);
   appearance: none;
   -webkit-appearance: none;
   transition:
-    border-color var(--d-fast) var(--ease-std),
-    box-shadow var(--d-fast) var(--ease-std);
+    box-shadow var(--d-fast) var(--ease-std),
+    background-color var(--d-fast) var(--ease-std);
 }
 
 .input::placeholder {
@@ -52,30 +58,45 @@
   opacity: 1;
 }
 
-/* Focus: 2 px border, no glow. The inset shadow adds the second pixel without shifting layout. */
 .input:focus,
 .input:focus-visible {
   outline: none;
-  border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
+  box-shadow: 0 0 0 2px var(--primary);
 }
 
 .input[aria-invalid='true'] {
-  border-color: var(--danger);
   box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 2px var(--danger);
+}
+
+/* Deferred errors (bindDeferredErrors): nothing turns red before the person leaves the field
+   or submits the form. */
+[data-defer-errors] .field:not([data-touched]) .field__error {
+  display: none;
+}
+
+[data-defer-errors] .field:not([data-touched]) .input[aria-invalid='true'] {
+  box-shadow: none;
+}
+
+[data-defer-errors] .field:not([data-touched]) .input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 2px var(--primary);
 }
 
 .input:disabled,
 .input[aria-disabled='true'] {
-  opacity: 0.4;
+  color: var(--ink-3);
 }
 
 :root[data-app='kid'] .input {
-  height: var(--target);
   font: var(--k-body);
+  border-radius: var(--r-lg);
 }
 
-/* Code input: pairing and class codes */
+/* Code input: pairing and class codes (the only mono text). */
 .input--code {
   height: var(--code-input-h);
   text-align: center;
@@ -85,6 +106,7 @@
   font-variant-numeric: tabular-nums;
   /* Offset the trailing letter-spacing so the text sits optically centred. */
   padding-left: calc(var(--input-px) + 0.2em);
+  border-radius: var(--r-lg);
 }
 
 :root[data-app='kid'] .input--code {
@@ -94,25 +116,34 @@
 
 .input--code::placeholder {
   letter-spacing: 0.2em;
+  color: var(--ink-4);
 }
 
-/* Time input: native wheel on iOS */
-/* 128 px on iOS; desktop browsers add a picker icon, so the field may grow to fit it. */
+/* Time input: native wheel on iOS; shown like an iOS time pill. */
 .input--time {
   width: auto;
   min-width: var(--time-input-w);
   max-width: 100%;
+  height: 36px;
   align-self: flex-start;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-sm);
+  text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+:root[data-app='kid'] .input--time {
+  height: 44px;
 }
 
 .input--time::-webkit-calendar-picker-indicator {
   margin-left: var(--s-2);
   cursor: pointer;
+  opacity: 0.6;
 }
 
 .input--time::-webkit-date-and-time-value {
-  text-align: left;
+  text-align: center;
 }
 
 /* Select: native control, custom chevron */
@@ -130,8 +161,10 @@
   position: absolute;
   right: var(--input-px);
   top: 50%;
+  width: 16px;
+  height: 16px;
   translate: 0 -50%;
-  color: var(--ink-2);
+  color: var(--ink-3);
   pointer-events: none;
 }
 
@@ -146,7 +179,7 @@
   min-height: var(--textarea-min);
   padding: var(--s-3) var(--input-px) var(--s-7);
   resize: vertical;
-  line-height: 1.5rem;
+  line-height: 1.375rem;
   field-sizing: content;
   max-height: 50dvh;
 }
@@ -155,8 +188,7 @@
   position: absolute;
   right: var(--input-px);
   bottom: var(--s-2);
-  font: var(--p-label);
-  font-weight: 400;
+  font: var(--ios-footnote);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -164,112 +196,141 @@
 
 .textarea-count--over {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: 600;
 }
 
-/* Stepper: [-] value [+] */
+/* Stepper (UIStepper): value on the leading side in a fixed slot, then one [− | +] pill.
+   Every pill in a column lines up because the value slot has a fixed width. */
 .stepper {
   display: inline-flex;
   align-items: center;
-  gap: var(--s-2);
-}
-
-.stepper__btn {
-  display: inline-grid;
-  place-items: center;
-  width: var(--target);
-  height: var(--target);
-  background: var(--surface);
-  border: var(--b-2);
-  border-radius: var(--r-md);
-  color: var(--ink);
-  transition:
-    background-color var(--d-fast) var(--ease-std),
-    transform var(--d-fast) var(--ease-std);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .stepper__btn:hover {
-    background: var(--sunken);
-  }
-}
-
-.stepper__btn:active {
-  background: var(--sunken);
-  transform: scale(0.98);
-}
-
-.stepper__btn[aria-disabled='true'] {
-  opacity: 0.4;
-  transform: none;
-  background: var(--surface);
+  gap: 0;
 }
 
 .stepper__value {
+  order: -1;
   min-width: var(--stepper-value-w);
-  text-align: center;
-  font: var(--p-h3);
+  margin-right: var(--s-3);
+  text-align: right;
+  font: var(--ios-body);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.stepper__num {
+  color: var(--ink);
+}
+
 .stepper__unit {
-  font-weight: 400;
   color: var(--ink-2);
 }
 
-/* Checkbox and radio: native inputs, restyled */
+:root[data-app='kid'] .stepper__value {
+  font: var(--k-row);
+}
+
+.stepper__btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--stepper-btn-w);
+  height: var(--stepper-btn-h);
+  background: var(--fill);
+  color: var(--ink);
+  transition: background-color var(--d-fast) var(--ease-std);
+}
+
+.stepper__btn > .icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.5;
+}
+
+.stepper__btn[data-step='down'] {
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+}
+
+.stepper__btn[data-step='up'] {
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+
+/* Hairline divider between the halves. */
+.stepper__btn[data-step='up']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 25%;
+  bottom: 25%;
+  width: 1px;
+  background: var(--line);
+}
+
+/* 44 px hit area without changing the drawing. */
+.stepper__btn::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--target) - var(--stepper-btn-h)) / -2) 0;
+}
+
+.stepper__btn:active:not([aria-disabled='true']) {
+  background: var(--fill-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stepper__btn:not([aria-disabled='true']):hover {
+    background: var(--fill-2);
+  }
+}
+
+.stepper__btn[aria-disabled='true'] {
+  color: var(--ink-4);
+}
+
+/* Checkbox and radio: iOS selection circles. Checked = accent disc with a white check. */
 .check,
 .radio {
   appearance: none;
   -webkit-appearance: none;
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   margin: 0;
   flex-shrink: 0;
-  background: var(--surface);
-  border: var(--b-choice);
+  background: transparent;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-full);
   cursor: pointer;
   transition:
     background-color var(--d-fast) var(--ease-std),
     border-color var(--d-fast) var(--ease-std);
 }
 
+:root[data-app='kid'] :is(.check, .radio) {
+  width: 28px;
+  height: 28px;
+}
+
 .check {
-  border-radius: var(--r-sm);
+  border-radius: 7px;
 }
 
-.radio {
-  border-radius: var(--r-full);
+.check:checked,
+.radio:checked {
+  background: var(--primary-fill);
+  border-color: var(--primary-fill);
 }
 
-.check:checked {
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-.check:checked::after {
+.check:checked::after,
+.radio:checked::after {
   content: '';
-  width: 12px;
-  height: 7px;
+  width: 10px;
+  height: 6px;
   border: solid var(--on-primary);
   border-width: 0 0 2px 2px;
   rotate: -45deg;
   translate: 0 -1px;
-}
-
-.radio:checked {
-  border-color: var(--primary);
-}
-
-.radio:checked::after {
-  content: '';
-  width: 12px;
-  height: 12px;
-  border-radius: var(--r-full);
-  background: var(--primary);
 }
 
 .check:disabled,
@@ -278,7 +339,7 @@
   cursor: default;
 }
 
-/* Label + control in one 44 px row (whole row clickable) */
+/* Label + control in one row (whole row clickable) */
 .choice-line {
   display: flex;
   align-items: center;
@@ -298,9 +359,10 @@
 
 .input-row > .icon-btn {
   position: absolute;
-  right: 2px;
+  right: 0;
   top: 50%;
   translate: 0 -50%;
+  color: var(--ink-3);
 }
 
 /* Child app: nothing below 15 px. */

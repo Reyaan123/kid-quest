@@ -1,60 +1,105 @@
-/* DESIGN 13.4 Segmented control, 13.5 Switch, 13.6 Selectable chips */
+/* Segmented control, switch and selectable chips (Design v2, iOS controls). */
 
+/* UISegmentedControl: gray track, raised white thumb, 13-14 px labels. */
 .segmented {
+  position: relative;
   display: flex;
   height: var(--seg-h);
   padding: var(--seg-pad);
   gap: 0;
-  background: var(--sunken);
-  border-radius: var(--r-md);
+  background: var(--fill);
+  border-radius: calc(var(--r-sm) + 1px);
   max-width: 100%;
 }
 
 .segmented__item {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
   display: inline-grid;
   place-items: center;
   padding: 0 var(--s-2);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  border: 0;
+  border-radius: 7px;
   font: var(--t-segment);
-  color: var(--ink-2);
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
   transition:
-    background-color var(--d-base) var(--ease-std),
-    color var(--d-fast) var(--ease-std),
-    border-color var(--d-base) var(--ease-std);
+    background-color var(--d-base) var(--ease-out),
+    box-shadow var(--d-base) var(--ease-out);
+}
+
+/* Hairline separators between unselected neighbours. */
+.segmented__item + .segmented__item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 25%;
+  bottom: 25%;
+  width: 1px;
+  background: var(--line);
+  transition: opacity var(--d-fast) var(--ease-std);
+}
+
+.segmented__item[aria-checked='true']::before,
+.segmented__item[aria-checked='true'] + .segmented__item::before {
+  opacity: 0;
+}
+
+:root[data-app='kid'] .segmented {
+  border-radius: var(--r-md);
 }
 
 :root[data-app='kid'] .segmented__item {
   font: var(--k-chip);
+  border-radius: var(--r-sm);
 }
 
 .segmented__item[aria-checked='true'] {
-  background: var(--surface);
-  border: var(--b-1);
-  color: var(--ink);
+  background: var(--knob-fill);
+  font-weight: 600;
+  box-shadow: var(--e-segment);
+}
+
+/* iOS dark: the thumb is lighter than the track (#636366), never recessed. */
+@media (prefers-color-scheme: dark) {
+  :root[data-app='parent']:not([data-theme='light']) .segmented__item[aria-checked='true'] {
+    background: #636366;
+  }
+}
+:root[data-theme='dark'] .segmented__item[aria-checked='true'] {
+  background: #636366;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .segmented__item:not([aria-checked='true']):hover {
-    color: var(--ink);
+  .segmented__item:not([aria-checked='true']):not([aria-disabled='true']):hover {
+    background: var(--fill);
   }
 }
 
+.segmented__item:active:not([aria-checked='true']) {
+  opacity: 0.6;
+}
+
 .segmented__item:focus-visible {
-  outline-offset: 0;
+  outline-offset: -2px;
 }
 
 .segmented__item[aria-disabled='true'] {
-  opacity: 0.4;
+  color: var(--ink-4);
 }
 
-/* Switch */
+/* Full 44 px hit area on the 36 px parent control. */
+.segmented__item::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--target) - var(--seg-h)) / -2) 0;
+}
+
+/* UISwitch: 51 x 31, green when on, white knob with a soft shadow. */
 .switch {
   position: relative;
   display: inline-block;
@@ -62,11 +107,10 @@
   height: var(--switch-h);
   flex-shrink: 0;
   border-radius: var(--r-full);
-  background: var(--line-strong);
-  transition: background-color var(--d-fast) var(--ease-std);
+  background: var(--fill-2);
+  transition: background-color var(--d-base) var(--ease-out);
 }
 
-/* Full-height hit area without changing the drawing. */
 .switch::before {
   content: '';
   position: absolute;
@@ -83,11 +127,12 @@
   height: var(--knob);
   border-radius: var(--r-full);
   background: var(--knob-fill);
-  transition: translate var(--d-fast) var(--ease-std);
+  box-shadow: var(--e-knob);
+  transition: translate var(--d-base) var(--ease-spring);
 }
 
 .switch[aria-checked='true'] {
-  background: var(--primary);
+  background: var(--switch-on);
 }
 
 .switch[aria-checked='true']::after {
@@ -95,7 +140,7 @@
 }
 
 .switch[aria-disabled='true'] {
-  opacity: 0.4;
+  opacity: 0.5;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -104,7 +149,7 @@
   }
 }
 
-/* Switch row: label left, switch right, 44 px minimum */
+/* Switch row: label left, switch right */
 .switch-row {
   display: flex;
   align-items: center;
@@ -125,11 +170,16 @@
 }
 
 .switch-row__help {
-  font: var(--row-sub);
+  font: var(--ios-footnote);
   color: var(--ink-2);
 }
 
-/* Selectable chips (request reasons, school days): role=radio or checkbox */
+:root[data-app='kid'] .switch-row__help {
+  font: var(--k-small);
+}
+
+/* Selectable chips (request reasons, school days): role=radio or checkbox.
+   One selection style everywhere: gray capsule; selected = accent tint, accent text, trailing check. */
 .chip-group {
   display: flex;
   flex-wrap: wrap;
@@ -141,6 +191,7 @@
 }
 
 .select-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -148,30 +199,33 @@
   height: var(--chip-select-h);
   min-width: var(--chip-select-h);
   padding: 0 var(--s-4);
-  background: var(--surface);
-  border: var(--b-2);
-  border-radius: var(--r-sm);
+  background: var(--fill);
+  border: 0;
+  border-radius: var(--r-full);
   font: var(--chip-font);
+  font-weight: 500;
   color: var(--ink);
   transition:
     background-color var(--d-fast) var(--ease-std),
-    border-color var(--d-fast) var(--ease-std);
+    color var(--d-fast) var(--ease-std);
 }
 
-.chip-group--stack > .select-chip {
-  justify-content: flex-start;
-  width: 100%;
+.select-chip::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--target) - var(--chip-select-h)) / -2) 0;
 }
 
 .select-chip > .icon {
   display: none;
-  color: var(--primary);
+  order: 2;
+  color: currentColor;
 }
 
 .select-chip[aria-checked='true'] {
   background: var(--primary-tint);
-  border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--primary);
+  font-weight: 600;
 }
 
 .select-chip[aria-checked='true'] > .icon {
@@ -180,43 +234,87 @@
 
 @media (hover: hover) and (pointer: fine) {
   .select-chip:not([aria-checked='true']):hover {
-    background: var(--sunken);
+    background: var(--fill-2);
   }
 }
 
 .select-chip:active {
-  transform: scale(0.98);
+  opacity: 0.6;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .select-chip:active {
-    transform: none;
-  }
+/* Stacked reasons: an inset-grouped list with a trailing checkmark (iOS selection list). */
+.chip-group--stack {
+  gap: 0;
+  background: var(--surface);
+  border-radius: var(--r-md);
+  overflow: hidden;
 }
 
-/* School days: seven equal cells that fit a phone panel; the 2 px border and tint mark "on". */
-.chip-group--days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: var(--s-1);
-  max-width: calc(7 * var(--chip-select-h) + 6 * var(--s-2));
+.chip-group--stack > .select-chip {
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: var(--row-min);
+  padding: var(--row-py) var(--s-4);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: var(--row-title);
+  text-align: left;
 }
 
-.chip-group--days > .select-chip {
-  min-width: 0;
-  padding: 0;
+.chip-group--stack > .select-chip + .select-chip {
+  box-shadow: inset 0 var(--hairline) 0 var(--line);
 }
 
-.chip-group--days > .select-chip > .icon {
+.chip-group--stack > .select-chip::after {
   display: none;
 }
 
-/* Stacked reasons keep their text still: the check's space is always reserved. */
+.chip-group--stack > .select-chip[aria-checked='true'] {
+  background: transparent;
+  color: var(--ink);
+}
+
+.chip-group--stack > .select-chip:active {
+  opacity: 1;
+  background: var(--pressed);
+}
+
 .chip-group--stack > .select-chip > .icon {
   display: block;
   visibility: hidden;
+  color: var(--primary);
+  stroke-width: 2.5;
 }
 
 .chip-group--stack > .select-chip[aria-checked='true'] > .icon {
   visibility: visible;
+}
+
+/* School days: seven circles (Clock app "Repeat" style). Selected = filled accent. */
+.chip-group--days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--s-2);
+  max-width: calc(7 * var(--chip-select-h) + 6 * var(--s-3));
+}
+
+.chip-group--days > .select-chip {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  min-width: 0;
+  max-width: var(--chip-select-h);
+  padding: 0;
+  font-weight: 600;
+}
+
+.chip-group--days > .select-chip[aria-checked='true'] {
+  background: var(--primary-fill);
+  color: var(--on-primary);
+}
+
+.chip-group--days > .select-chip > .icon {
+  display: none;
 }

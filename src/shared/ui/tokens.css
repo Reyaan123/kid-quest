@@ -1,154 +1,194 @@
 /*
- * Minute Jar design tokens. Source of truth: docs/overhaul/DESIGN.md (sections 4, 5, 6, 9, 12).
+ * Minute Jar design tokens, Design v2 (iOS-native). Source of truth: docs/overhaul/DESIGN.md,
+ * section "Design v2 (iOS-native)" at the top, which supersedes the older sections.
  * Nothing in either app defines its own colour, font size, radius, shadow or duration.
  *
  * Scoping:
- *   <html data-app="parent">  parent type scale, 44 px targets, dark theme allowed
- *   <html data-app="kid">     child type scale, 56 px targets, light only
+ *   <html data-app="parent">  parent ramp, 44 px targets, follows the OS into dark
+ *   <html data-app="kid">     child ramp (body 19, buttons 56), light only
  *   <html data-theme="light|dark">  parent override (System = no attribute), see ui/theme.ts
  *
- * Fonts are self-hosted from public/fonts (SIL OFL 1.1, licence files alongside).
- * Preload the Next latin file in each index.html:
- *   <link rel="preload" href="/fonts/AtkinsonHyperlegibleNext-latin.woff2" as="font" type="font/woff2" crossorigin>
- * and allow it in the CSP with font-src 'self'.
+ * Type: the platform system font (SF Pro on Apple devices, never downloaded). Inter (SIL OFL 1.1,
+ * public/fonts/OFL-Inter.txt) is self-hosted for Windows and Android only; browsers fetch it only
+ * when the system stack misses, so iPhones never download it. Both draw an open zero.
+ * Colour: the iOS system palette with WCAG AA text variants (contrast.test.ts checks every pair).
  */
 
 @font-face {
-  font-family: 'Atkinson Hyperlegible Next';
+  font-family: 'Inter';
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 100 900;
   font-display: swap;
-  src: url('/fonts/AtkinsonHyperlegibleNext-latin.woff2') format('woff2');
+  src: url('/fonts/InterVariable-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
     U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
-  font-family: 'Atkinson Hyperlegible Next';
+  font-family: 'Inter';
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 100 900;
   font-display: swap;
-  src: url('/fonts/AtkinsonHyperlegibleNext-latin-ext.woff2') format('woff2');
+  src: url('/fonts/InterVariable-latin-ext.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
     U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
-@font-face {
-  font-family: 'Atkinson Hyperlegible Mono';
-  font-style: normal;
-  font-weight: 500 600;
-  font-display: swap;
-  src: url('/fonts/AtkinsonHyperlegibleMono-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
-    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 :root {
   color-scheme: light;
 
-  /* 4.1 Families */
-  --font-sans: 'Atkinson Hyperlegible Next', ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  /* Families. -apple-system resolves to SF Pro (Text/Display switch by size) on Apple devices. */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI Variable Display', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* SF Pro Rounded for big numerals and the child app's titles (Fitness / Screen Time numerals). */
+  --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+  /* Codes only (pairing and class codes, URLs). */
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
-  /* 4.3 Parent scale: use as `font: var(--p-title)` (weight size/line-height family) */
-  --p-display: 800 2rem/2.375rem var(--font-sans);
-  --p-display-lg: 800 2.5rem/2.875rem var(--font-sans);
-  --p-title: 800 1.75rem/2.125rem var(--font-sans);
-  --p-h2: 700 1.25rem/1.625rem var(--font-sans);
-  --p-h3: 700 1.0625rem/1.5rem var(--font-sans);
-  --p-body: 400 1rem/1.5rem var(--font-sans);
-  --p-body-strong: 700 1rem/1.5rem var(--font-sans);
-  --p-small: 400 0.875rem/1.25rem var(--font-sans);
-  --p-small-strong: 700 0.875rem/1.25rem var(--font-sans);
-  --p-label: 600 0.8125rem/1.125rem var(--font-sans);
-  --p-stat: 700 1.5rem/1.875rem var(--font-sans);
-  --p-stat-lg: 800 2rem/2.25rem var(--font-sans);
+  /* iOS type ramp (size/line-height). Use as `font: var(--ios-body)`. */
+  --ios-large-title: 700 2.125rem/2.5625rem var(--font-display);
+  --ios-title1: 700 1.75rem/2.125rem var(--font-display);
+  --ios-title2: 700 1.375rem/1.75rem var(--font-display);
+  --ios-title3: 600 1.25rem/1.5625rem var(--font-display);
+  --ios-headline: 600 1.0625rem/1.375rem var(--font-sans);
+  --ios-body: 400 1.0625rem/1.375rem var(--font-sans);
+  --ios-callout: 400 1rem/1.3125rem var(--font-sans);
+  --ios-subheadline: 400 0.9375rem/1.25rem var(--font-sans);
+  --ios-footnote: 400 0.8125rem/1.125rem var(--font-sans);
+  --ios-caption: 400 0.75rem/1rem var(--font-sans);
+  --ios-caption2: 500 0.6875rem/0.8125rem var(--font-sans);
 
-  /* 4.4 Child scale */
-  --k-jar: 800 4rem/4rem var(--font-sans);
-  --k-title: 800 1.75rem/2.125rem var(--font-sans);
-  --k-title-lg: 800 2.125rem/2.5rem var(--font-sans);
-  --k-h2: 800 1.25rem/1.625rem var(--font-sans);
-  --k-prompt: 700 1.625rem/2.125rem var(--font-sans);
-  --k-prompt-b1: 700 1.875rem/2.375rem var(--font-sans);
-  --k-choice: 700 1.375rem/1.75rem var(--font-sans);
-  --k-choice-grid: 800 1.875rem/2.25rem var(--font-sans);
-  --k-row: 700 1.1875rem/1.5rem var(--font-sans);
-  --k-body: 400 1.125rem/1.625rem var(--font-sans);
+  /* Parent scale (v1 names kept, mapped onto the iOS ramp) */
+  --p-display: var(--ios-large-title);
+  --p-display-lg: 700 2.5rem/3rem var(--font-display);
+  --p-title: var(--ios-large-title);
+  --p-h2: var(--ios-title3);
+  --p-h3: var(--ios-headline);
+  --p-body: var(--ios-body);
+  --p-body-strong: var(--ios-headline);
+  --p-small: var(--ios-subheadline);
+  --p-small-strong: 600 0.9375rem/1.25rem var(--font-sans);
+  --p-label: var(--ios-footnote);
+  --p-stat: 700 1.75rem/2.125rem var(--font-rounded);
+  --p-stat-sm: 600 1.25rem/1.5625rem var(--font-rounded);
+  --p-stat-lg: 700 2.125rem/2.5625rem var(--font-rounded);
+
+  /* Child scale: same ramp feel, two steps larger, SF Rounded for titles and numerals */
+  --k-jar: 700 3.5rem/3.75rem var(--font-rounded);
+  --k-title: 700 2.125rem/2.5625rem var(--font-rounded);
+  --k-title-lg: 700 2.5rem/3rem var(--font-rounded);
+  --k-h2: 700 1.375rem/1.75rem var(--font-rounded);
+  --k-prompt: 600 1.625rem/2.125rem var(--font-rounded);
+  --k-prompt-b1: 600 1.875rem/2.375rem var(--font-rounded);
+  --k-choice: 600 1.3125rem/1.625rem var(--font-rounded);
+  --k-choice-grid: 700 2rem/2.375rem var(--font-rounded);
+  --k-row: 600 1.1875rem/1.5rem var(--font-sans);
+  --k-body: 400 1.1875rem/1.625rem var(--font-sans);
   --k-passage: 400 1.25rem/2rem var(--font-sans);
   --k-passage-b1: 400 1.375rem/2.125rem var(--font-sans);
-  --k-small: 400 0.9375rem/1.375rem var(--font-sans);
-  --k-chip: 700 0.9375rem/1.25rem var(--font-sans);
-  --k-clock: 600 1.125rem/1.5rem var(--font-mono);
+  --k-small: 400 1rem/1.3125rem var(--font-sans);
+  --k-chip: 600 0.9375rem/1.25rem var(--font-sans);
+  --k-clock: 600 1.0625rem/1.375rem var(--font-rounded);
 
-  /* Shared one-offs named in DESIGN 13 */
-  --t-btn-kid: 700 1.125rem/1.5rem var(--font-sans);
-  --t-segment: 700 0.9375rem/1.25rem var(--font-sans);
-  --t-chip: 700 0.875rem/1.25rem var(--font-sans);
-  --t-toast: 400 0.9375rem/1.375rem var(--font-sans);
-  --t-tab: 600 0.75rem/1rem var(--font-sans);
-  --t-badge: 700 0.6875rem/1rem var(--font-sans);
-  --t-axis: 400 0.75rem/1rem var(--font-sans);
-  --t-feedback: 800 1.25rem/1.625rem var(--font-sans);
+  /* Shared one-offs */
+  --t-btn: 600 1.0625rem/1.375rem var(--font-sans);
+  --t-btn-kid: 600 1.1875rem/1.5rem var(--font-sans);
+  --t-segment: 500 0.875rem/1.125rem var(--font-sans);
+  --t-chip: 600 0.8125rem/1rem var(--font-sans);
+  --t-toast: 500 0.9375rem/1.25rem var(--font-sans);
+  --t-tab: var(--ios-caption2);
+  --t-badge: 600 0.75rem/1.125rem var(--font-sans);
+  --t-axis: var(--ios-caption);
+  --t-feedback: 700 1.375rem/1.75rem var(--font-rounded);
   --t-code-input: 600 1.75rem/2.125rem var(--font-mono);
   --t-code-display: 600 2.25rem/2.75rem var(--font-mono);
-  --t-pin-key: 600 1.75rem/2.125rem var(--font-mono);
-  --t-mono-row: 500 1rem/1.5rem var(--font-mono);
-  --tracking-tight: -0.01em;
+  --t-pin-key: 400 2.25rem/2.75rem var(--font-sans);
+  --t-mono-row: 500 0.9375rem/1.25rem var(--font-mono);
+  --tracking-tight: -0.012em;
+  --tracking-title: 0.004em;
   --measure: 68ch;
   --measure-passage: 52ch;
 
-  /* 5.1 Colour, light (both apps) */
-  --bg: #f5f6f3;
-  --surface: #ffffff;
-  --sunken: #eceeea;
-  --line: #daddd6;
-  --line-strong: #80857d;
-  --ink: #15181c;
-  --ink-2: #474d55;
-  --ink-3: #646b73;
-  --primary: #1e55c8;
-  --primary-press: #173f99;
-  --primary-tint: #e6edfb;
+  /* Colour, light (both apps). iOS grouped palette. */
+  --bg: #f2f2f7; /* systemGroupedBackground */
+  --surface: #ffffff; /* secondarySystemGroupedBackground: cells, cards */
+  --sunken: #eeeef0; /* opaque fill for text-bearing wells */
+  --sheet-bg: #f2f2f7;
+  --fill: rgba(118, 118, 128, 0.12); /* tertiarySystemFill: inputs, segmented track, chips */
+  --fill-2: rgba(118, 118, 128, 0.2); /* secondarySystemFill: pressed fills, switch off */
+  --pressed: #d1d1d6; /* cell highlight (systemGray4) */
+  --line: #c6c6c8; /* separator, drawn at 0.5 px */
+  --line-strong: #8a8a8e; /* control outlines that must reach 3:1 (radio rims) */
+  --ink: #000000; /* label */
+  --ink-2: #636366; /* secondaryLabel, AA variant */
+  --ink-3: #6c6c70; /* tertiary text that still has to be read, AA */
+  --ink-4: #c4c4c6; /* chevrons, disabled glyphs (never text) */
+  --primary: #5856d6; /* systemIndigo: the one action colour */
+  --primary-fill: #5856d6;
+  --primary-press: #4644b8;
+  --primary-tint: #ecebfb;
   --on-primary: #ffffff;
-  --jar: #f0a92a;
-  --jar-edge: #c98400;
-  --jar-ink: #8a5a00;
-  --jar-tint: #fdf1d8;
-  --success: #177245;
-  --success-tint: #e2f2e8;
-  --danger: #b8281b;
-  --danger-tint: #fae6e3;
+  --jar: #ff9500; /* systemOrange: minutes, and nothing else */
+  --jar-edge: #e68600;
+  --jar-ink: #a84b00;
+  --jar-tint: #fff1dc;
+  --jar-track: rgba(255, 149, 0, 0.18);
+  --success: #1f7a35;
+  --success-fill: #34c759;
+  --success-tint: #e3f4e7;
+  --danger: #d70015;
+  --danger-fill: #d70015;
+  --danger-tint: #fde8e9;
+  --switch-on: #34c759;
   --on-status: #ffffff;
-  --overlay: rgba(21, 24, 28, 0.48);
-  --night: #15181c;
-  --night-ink: #eceff2;
-  --night-ink-2: #b4bcc5;
+  --data: #636366; /* neutral data bars (never the action colour) */
+  --overlay: rgba(0, 0, 0, 0.32);
+  --material: rgba(249, 249, 249, 0.8); /* bars: chrome material, used with backdrop blur */
+  --material-solid: #f9f9f9;
+  --night: #000000;
+  --night-ink: #f2f2f7;
+  --night-ink-2: #aeaeb2;
   --night-focus: #ffffff;
-  --demo-bg: #15181c;
-  --demo-ink: #ffffff;
-  --toast-bg: var(--ink);
+  --demo-bg: #e5e5ea;
+  --demo-ink: #3c3c43;
+  --toast-bg: #1c1c1e;
   --toast-ink: #ffffff;
+  --toast-action: #8a88ff;
 
-  /* Subjects */
-  --math: #1e55c8;
-  --math-tint: #e6edfb;
-  --words: #177245;
-  --words-tint: #e2f2e8;
-  --reading: #a24a0b;
-  --reading-tint: #fbeadc;
-  --logic: #6a44a6;
-  --logic-tint: #efe8f8;
+  /* Subjects: identity colours, drawn as filled squircles with a white glyph (Settings style) */
+  --math: #0062cc;
+  --math-tint: #e5f0fc;
+  --math-fill: #0062cc;
+  --words: #08707e;
+  --words-tint: #e2f3f5;
+  --words-fill: #08707e;
+  --reading: #c7245a;
+  --reading-tint: #fbe6ee;
+  --reading-fill: #c7245a;
+  --logic: #8944ab;
+  --logic-tint: #f3e9f8;
+  --logic-fill: #8944ab;
 
-  /* Avatars (white letter) */
-  --avatar-blue: #1e55c8;
-  --avatar-purple: #6a44a6;
-  --avatar-teal: #0e7480;
-  --avatar-green: #177245;
-  --avatar-gold: #8a5a00;
-  --avatar-red: #b8281b;
+  /* Content palette for shapes, dots, game cells and toggles. Carries no status meaning:
+     never green (right), red (wrong), indigo (action) or orange (minutes). */
+  --play-teal: #0e8fa3;
+  --play-teal-tint: #dff2f5;
+  --play-pink: #d0457e;
+  --play-pink-tint: #fbe7ef;
+  --play-slate: #5c6b7d;
+  --play-slate-tint: #e7eaee;
+  --play-purple: #9b59d0;
+  --play-purple-tint: #f1e8f9;
 
-  /* 6 Space */
+  /* Avatars (white letter). No status colours: green is slate, red is coral, gold is brown. */
+  --avatar-blue: #2d6fd2;
+  --avatar-purple: #8944ab;
+  --avatar-teal: #0a7f8f;
+  --avatar-green: #4a5a6a;
+  --avatar-gold: #8e6a3f;
+  --avatar-red: #b4532a;
+
+  /* Space */
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
@@ -160,23 +200,29 @@
   --s-9: 56px;
   --s-10: 72px;
 
-  /* 6 Radius */
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 12px;
-  --r-xl: 20px;
+  /* Radius */
+  --r-sm: 8px;
+  --r-md: 10px; /* inset-grouped lists */
+  --r-lg: 12px; /* cards, filled buttons */
+  --r-xl: 16px; /* sheets, kid tiles */
   --r-full: 999px;
+  --r-btn: 12px;
+  --r-sheet: 16px;
 
-  /* 6 Borders */
-  --b-1: 1px solid var(--line);
-  --b-2: 1px solid var(--line-strong);
-  --b-choice: 2px solid var(--line-strong);
+  /* Borders: hairlines only. No outlined controls anywhere. */
+  --hairline: 0.5px;
+  --b-1: var(--hairline) solid var(--line);
+  --b-2: var(--hairline) solid var(--line);
+  --b-choice: 2px solid transparent;
 
-  /* 6 Elevation */
+  /* Elevation: only what truly floats (sheets, toasts, the switch knob, the selected segment) */
   --e-0: none;
-  --e-1: 0 1px 2px rgba(21, 24, 28, 0.08), 0 8px 24px rgba(21, 24, 28, 0.14);
+  --e-1: 0 10px 40px rgba(0, 0, 0, 0.14), 0 1px 4px rgba(0, 0, 0, 0.06);
+  --e-knob: 0 3px 8px rgba(0, 0, 0, 0.15), 0 3px 1px rgba(0, 0, 0, 0.06);
+  --e-segment: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
+  --blur: saturate(180%) blur(20px);
 
-  /* 6 Z-index */
+  /* Z-index */
   --z-content: 0;
   --z-sticky: 10;
   --z-tabbar: 20;
@@ -184,27 +230,28 @@
   --z-toast: 40;
   --z-sheet: 50;
 
-  /* 9 Motion */
-  --d-fast: 120ms;
-  --d-base: 180ms;
-  --d-sheet: 240ms;
-  --d-sheet-out: 180ms;
+  /* Motion: iOS spring-like curve, 200-350 ms */
+  --d-fast: 150ms;
+  --d-base: 250ms;
+  --d-sheet: 350ms;
+  --d-sheet-out: 250ms;
   --d-jar: 900ms;
-  --d-pulse: 220ms;
+  --d-pulse: 250ms;
   --d-shake: 240ms;
   --d-highlight: 600ms;
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-std: cubic-bezier(0.2, 0, 0.2, 1);
+  --ease-std: cubic-bezier(0.25, 0.1, 0.25, 1);
 
-  /* 12 Layout */
+  /* Layout */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-  --gutter: 20px;
+  --gutter: 16px;
   --content-max: 100%;
-  --sidebar-w: 232px;
+  --sidebar-w: 260px;
   --col-auth: 400px;
   --col-narrow: 420px;
   --col-results: 440px;
@@ -212,89 +259,99 @@
   --col-practice: 640px;
   --wide-max: 1120px;
   --nav-item-h: 44px;
+  --nav-bar-h: 44px;
   --focus: var(--primary);
 
-  /* Component metrics named in DESIGN 13 (kept here so components use no bare numbers) */
+  /* Component metrics */
   --label-gap: 6px;
-  --input-h: 48px;
-  --input-px: 14px;
+  --input-h: 44px;
+  --input-px: 12px;
   --code-input-h: 64px;
-  --time-input-w: 128px;
-  --textarea-min: 160px;
-  --stepper-value-w: 72px;
-  --seg-pad: 3px;
-  --switch-w: 46px;
-  --switch-h: 28px;
-  --knob: 22px;
+  --time-input-w: 112px;
+  --textarea-min: 140px;
+  --stepper-value-w: 112px;
+  --stepper-btn-w: 47px;
+  --stepper-btn-h: 32px;
+  --seg-pad: 2px;
+  --switch-w: 51px;
+  --switch-h: 31px;
+  --knob: 27px;
   --knob-fill: #ffffff;
   --on-avatar: #ffffff;
   --chip-px: 10px;
   --choice-h: 64px;
   --choice-h-b1: 72px;
-  --choice-grid-h: 88px;
+  --choice-grid-h: 96px;
   --feedback-circle: 32px;
   --mark-circle: 24px;
   --grabber-w: 36px;
-  --grabber-h: 4px;
+  --grabber-h: 5px;
   --sheet-w: 480px;
   --sheet-w-wide: 640px;
   --toast-max: 420px;
-  --demo-h: 32px;
+  --demo-h: 36px;
   --badge: 18px;
   --dot: 8px;
-  --empty-square: 48px;
+  --empty-square: 56px;
   --skeleton-line: 12px;
   --streak-dot: 32px;
   --streak-dot-b1: 36px;
-  --pin-key: 72px;
-  --pin-dot: 16px;
-  --jar-chip-h: 40px;
+  --pin-key: 76px;
+  --pin-dot: 13px;
+  --jar-chip-h: 36px;
   --active-bar: 3px;
   --choice-hint-w: 28ch;
+  --sep-inset: 16px;
 
   /* Per-app component metrics (parent defaults; kid overrides below) */
   --target: 44px;
-  --btn-font: var(--p-body-strong);
+  --btn-font: var(--t-btn);
   --icon-btn: 44px;
-  --icon-btn-glyph: 20px;
-  --seg-h: 40px;
-  --chip-h: 28px;
+  --icon-btn-glyph: 22px;
+  --seg-h: 36px;
+  --chip-h: 24px;
   --chip-font: var(--t-chip);
-  --chip-select-h: 44px;
-  --row-min: 56px;
-  --row-title: var(--p-body-strong);
-  --row-sub: var(--p-small);
-  --section-title: var(--p-h2);
-  --body-font: var(--p-body);
-  --small-font: var(--p-small);
-  --tabbar-h: 56px;
+  --chip-select-h: 36px;
+  --row-min: 44px;
+  --row-py: 11px;
+  --row-title: var(--ios-body);
+  --row-sub: var(--ios-subheadline);
+  --section-title: var(--ios-title3);
+  --body-font: var(--ios-body);
+  --small-font: var(--ios-subheadline);
+  --tabbar-h: 50px;
   --bar-h: 6px;
-  --empty-title: var(--p-h3);
+  --empty-title: var(--ios-title3);
 }
 
 :root[data-app='kid'] {
   --target: 56px;
   --btn-font: var(--t-btn-kid);
+  --r-btn: 14px;
   --icon-btn: 56px;
-  --icon-btn-glyph: 24px;
-  --seg-h: 52px;
-  --chip-h: 32px;
+  --icon-btn-glyph: 26px;
+  --seg-h: 48px;
+  --chip-h: 30px;
   --chip-font: var(--k-chip);
-  --chip-select-h: 52px;
-  --row-min: 72px;
+  --chip-select-h: 48px;
+  --row-min: 56px;
+  --row-py: 12px;
   --row-title: var(--k-row);
   --row-sub: var(--k-small);
   --section-title: var(--k-h2);
   --body-font: var(--k-body);
   --small-font: var(--k-small);
-  --tabbar-h: 64px;
+  --input-h: 56px;
+  --stepper-btn-w: 56px;
+  --stepper-btn-h: 44px;
+  --tabbar-h: 60px;
   --bar-h: 8px;
   --empty-title: var(--k-h2);
 }
 
 @media (min-width: 768px) {
   :root {
-    --gutter: 32px;
+    --gutter: 24px;
     --content-max: 720px;
   }
   :root[data-app='kid'] {
@@ -304,68 +361,113 @@
 
 @media (min-width: 1024px) {
   :root[data-app='parent'] {
-    --gutter: 40px;
-    --content-max: 960px;
+    --gutter: 32px;
+    --content-max: 880px;
   }
 }
 
-/* 5.2 Dark (parent only): System follows the OS, data-theme forces either way. */
+/* iOS dark (parent only): System follows the OS, data-theme forces either way.
+   The two blocks below must stay identical (contrast.test.ts checks it). */
 @media (prefers-color-scheme: dark) {
   :root[data-app='parent']:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #0f1215;
-    --surface: #171b20;
-    --sunken: #1f242a;
-    --line: #2c333b;
-    --line-strong: #6b747f;
-    --ink: #eceff2;
-    --ink-2: #b4bcc5;
-    --ink-3: #8d96a0;
-    --primary: #7fa6ff;
-    --primary-press: #a3bfff;
-    --primary-tint: #1b2a44;
-    --on-primary: #0f1215;
-    --jar: #f0a92a;
-    --jar-edge: #f0a92a;
-    --jar-ink: #f0a92a;
-    --jar-tint: #3a2a0c;
-    --success: #5cc98e;
-    --success-tint: #12301f;
-    --danger: #ff8a7a;
-    --danger-tint: #3a1714;
-    --on-status: #0f1215;
-    --overlay: rgba(0, 0, 0, 0.6);
-    --demo-bg: #2c333b;
-    --toast-bg: #eceff2;
-    --toast-ink: #0f1215;
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --sunken: #2c2c2e;
+    --sheet-bg: #1c1c1e;
+    --fill: rgba(118, 118, 128, 0.24);
+    --fill-2: rgba(118, 118, 128, 0.32);
+    --pressed: #3a3a3c;
+    --line: #38383a;
+    --line-strong: #8e8e93;
+    --ink: #ffffff;
+    --ink-2: #a1a1a6;
+    --ink-3: #98989f;
+    --ink-4: #5a5a5f;
+    --primary: #8a88ff;
+    --primary-fill: #5e5ce6;
+    --primary-press: #4e4cd0;
+    --primary-tint: #25244a;
+    --on-primary: #ffffff;
+    --jar: #ff9f0a;
+    --jar-edge: #ff9f0a;
+    --jar-ink: #ffb340;
+    --jar-tint: #3a2a10;
+    --jar-track: rgba(255, 159, 10, 0.24);
+    --success: #30d158;
+    --success-fill: #30d158;
+    --success-tint: #0f2e17;
+    --danger: #ff6961;
+    --danger-fill: #e5281e;
+    --danger-tint: #3b1715;
+    --switch-on: #30d158;
+    --on-status: #000000;
+    --data: #aeaeb2;
+    --overlay: rgba(0, 0, 0, 0.48);
+    --material: rgba(29, 29, 31, 0.8);
+    --material-solid: #1d1d1f;
+    --demo-bg: #1c1c1e;
+    --demo-ink: #ebebf0;
+    --toast-bg: #2c2c2e;
+    --toast-ink: #ffffff;
+    --math: #409cff;
+    --math-tint: #0f2540;
+    --words: #5ac8e0;
+    --words-tint: #0c2c31;
+    --reading: #ff6482;
+    --reading-tint: #3a1420;
+    --logic: #da8fff;
+    --logic-tint: #2f1a3a;
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0f1215;
-  --surface: #171b20;
-  --sunken: #1f242a;
-  --line: #2c333b;
-  --line-strong: #6b747f;
-  --ink: #eceff2;
-  --ink-2: #b4bcc5;
-  --ink-3: #8d96a0;
-  --primary: #7fa6ff;
-  --primary-press: #a3bfff;
-  --primary-tint: #1b2a44;
-  --on-primary: #0f1215;
-  --jar: #f0a92a;
-  --jar-edge: #f0a92a;
-  --jar-ink: #f0a92a;
-  --jar-tint: #3a2a0c;
-  --success: #5cc98e;
-  --success-tint: #12301f;
-  --danger: #ff8a7a;
-  --danger-tint: #3a1714;
-  --on-status: #0f1215;
-  --overlay: rgba(0, 0, 0, 0.6);
-  --demo-bg: #2c333b;
-  --toast-bg: #eceff2;
-  --toast-ink: #0f1215;
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --sunken: #2c2c2e;
+  --sheet-bg: #1c1c1e;
+  --fill: rgba(118, 118, 128, 0.24);
+  --fill-2: rgba(118, 118, 128, 0.32);
+  --pressed: #3a3a3c;
+  --line: #38383a;
+  --line-strong: #8e8e93;
+  --ink: #ffffff;
+  --ink-2: #a1a1a6;
+  --ink-3: #98989f;
+  --ink-4: #5a5a5f;
+  --primary: #8a88ff;
+  --primary-fill: #5e5ce6;
+  --primary-press: #4e4cd0;
+  --primary-tint: #25244a;
+  --on-primary: #ffffff;
+  --jar: #ff9f0a;
+  --jar-edge: #ff9f0a;
+  --jar-ink: #ffb340;
+  --jar-tint: #3a2a10;
+  --jar-track: rgba(255, 159, 10, 0.24);
+  --success: #30d158;
+  --success-fill: #30d158;
+  --success-tint: #0f2e17;
+  --danger: #ff6961;
+  --danger-fill: #e5281e;
+  --danger-tint: #3b1715;
+  --switch-on: #30d158;
+  --on-status: #000000;
+  --data: #aeaeb2;
+  --overlay: rgba(0, 0, 0, 0.48);
+  --material: rgba(29, 29, 31, 0.8);
+  --material-solid: #1d1d1f;
+  --demo-bg: #1c1c1e;
+  --demo-ink: #ebebf0;
+  --toast-bg: #2c2c2e;
+  --toast-ink: #ffffff;
+  --math: #409cff;
+  --math-tint: #0f2540;
+  --words: #5ac8e0;
+  --words-tint: #0c2c31;
+  --reading: #ff6482;
+  --reading-tint: #3a1420;
+  --logic: #da8fff;
+  --logic-tint: #2f1a3a;
 }

@@ -1,7 +1,7 @@
-/* DESIGN 13.1 Button, 13.2 Icon button */
+/* Buttons (Design v2): iOS filled, tinted, gray and plain. No outlines anywhere. */
 
 .btn {
-  --btn-h: 48px;
+  --btn-h: var(--target);
   --btn-px: 20px;
   position: relative;
   display: inline-flex;
@@ -11,19 +11,18 @@
   height: var(--btn-h);
   min-width: var(--btn-h);
   padding: 0 var(--btn-px);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
+  border: 0;
+  border-radius: var(--r-btn);
   font: var(--btn-font);
+  letter-spacing: -0.01em;
   white-space: nowrap;
   text-decoration: none;
   -webkit-user-select: none;
   user-select: none;
   transition:
-    background-color var(--d-fast) var(--ease-std),
-    border-color var(--d-fast) var(--ease-std),
+    background-color var(--d-base) var(--ease-std),
     color var(--d-fast) var(--ease-std),
-    opacity var(--d-fast) var(--ease-std),
-    transform var(--d-fast) var(--ease-std);
+    opacity var(--d-base) var(--ease-std);
 }
 
 .btn > .icon {
@@ -36,18 +35,31 @@
   text-overflow: ellipsis;
 }
 
+/* Large: 50 px (child 56). Medium: 44 / 52. Small: a 32 px capsule with a full-size hit area. */
 .btn--l {
+  --btn-h: 50px;
+}
+:root[data-app='kid'] .btn--l {
   --btn-h: 56px;
 }
 .btn--m {
-  --btn-h: 48px;
+  --btn-h: 44px;
+  --btn-px: 16px;
+}
+:root[data-app='kid'] .btn--m {
+  --btn-h: 52px;
 }
 .btn--s {
-  --btn-h: 36px;
+  --btn-h: 32px;
   --btn-px: 14px;
+  border-radius: var(--r-full);
+  font: var(--p-small-strong);
+}
+:root[data-app='kid'] .btn--s {
+  --btn-h: 40px;
+  font: var(--k-chip);
 }
 
-/* S buttons keep a full-size hit area without changing their look. */
 .btn--s::after {
   content: '';
   position: absolute;
@@ -66,91 +78,107 @@
   }
 }
 
+/* Filled: the one primary action */
 .btn--primary {
-  background: var(--primary);
+  background: var(--primary-fill);
   color: var(--on-primary);
 }
 
+/* Tinted: accent at about 15 % with accent text */
 .btn--secondary {
-  background: var(--surface);
-  color: var(--ink);
-  border: var(--b-2);
-}
-
-.btn--quiet {
-  background: transparent;
+  background: var(--primary-tint);
   color: var(--primary);
 }
 
+/* Gray: neutral secondary (Cancel, No) */
+.btn--gray {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+/* Plain: text only */
+.btn--quiet {
+  background: transparent;
+  color: var(--primary);
+  font-weight: 400;
+}
+
+.btn--quiet.btn--s,
+.btn--quiet.btn--m {
+  font-weight: 400;
+}
+
 .btn--danger {
-  background: var(--danger);
-  color: var(--on-status);
+  background: var(--danger-fill);
+  color: #ffffff;
 }
 
 .btn--danger-quiet {
   background: transparent;
   color: var(--danger);
+  font-weight: 400;
 }
 
-/* Quiet buttons that sit flush with text (left aligned in content). */
+/* Plain buttons that sit flush with text (aligned with the content edge). */
 .btn--flush {
   --btn-px: 0px;
   min-width: 0;
 }
 
+/* Press: iOS dims the control instantly and fades back. */
+.btn:active:not([aria-disabled='true']):not([aria-busy='true']) {
+  opacity: 0.6;
+  transition: none;
+}
+
+.btn--quiet:active:not([aria-disabled='true']),
+.btn--danger-quiet:active:not([aria-disabled='true']) {
+  opacity: 0.3;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .btn--primary:hover {
+  .btn--primary:not([aria-disabled='true']):hover {
     background: var(--primary-press);
   }
-  .btn--secondary:hover {
-    background: var(--sunken);
+  .btn--secondary:not([aria-disabled='true']):hover,
+  .btn--gray:not([aria-disabled='true']):hover {
+    background: var(--fill-2);
   }
-  .btn--quiet:hover,
-  .btn--danger-quiet:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.18em;
+  .btn--quiet:not([aria-disabled='true']):hover,
+  .btn--danger-quiet:not([aria-disabled='true']):hover {
+    opacity: 0.7;
   }
 }
 
-.btn:active {
-  transform: scale(0.98);
-}
-.btn--primary:active {
-  background: var(--primary-press);
-}
-.btn--secondary:active {
-  background: var(--sunken);
-}
-
+/* Disabled: filled buttons go gray with secondary text (iOS), plain ones fade. */
 .btn[aria-disabled='true'],
 .btn:disabled {
-  opacity: 0.4;
-  transform: none;
+  background: var(--fill);
+  color: var(--ink-3);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .btn--primary[aria-disabled='true']:hover {
-    background: var(--primary);
-  }
-  .btn--secondary[aria-disabled='true']:hover {
-    background: var(--surface);
-  }
+.btn--quiet[aria-disabled='true'],
+.btn--danger-quiet[aria-disabled='true'],
+.btn--quiet:disabled,
+.btn--danger-quiet:disabled {
+  background: transparent;
+  color: var(--ink-3);
 }
 
 .btn[aria-busy='true'] {
   cursor: progress;
-  transform: none;
 }
 
-/* The one allowed spinner: 16 px, inside a busy button. */
+/* The one allowed spinner: 16 px, inside a busy button. iOS-style eight-spoke feel via a fading arc. */
 .spinner {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: var(--r-full);
   border: 2px solid currentColor;
   border-right-color: transparent;
-  animation: mj-spin 700ms linear infinite;
+  border-bottom-color: transparent;
+  opacity: 0.85;
+  animation: mj-spin 800ms linear infinite;
   flex-shrink: 0;
 }
 
@@ -166,15 +194,12 @@
     border-right-color: currentColor;
     border-style: dotted;
   }
-  .btn:active {
-    transform: none;
-  }
 }
 
 /* Button rows */
 .btn-row {
   display: flex;
-  gap: var(--s-2);
+  gap: var(--s-3);
   flex-wrap: wrap;
 }
 
@@ -199,21 +224,24 @@
     flex-direction: row-reverse;
     justify-content: flex-start;
   }
+  .btn-stack--row > .btn {
+    flex: 1 1 0;
+  }
 }
 
-/* 13.2 Icon button */
+/* Icon button: accent glyph, no chrome (nav-bar style). */
 .icon-btn {
   position: relative;
   display: inline-grid;
   place-items: center;
   width: var(--icon-btn);
   height: var(--icon-btn);
-  border-radius: var(--r-md);
-  color: var(--ink-2);
+  border-radius: var(--r-full);
+  color: var(--primary);
   background: transparent;
   transition:
     background-color var(--d-fast) var(--ease-std),
-    color var(--d-fast) var(--ease-std);
+    opacity var(--d-base) var(--ease-std);
 }
 
 .icon-btn > .icon {
@@ -221,25 +249,56 @@
   height: var(--icon-btn-glyph);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .icon-btn:hover {
-    background: var(--sunken);
-    color: var(--ink);
-  }
+.icon-btn:active:not([aria-disabled='true']) {
+  opacity: 0.35;
+  transition: none;
 }
 
-.icon-btn:active {
-  background: var(--sunken);
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:not([aria-disabled='true']):hover {
+    background: var(--fill);
+  }
 }
 
 .icon-btn[aria-disabled='true'],
 .icon-btn:disabled {
-  opacity: 0.4;
+  color: var(--ink-4);
   background: transparent;
 }
 
+/* Secondary: a small gray circle (the iOS close / more button). Keeps a 44 px hit area. */
 .icon-btn--secondary {
-  background: var(--surface);
-  border: var(--b-2);
-  color: var(--ink);
+  color: var(--ink-2);
+}
+
+.icon-btn--secondary::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--icon-btn) - 30px) / 2);
+  border-radius: var(--r-full);
+  background: var(--fill);
+  z-index: -1;
+}
+
+:root[data-app='kid'] .icon-btn--secondary::before {
+  inset: calc((var(--icon-btn) - 40px) / 2);
+}
+
+.icon-btn--secondary {
+  isolation: isolate;
+}
+
+.icon-btn--secondary > .icon {
+  width: calc(var(--icon-btn-glyph) * 0.72);
+  height: calc(var(--icon-btn-glyph) * 0.72);
+  stroke-width: 2.5;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn--secondary:not([aria-disabled='true']):hover {
+    background: transparent;
+  }
+  .icon-btn--secondary:not([aria-disabled='true']):hover::before {
+    background: var(--fill-2);
+  }
 }

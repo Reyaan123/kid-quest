@@ -15,7 +15,8 @@ export interface ShapeToken {
 
 /** Typed question visuals, drawn as SVG by the child app. */
 export type Visual =
-  | { readonly kind: 'dots'; readonly groups: readonly number[] }
+  /** `taken` (subtraction): the last `taken` dots of the first group are drawn crossed out or hollow. */
+  | { readonly kind: 'dots'; readonly groups: readonly number[]; readonly taken?: number }
   | { readonly kind: 'tenframe'; readonly filled: number }
   | { readonly kind: 'clock'; readonly h: number; readonly m: number }
   | { readonly kind: 'fraction'; readonly shape: 'bar' | 'circle'; readonly parts: number; readonly shaded: number }

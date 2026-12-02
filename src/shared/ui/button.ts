@@ -2,7 +2,8 @@ import { icon, type IconNode } from '../icons'
 import { esc } from '../dom'
 import { attrs, cx, isKidApp, type Attrs } from './attrs'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger' | 'danger-quiet'
+/** primary = filled, secondary = tinted, gray = neutral fill, quiet = plain text. */
+export type ButtonVariant = 'primary' | 'secondary' | 'gray' | 'quiet' | 'danger' | 'danger-quiet'
 export type ButtonSize = 'L' | 'M' | 'S'
 
 export interface ButtonOptions {
