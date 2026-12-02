@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addBonusMinutes, awardQuest, earnedTodaySeconds, formatClock, questPassed, remainingDailySeconds, spendSeconds, starsFor, todayKey } from './rewards'
+import { addBonusMinutes, awardQuest, effectiveDay, earnedTodaySeconds, formatClock, questPassed, remainingDailySeconds, spendSeconds, starsFor, todayKey } from './rewards'
 import { defaultState } from './store'
 import type { AppState } from './types'
 
@@ -93,5 +93,23 @@ describe('formatClock', () => {
     expect(formatClock(65)).toBe('1:05')
     expect(formatClock(-4)).toBe('0:00')
     expect(formatClock(3600)).toBe('60:00')
+  })
+})
+
+describe('monotonic day (clock rollback)', () => {
+  test('rolling the clock back does not reset the daily total', () => {
+    const state = withSettings({ minutesPerQuest: 10, dailyMaxMinutes: 10 })
+    const first = awardQuest(state, 5, 5, NOW)
+    const earlier = new Date(2026, 10, 28, 9, 0)
+    expect(effectiveDay(first.state, earlier)).toBe('2026-12-01')
+    expect(earnedTodaySeconds(first.state, earlier)).toBe(600)
+    const second = awardQuest(first.state, 5, 5, earlier)
+    expect(second.secondsAwarded).toBe(0)
+    expect(second.state.earnedToday.date).toBe('2026-12-01')
+  })
+
+  test('a later day starts a fresh total', () => {
+    const first = awardQuest(withSettings({}), 5, 5, NOW)
+    expect(earnedTodaySeconds(first.state, new Date(2026, 11, 2, 8, 0))).toBe(0)
   })
 })

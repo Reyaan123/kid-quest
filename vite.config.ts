@@ -1,11 +1,23 @@
+import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
+
+const root = import.meta.dirname
 
 export default defineConfig({
   base: './',
+  build: {
+    rollupOptions: {
+      input: {
+        landing: resolve(root, 'index.html'),
+        kid: resolve(root, 'kid/index.html'),
+        parent: resolve(root, 'parent/index.html'),
+      },
+    },
+  },
   test: {
     include: ['src/**/*.test.ts'],
     coverage: {
-      include: ['src/logic/**/*.ts'],
+      include: ['src/logic/**/*.ts', 'src/shared/backend.ts'],
       exclude: ['src/**/*.test.ts', 'src/logic/types.ts', 'src/logic/testing.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },

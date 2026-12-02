@@ -8,8 +8,17 @@ export function todayKey(now: Date): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
+/**
+ * The day never goes backwards: if the clock is set earlier than the last day we
+ * recorded, we stay on the recorded day so rolling the clock back can't reset the cap.
+ */
+export function effectiveDay(state: AppState, now: Date): string {
+  const today = todayKey(now)
+  return today < state.earnedToday.date ? state.earnedToday.date : today
+}
+
 export function earnedTodaySeconds(state: AppState, now: Date): number {
-  return state.earnedToday.date === todayKey(now) ? state.earnedToday.seconds : 0
+  return state.earnedToday.date === effectiveDay(state, now) ? state.earnedToday.seconds : 0
 }
 
 export function remainingDailySeconds(state: AppState, now: Date): number {
@@ -49,7 +58,7 @@ export function awardQuest(state: AppState, correct: number, total: number, now:
     stars: state.stars + stars,
     questsDone: state.questsDone + (passed ? 1 : 0),
     balanceSeconds: Math.min(MAX_BALANCE_SECONDS, state.balanceSeconds + secondsAwarded),
-    earnedToday: { date: todayKey(now), seconds: earnedTodaySeconds(state, now) + secondsAwarded },
+    earnedToday: { date: effectiveDay(state, now), seconds: earnedTodaySeconds(state, now) + secondsAwarded },
   }
   return { state: next, passed, stars, secondsAwarded, capped: passed && secondsAwarded < full }
 }

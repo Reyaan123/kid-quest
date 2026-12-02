@@ -1,0 +1,88 @@
+/** Per-device settings: which mode this tablet runs in, its local PIN, and pairing. */
+import { isRecord } from '../logic/sanitize'
+import type { StorageLike } from '../logic/store'
+import type { Result } from '../shared/backend'
+import { asAvatar, type Avatar } from './model'
+import type { RpcFn } from './sync'
+
+export const DEVICE_KEY = 'kidquest.kid.device.v1'
+export const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export const PAIR_CODE_LENGTH = 8
+
+export type DeviceMode = 'standalone' | 'paired'
+export type StartMode = 'standalone' | 'paired' | 'link'
+
+export interface DeviceConfig {
+  readonly mode: DeviceMode
+  readonly childId: string | null
+  /** Hashed 4-digit PIN for the on-device Parent controls (paired mode). */
+  readonly pinHash: string | null
+  readonly avatar: Avatar
+}
+
+export const DEFAULT_DEVICE: DeviceConfig = { mode: 'standalone', childId: null, pinHash: null, avatar: 'blue' }
+
+/** null means the device has never been set up. */
+export function loadDevice(storage: StorageLike): DeviceConfig | null {
+  try {
+    const text = storage.getItem(DEVICE_KEY)
+    const raw: unknown = text ? JSON.parse(text) : null
+    if (!isRecord(raw) || (raw.mode !== 'standalone' && raw.mode !== 'paired')) return null
+    const childId = typeof raw.childId === 'string' && raw.childId ? raw.childId : null
+    if (raw.mode === 'paired' && !childId) return null
+    return {
+      mode: raw.mode,
+      childId: raw.mode === 'paired' ? childId : null,
+      pinHash: typeof raw.pinHash === 'string' && /^[0-9a-f]{64}$/.test(raw.pinHash) ? raw.pinHash : null,
+      avatar: asAvatar(raw.avatar),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function saveDevice(storage: StorageLike, config: DeviceConfig): boolean {
+  try {
+    storage.setItem(DEVICE_KEY, JSON.stringify(config))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Which flow to start. Without a backend the app runs on its own. With a backend the
+ * only way in is a pairing: "use on this device only" would let a child skip the parent's rules.
+ */
+export function resolveStartMode(configured: boolean, device: DeviceConfig | null): StartMode {
+  if (!configured) return 'standalone'
+  return device?.mode === 'paired' ? 'paired' : 'link'
+}
+
+/** Uppercase, drop spaces/dashes, and keep only characters the server can issue. */
+export function normalizeCode(raw: string): string {
+  return [...raw.toUpperCase()].filter((c) => PAIR_CODE_ALPHABET.includes(c)).join('').slice(0, PAIR_CODE_LENGTH)
+}
+
+export interface PairDeps {
+  hasSession(): Promise<boolean>
+  signInAnonymously(): Promise<Result<null>>
+  readonly rpc: RpcFn
+}
+
+/** Sign in anonymously if needed, then trade the code for a child id. */
+export async function pairDevice(deps: PairDeps, rawCode: string): Promise<Result<string>> {
+  const code = normalizeCode(rawCode)
+  if (code.length !== PAIR_CODE_LENGTH) {
+    return { ok: false, error: `The code has ${PAIR_CODE_LENGTH} letters and numbers. Check it and try again.` }
+  }
+  if (!(await deps.hasSession())) {
+    const signedIn = await deps.signInAnonymously()
+    if (!signedIn.ok) return signedIn
+  }
+  const paired = await deps.rpc<string>('pair_device', { p_code: code, p_label: 'Kid tablet' })
+  if (!paired.ok) return paired
+  return typeof paired.data === 'string' && paired.data
+    ? { ok: true, data: paired.data }
+    : { ok: false, error: 'That code didn’t work. Check it and try again.' }
+}

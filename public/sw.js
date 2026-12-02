@@ -1,10 +1,15 @@
-// Kid Quest service worker: keeps the app shell working offline.
+// Kid Quest service worker: keeps the app shells working offline.
 // Same-origin GETs are network-first with a cache fallback. Cross-origin
-// requests (YouTube, fonts) go straight to the network.
-const CACHE = 'kid-quest-v1'
+// requests (Supabase, YouTube, fonts), non-GET requests and anything carrying
+// an Authorization header go straight to the network and are never cached.
+const CACHE = 'kid-quest-v3'
+const SHELLS = ['./', './index.html', './kid/', './kid/index.html', './parent/', './parent/index.html', './manifest.webmanifest', './icon.svg']
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])))
+  // Cache what exists; a missing shell (e.g. dev server) must not fail the whole install.
+  event.waitUntil(
+    caches.open(CACHE).then((cache) => Promise.all(SHELLS.map((url) => cache.add(url).catch(() => undefined)))),
+  )
   self.skipWaiting()
 })
 
@@ -17,9 +22,17 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+/** The page to show when a navigation fails offline: the one for that app, not always the landing page. */
+function shellFor(url) {
+  if (/\/kid(\/|$)/.test(url.pathname)) return './kid/index.html'
+  if (/\/parent(\/|$)/.test(url.pathname)) return './parent/index.html'
+  return './index.html'
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin || request.headers.has('Authorization')) return
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -29,6 +42,11 @@ self.addEventListener('fetch', (event) => {
         }
         return response
       })
-      .catch(() => caches.match(request).then((hit) => hit || caches.match('./index.html'))),
+      .catch(() =>
+        caches.match(request).then((hit) => {
+          if (hit) return hit
+          return request.mode === 'navigate' ? caches.match(shellFor(url)) : Response.error()
+        }),
+      ),
   )
 })

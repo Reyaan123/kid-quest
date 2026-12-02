@@ -1,0 +1,175 @@
+/* Tokens, type, buttons, cards, forms, tab bar, overlays. */
+body.kid-app {
+  --k-blue: #1865f2;
+  --k-blue-d: #0f4fc4;
+  --k-blue-50: #eaf1fe;
+  --k-blue-100: #d6e4fd;
+  --k-ink: #21242c;
+  --k-ink-2: #5b6272;
+  --k-ink-3: #8a90a0;
+  --k-line: #dfe2e8;
+  --k-bg: #f6f7fb;
+  --k-card: #fff;
+  --k-good: #1b7f45;
+  --k-good-bg: #e5f5ec;
+  --k-bad: #c92f1c;
+  --k-bad-bg: #fdebe8;
+  --k-warn: #9a5200;
+  --k-warn-bg: #fff3e0;
+  --av-blue: #1865f2; --av-green: #1e8e4e; --av-gold: #b07a00; --av-purple: #7c4dd6; --av-red: #d92916; --av-teal: #0e8f9a;
+
+  /* Re-map the shared theme tokens so shared classes pick up this palette. */
+  --paper: var(--k-bg); --paper-2: #eceff4; --card: var(--k-card);
+  --ink: var(--k-ink); --ink-2: var(--k-ink-2); --ink-3: var(--k-ink-3); --line: var(--k-line);
+  --sage-50: var(--k-blue-50); --sage-100: var(--k-blue-100); --sage-300: #8fb4f7; --sage-500: var(--k-blue); --sage-700: var(--k-blue); --sage-900: #0b3a94;
+  --orange-50: var(--k-blue-50); --orange-100: var(--k-blue-100); --orange-500: var(--k-blue); --orange-700: var(--k-blue-d);
+  --sun-100: #fff4d6; --sun-500: #f5a623; --sky-100: var(--k-blue-50); --sky-500: var(--k-blue); --brown-500: var(--k-ink);
+  --berry-100: var(--k-bad-bg); --berry-500: var(--k-bad); --good: var(--k-good); --bad: var(--k-bad);
+  --hill-back: #dfe8fb; --hill-front: #c3d6f8; --tree: #8fb4f7; --trunk: #5b6272;
+  --r-sm: 8px; --r-md: 10px; --r-lg: 12px;
+  --shadow-1: 0 1px 2px rgba(33, 36, 44, 0.05); --shadow-2: 0 4px 16px rgba(33, 36, 44, 0.1);
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tabbar-h: 72px;
+
+  font-family: var(--font); font-size: 17px; line-height: 1.5; color: var(--k-ink); background: var(--k-bg);
+  overscroll-behavior-y: none;
+}
+body.kid-app h1 { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+body.kid-app h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+body.kid-app h3 { font-size: 1.05rem; font-weight: 700; }
+body.kid-app :focus-visible { outline: 3px solid var(--k-blue); outline-offset: 2px; border-radius: 8px; }
+body.kid-app .muted { color: var(--k-ink-2); }
+body.kid-app .small { font-size: 0.95rem; }
+body.kid-app .center { text-align: center; }
+body.kid-app .label { font-size: 0.9rem; font-weight: 700; color: var(--k-ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+body.kid-app .eyebrow { font-size: 0.95rem; font-weight: 600; color: var(--k-ink-2); }
+body.kid-app .grow { flex: 1; min-width: 0; }
+body.kid-app .nowrap { flex-wrap: nowrap; }
+body.kid-app .nowrap input { flex: 1; min-width: 0; }
+body.kid-app .corner { position: absolute; top: 12px; right: 12px; }
+body.kid-app .form-msg { min-height: 1.4em; font-weight: 600; color: var(--k-ink-2); text-align: center; }
+body.kid-app .form-msg.is-error { color: var(--k-bad); }
+body.kid-app .big-number { font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+body.kid-app .big-number small { font-size: 1rem; color: var(--k-ink-2); font-weight: 600; }
+body.kid-app .link-btn { color: var(--k-blue); font-weight: 700; text-decoration: underline; padding: 12px; justify-self: center; }
+
+/* Layout */
+body.kid-app .shell { max-width: 1040px; padding: max(20px, env(safe-area-inset-top)) 20px calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom)); }
+body.kid-app .shell--plain { padding-bottom: 32px; }
+body.kid-app .stack { gap: 16px; }
+body.kid-app .topbar { min-height: 56px; margin-bottom: 8px; }
+body.kid-app .topbar h1 { font-size: 1.6rem; }
+body.kid-app .section-title { margin: 4px 2px 10px; }
+body.kid-app .section-title h2 { font-size: 1.2rem; }
+body.kid-app .section-title button { color: var(--k-blue); font-weight: 700; font-size: 1rem; min-height: 44px; padding: 0 8px; }
+body.kid-app .empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 32px 20px; }
+
+/* Surfaces */
+body.kid-app .card { background: var(--k-card); border: 1px solid var(--k-line); border-radius: 12px; box-shadow: var(--shadow-1); padding: 20px; }
+body.kid-app .card--flat { box-shadow: none; }
+
+/* Buttons */
+body.kid-app .btn {
+  min-height: 52px; padding: 0 22px; border-radius: 10px; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.005em;
+  transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.08s ease;
+}
+body.kid-app .btn:active { transform: translateY(2px); }
+body.kid-app .btn--primary { background: var(--k-blue); color: #fff; box-shadow: 0 2px 0 var(--k-blue-d); }
+body.kid-app .btn--primary:hover { background: #2a73f5; }
+body.kid-app .btn--primary:active { box-shadow: none; }
+body.kid-app .btn--green { background: var(--k-good); color: #fff; box-shadow: 0 2px 0 #11592f; }
+body.kid-app .btn--soft { background: #eceff4; color: var(--k-ink); box-shadow: none; }
+body.kid-app .btn--soft:hover { background: #e1e5ec; }
+body.kid-app .btn--outline { border: 1.5px solid var(--k-line); background: #fff; color: var(--k-ink); box-shadow: 0 2px 0 var(--k-line); }
+body.kid-app .btn--outline:active { box-shadow: none; }
+body.kid-app .btn--danger { background: var(--k-bad-bg); color: var(--k-bad); box-shadow: none; }
+body.kid-app .btn--sm { min-height: 44px; padding: 0 16px; font-size: 1rem; }
+body.kid-app .btn:disabled { opacity: 1; background: #e6e9ef; color: var(--k-ink-3); box-shadow: none; cursor: not-allowed; }
+body.kid-app .icon-btn { width: 48px; height: 48px; border-radius: 10px; background: #fff; border: 1px solid var(--k-line); box-shadow: none; color: var(--k-ink); }
+body.kid-app .icon-btn:hover { background: #f1f3f8; }
+
+/* Bits */
+body.kid-app .chip { padding: 5px 12px; border-radius: 999px; background: #eceff4; color: var(--k-ink-2); box-shadow: none; font-weight: 700; font-size: 0.95rem; gap: 6px; }
+body.kid-app .chip--blue { background: var(--k-blue-50); color: var(--k-blue-d); }
+body.kid-app .chip--good, body.kid-app .chip--sage { background: var(--k-good-bg); color: var(--k-good); }
+body.kid-app .chip--warn, body.kid-app .chip--orange { background: var(--k-warn-bg); color: var(--k-warn); }
+body.kid-app .chip--time { background: var(--k-blue-50); color: var(--k-blue-d); font-size: 1.1rem; font-variant-numeric: tabular-nums; padding: 7px 14px; }
+body.kid-app .chip--low, body.kid-app .chip--berry { background: var(--k-bad-bg); color: var(--k-bad); }
+body.kid-app .tag { background: var(--k-blue-50); color: var(--k-blue-d); font-size: 0.9rem; padding: 3px 12px; }
+body.kid-app .progress { height: 10px; background: #e6e9ef; }
+body.kid-app .progress > i { background: var(--k-blue); }
+body.kid-app .avatar { border-radius: 50%; display: inline-grid; place-items: center; flex: none; color: #fff; font-weight: 800; background: var(--av-blue); box-shadow: none; line-height: 1; }
+body.kid-app .av--blue { background: var(--av-blue); }
+body.kid-app .av--green { background: var(--av-green); }
+body.kid-app .av--gold { background: var(--av-gold); }
+body.kid-app .av--purple { background: var(--av-purple); }
+body.kid-app .av--red { background: var(--av-red); }
+body.kid-app .av--teal { background: var(--av-teal); }
+body.kid-app .lock-badge { display: inline-grid; place-items: center; border-radius: 50%; background: #eceff4; color: var(--k-ink-2); flex: none; }
+
+/* Lists */
+body.kid-app .list { background: #fff; border: 1px solid var(--k-line); border-radius: 12px; box-shadow: none; }
+body.kid-app .list--plain { border-radius: 10px; }
+body.kid-app .list-item, body.kid-app .row-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-top: 1px solid var(--k-line); width: 100%; text-align: left; min-height: 72px; }
+body.kid-app .list-item:first-child, body.kid-app .row-item:first-child { border-top: 0; }
+body.kid-app .list-item .title, body.kid-app .row-item .title { display: block; font-weight: 700; font-size: 1.1rem; }
+body.kid-app .list-item .sub, body.kid-app .row-item .sub { display: block; color: var(--k-ink-2); font-size: 0.95rem; font-weight: 500; white-space: normal; }
+body.kid-app button.list-item:hover, body.kid-app .row-item:hover { background: #f8f9fc; }
+body.kid-app .row-item:active { background: #eef2fb; }
+body.kid-app .list-icon, body.kid-app .row-icon { width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--k-blue-50); color: var(--k-blue); }
+body.kid-app .tone-green { background: #e5f5ec; color: var(--k-good); }
+body.kid-app .tone-orange { background: #fdeede; color: #c2560a; }
+body.kid-app .tone-purple { background: #efe9fc; color: #6a3fc4; }
+body.kid-app .tone-teal { background: #e0f4f5; color: #0b7680; }
+body.kid-app .tone-blue { background: var(--k-blue-50); color: var(--k-blue); }
+body.kid-app .chevron { color: var(--k-ink-3); transform: rotate(180deg); }
+body.kid-app .thumb { width: 72px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; }
+
+/* Forms */
+body.kid-app .field { font-size: 1rem; font-weight: 700; }
+body.kid-app input, body.kid-app select, body.kid-app textarea { font-size: 1.05rem; padding: 13px 14px; border: 1.5px solid var(--k-line); border-radius: 10px; }
+body.kid-app input:focus, body.kid-app select:focus, body.kid-app textarea:focus { border-color: var(--k-blue); outline: 3px solid var(--k-blue-100); outline-offset: 0; }
+body.kid-app .code-input { font-weight: 800; letter-spacing: 0.25em; }
+body.kid-app .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+body.kid-app .guide details { border-top: 1px solid var(--k-line); padding: 10px 0; }
+body.kid-app .guide summary { font-weight: 700; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+body.kid-app .guide ol { padding-left: 20px; display: grid; gap: 4px; }
+body.kid-app .sheet-actions { justify-content: flex-end; margin-top: 16px; }
+body.kid-app .sheet-avatar { display: grid; place-items: center; margin: 0 auto 12px; }
+
+/* Welcome / PIN gate */
+body.kid-app .center-screen { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+body.kid-app .welcome-card { position: relative; width: min(100%, 440px); display: grid; gap: 16px; padding: 28px 24px; }
+body.kid-app .welcome-art { display: grid; place-items: center; height: auto; margin: 0; background: none; }
+body.kid-app .brand-mark { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; background: var(--k-blue); color: #fff; box-shadow: 0 3px 0 var(--k-blue-d); }
+body.kid-app .gate-avatar { display: grid; place-items: center; margin-top: 8px; }
+body.kid-app .accent-pick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+body.kid-app .accent-opt { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; border: 2px solid transparent; min-height: 48px; }
+body.kid-app .accent-opt .avatar { width: 100% !important; height: 100% !important; max-width: 44px; max-height: 44px; }
+body.kid-app .accent-opt.is-selected { border-color: var(--k-ink); }
+body.kid-app .pin-key { background: #eceff4; font-weight: 700; }
+body.kid-app .pin-dots span { border-color: var(--k-blue); }
+body.kid-app .pin-dots span.is-filled { background: var(--k-blue); }
+
+/* Bottom tab bar */
+body.kid-app .tabbar {
+  left: 0; right: 0; bottom: 0; transform: none; width: 100%; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  padding: 0 max(8px, calc(50% - 260px)) env(safe-area-inset-bottom); border-radius: 0; background: #fff; border-top: 1px solid var(--k-line); box-shadow: 0 -2px 12px rgba(33, 36, 44, 0.04);
+}
+body.kid-app .tab { gap: 2px; font-size: 0.95rem; font-weight: 700; color: var(--k-ink-3); min-height: 64px; padding: 6px 0; border-radius: 12px; }
+body.kid-app .tab-dot { width: 56px; height: 34px; border-radius: 17px; }
+body.kid-app .tab.is-active { color: var(--k-blue); }
+body.kid-app .tab.is-active .tab-dot { background: var(--k-blue-50); color: var(--k-blue); }
+
+/* Overlay, toast */
+body.kid-app .overlay { background: rgba(33, 36, 44, 0.45); backdrop-filter: none; }
+body.kid-app .sheet { border-radius: 14px; }
+body.kid-app .toast { background: var(--k-ink); border-radius: 10px; font-weight: 600; }
+body.kid-app .toast--good { background: var(--k-good); }
+body.kid-app .toast--warn { background: var(--k-warn); }
+
+body.kid-app .pop-in { animation: k-pop 0.25s ease both; }
+@keyframes k-pop { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  body.kid-app *, body.kid-app *::before, body.kid-app *::after { animation: none !important; transition: none !important; }
+}
