@@ -3,7 +3,8 @@ import { activitySentence, changeText, daySummary, requestChip } from './activit
 import { DEFAULT_RULES, DEFAULT_SCHEDULE } from './mappers'
 import type { ActivityItem, ChildToday } from './model'
 import { ONBOARDING_SCHEDULE } from './rules'
-import { earnedText, isPaused, jarText, pausedText, practiceStat, requestContext, scheduleLines, statusText } from './today'
+import { earnedText, isPaused, jarText, missedText, pausedText, practiceStat, requestContext, scheduleLines, statusText, untilText } from './today'
+import { bedtimeOnly, composeSchedule, scheduleModes, schedulePreview } from './rules'
 import { accuracyDelta, chartMaxMinutes, deltaText, requestsLine, streakLine, worthPractising } from './week'
 import { invalidLine, parseWords } from './words'
 import { parseRoute, routeHash, tabFor } from './route'
@@ -23,7 +24,7 @@ describe('activity sentences (DESIGN 14.8)', () => {
   })
   it('describes play sessions with a time range', () => {
     const play: ActivityItem = { ...base, kind: 'play', endedAt: '2026-12-02T16:31:00Z', data: { type: 'video', ref: 'x', title: 'How Volcanoes Work', seconds: 960 } }
-    expect(activitySentence(play, ctx)).toMatchObject({ text: 'Watched “How Volcanoes Work”', meta: '4:15–4:31 pm · 16 min' })
+    expect(activitySentence(play, ctx)).toMatchObject({ text: 'Watched “How Volcanoes Work”', meta: '16 min played · 4:15–4:31 pm' })
   })
   it('says "You" for my actions and someone else for another parent', () => {
     expect(activitySentence({ ...base, actorId: 'me', kind: 'bonus', data: { minutes: 10 } }, ctx).text).toBe('You added 10 minutes')
@@ -51,7 +52,7 @@ const child = (over: Partial<ChildToday> = {}): ChildToday => ({
   id: 'c', nickname: 'Maya', avatar: 'teal', rules: DEFAULT_RULES, schedule: ONBOARDING_SCHEDULE, balanceSeconds: 1440, locked: false, lockedUntil: null,
   earnedTodaySeconds: 2400, setsToday: 3, passedToday: 3, correctToday: 13, totalToday: 15, playedTodaySeconds: 2700, givenTodaySeconds: 0,
   status: 'online', statusDetail: {}, lastSeen: null, playState: { canPlay: true, canPractice: true, block: 'ok', until: null },
-  pendingRequest: null, streakDays: 2, recent: [], ...over,
+  pendingRequest: null, streakDays: 2, recent: [], features: [], ...over,
 })
 const clock = { tz: 'UTC', h24: false, now: new Date('2026-12-02T16:00:00Z') }
 
@@ -65,7 +66,7 @@ describe('Today panel words', () => {
   it('writes the schedule lines for the current block', () => {
     expect(scheduleLines(child(), clock)).toEqual(['Play until 7:30 pm', 'Bedtime 8:00 pm'])
     expect(scheduleLines(child({ playState: { canPlay: false, canPractice: false, block: 'bedtime', until: null } }), clock)).toEqual(['Bedtime until 7:00 am'])
-    expect(scheduleLines(child({ schedule: DEFAULT_SCHEDULE }), clock)).toEqual(['No play hours set'])
+    expect(scheduleLines(child({ schedule: DEFAULT_SCHEDULE }), clock)).toEqual(['Any time, no schedule'])
   })
   it('writes pause, jar, earned and request context', () => {
     expect(pausedText(child({ playState: { canPlay: false, canPractice: true, block: 'paused', until: '2026-12-02T20:15:00Z' } }), clock)).toBe('Paused until 8:15 pm')
@@ -97,10 +98,10 @@ describe('weekly words', () => {
     expect(requestsLine({ asked: 4, approved: 3, denied: 1 })).toBe('Asked 4 times · you gave time 3 times · said no once')
     expect(requestsLine({ asked: 0, approved: 0, denied: 0 })).toBe('No requests this week.')
     expect(streakLine(6, false)).toBe('6 days in a row at the end of the week')
-    expect(requestsLine({ asked: 2, approved: 1, denied: 0 })).toBe('Asked twice · you gave time once · 1 went unanswered or was cancelled')
+    expect(requestsLine({ asked: 2, approved: 1, denied: 0 })).toBe('Asked twice · you gave time once · 1 ran out or was cancelled')
   })
-  it('only calls out skills below 90%', () => {
-    const wk = mapWeek({ skills: [{ skill: 'a', correct: 2, total: 5 }, { skill: 'b', correct: 6, total: 6 }, { skill: 'c', correct: 8, total: 10 }] })
+  it('only calls out skills below 70%', () => {
+    const wk = mapWeek({ skills: [{ skill: 'a', correct: 2, total: 5 }, { skill: 'b', correct: 6, total: 6 }, { skill: 'c', correct: 6, total: 10 }, { skill: 'd', correct: 4, total: 5 }] })
     expect(worthPractising(wk).map((s) => s.skill)).toEqual(['a', 'c'])
   })
 })
@@ -118,6 +119,13 @@ describe('word list (P10.1)', () => {
     const r = parseWords(many.join(' '))
     expect(r.words).toHaveLength(30)
     expect(r.overflow).toBe(3)
+  })
+  it('reads a real school list: numbering and headings skipped, two-word items held back (critique M7)', () => {
+    const r = parseWords(['Week 14 spelling words:', '1. because', '2) friend', '7. ice cream', '8. Wednesday', '- Mr', ''].join('\n'))
+    expect(r.words).toEqual(['because', 'friend', 'wednesday', 'mr'])
+    expect(r.multi).toEqual(['ice cream'])
+    expect(r.invalid).toEqual([])
+    expect(r.skipped).toBeGreaterThan(0)
   })
 })
 
@@ -140,7 +148,8 @@ describe('videos', () => {
   ]
   it('picks defaults for the band and groups the library', () => {
     expect(defaultVideos(1, lib)).toEqual([{ id: 'aaaaaaaaaaa', title: 'A' }])
-    expect(defaultVideos(2, []).length).toBeGreaterThan(0)
+    expect(defaultVideos(2, [])).toEqual([])
+    expect(defaultVideos(3)).toHaveLength(8)
     expect(libraryGroups(3, lib)).toEqual([{ category: 'Math', videos: [lib[1]] }])
     expect(libraryGroups(null, lib).map((g) => g.category)).toEqual(['Science', 'Math'])
   })
@@ -152,5 +161,39 @@ describe('videos', () => {
     expect(restoreVideo([{ id: 'y', title: 'Y' }], { id: 'x', title: 'X' }, 0)[0]?.id).toBe('x')
     expect(titleFromOembed({ title: '  How <b>Volcanoes</b> Work ' })).toMatch(/Volcanoes/)
     expect(titleFromOembed(null)).toBe('YouTube video')
+  })
+})
+
+describe('trustworthy Today (critique M1, B2)', () => {
+  it('never says Playing while play is blocked', () => {
+    const paused = child({ status: 'playing', statusDetail: { title: 'Pairs' }, playState: { canPlay: false, canPractice: true, block: 'paused', until: null } })
+    expect(statusText(paused, clock).text).toBe('Paused · was on Pairs')
+    const closed = child({ status: 'playing', statusDetail: { title: 'Pairs' }, playState: { canPlay: false, canPractice: true, block: 'before_window', until: null } })
+    expect(statusText(closed, clock).text).toBe('Stopped · was on Pairs')
+    expect(statusText(child({ status: 'practising', statusDetail: { subject: 'math' }, playState: { canPlay: false, canPractice: false, block: 'bedtime', until: null } }), clock).text).toBe('Bedtime')
+  })
+  it('rounds block ends up to the next minute, like the child app', () => {
+    expect(untilText('2026-12-02T20:12:40Z', clock)).toBe('8:13 pm')
+    expect(untilText('2026-12-02T20:12:00Z', clock)).toBe('8:12 pm')
+  })
+  it('summarises requests that ran out while away', () => {
+    expect(missedText([])).toBeNull()
+    expect(missedText([{ nickname: 'Maya' }, { nickname: 'Maya' }, { nickname: 'Theo' }])).toEqual({ count: 3, text: 'Maya asked twice and both ran out. Theo asked once and it ran out.' })
+  })
+})
+
+describe('bedtime without play hours (critique minor 10)', () => {
+  it('stores bedtime-only as windows from wake to bedtime and reads it back', () => {
+    const only = composeSchedule(ONBOARDING_SCHEDULE, false, true)
+    expect(only.enabled).toBe(true)
+    expect(only.school).toEqual({ playFrom: '07:00', playUntil: '20:00', bedtime: '20:00' })
+    expect(bedtimeOnly(only)).toBe(true)
+    const modes = scheduleModes(only)
+    expect(modes).toMatchObject({ playHours: false, bedtime: true })
+    expect(modes.base.school.playFrom).toBe('15:00')
+    expect(composeSchedule(ONBOARDING_SCHEDULE, false, false).enabled).toBe(false)
+    expect(scheduleModes(ONBOARDING_SCHEDULE)).toMatchObject({ playHours: true, bedtime: true })
+    expect(schedulePreview('Maya', only)).toBe('Maya can play any time there are minutes in the jar. Bedtime 8:00 pm on school nights, 8:30 pm on other nights, everything off until 7:00 am.')
+    expect(scheduleLines(child({ schedule: only }), clock)).toEqual(['Bedtime 8:00 pm'])
   })
 })

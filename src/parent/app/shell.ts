@@ -7,6 +7,7 @@ import { badge, confirmSheet, showToast, sidebar, tabBar, type NavItem } from '.
 import { parseRoute, tabFor, type Route } from '../lib/route'
 import { MOUNTS } from '../screens/registry'
 import { createScope, type Scope } from './scope'
+import { hasPendingUndo } from './undo'
 import type { ScreenHandle, Session } from './session'
 
 interface Current {
@@ -80,12 +81,19 @@ export function startShell(root: HTMLElement, session: Session): () => void {
   }
 
   const mount = (hash: string, focus: boolean) => {
+    // A newer build took over the worker: switching screens is the idle moment to load it.
+    const sw = (window as { minuteJarSw?: { updateReady?: boolean; applyUpdate?: () => void } }).minuteJarSw
+    if (current && sw?.updateReady && !current.handle?.isDirty?.() && !hasPendingUndo()) {
+      sw.applyUpdate?.()
+      return
+    }
     current?.scope.destroy()
     const route = parseRoute(hash)
     const main = root.querySelector<HTMLElement>('#main')
     if (!main) return
     const scope = createScope()
     main.replaceChildren()
+    main.dataset.route = route.name
     main.classList.remove('fade-in')
     void main.offsetWidth
     main.classList.add('fade-in')
@@ -140,7 +148,8 @@ export function startShell(root: HTMLElement, session: Session): () => void {
     if (e.type === 'new-request') {
       const text = `${e.child.nickname} asks for ${e.request.minutes} more minutes.`
       const onToday = current?.route.name === 'today' || current?.route.name === 'requests'
-      showToast(text, onToday ? {} : { action: { label: 'View', onClick: () => session.go('#today') } })
+      // Stays up longer than a status toast (critique polish 6); the Today badge remains after it.
+      if (!hasPendingUndo()) showToast(text, onToday ? { duration: 15_000 } : { duration: 20_000, action: { label: 'View', onClick: () => session.go('#today') } })
     }
   })
   const onSkip = (e: Event) => {

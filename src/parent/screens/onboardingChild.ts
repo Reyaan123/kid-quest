@@ -23,6 +23,7 @@ export function mountStepOne(host: HTMLElement, session: Session, existing: Chil
   const form = bindChildForm(formEl, scope, start)
 
   const submit = async (btn: HTMLElement) => {
+    if (btn.getAttribute('aria-busy') === 'true') return
     const v = form.get()
     const problem = nicknameError(v.nickname)
     if (problem) {

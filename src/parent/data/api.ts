@@ -67,6 +67,9 @@ export interface NewChild {
   readonly nickname: string
   readonly avatar: AvatarColor
   readonly band: GradeBand
+  /** Copy another child's rules and schedule (a second child inherits the first's by default). */
+  readonly rules?: Rules
+  readonly schedule?: Schedule
 }
 
 /** New children start with an empty video list in the database, so the defaults are added here. */
@@ -75,8 +78,8 @@ export async function createChild(ownerId: string, c: NewChild): Promise<Res<Chi
     owner_id: ownerId,
     nickname: c.nickname,
     avatar: c.avatar,
-    settings: { ...DEFAULT_RULES, difficulty: c.band },
-    schedule: DEFAULT_SCHEDULE,
+    settings: c.rules ?? { ...DEFAULT_RULES, difficulty: c.band },
+    schedule: c.schedule ?? DEFAULT_SCHEDULE,
     videos: defaultVideos(c.band),
   }
   const r = await call<unknown>((db) => db.from('children').insert(row).select(CHILD_COLUMNS).single())
@@ -207,6 +210,31 @@ export async function videoTitle(id: string): Promise<string> {
 }
 
 // ----------------------------------------------------------------- account
+
+const EXPORT_ROWS = 5000
+
+/**
+ * "Download my data" (critique M8): every row this grown-up owns that the API lets them read,
+ * as one JSON document. Activity and practice are capped at the newest 5000 rows each.
+ */
+export async function exportFamily(userId: string): Promise<Res<Record<string, unknown>>> {
+  const read = (table: string, columns = '*', order = 'created_at') =>
+    call<unknown[]>((db) => db.from(table).select(columns).order(order, { ascending: false }).limit(EXPORT_ROWS))
+  const [profile, children, devices, requestsRes, practice, events] = await Promise.all([
+    call<unknown>((db) => db.from('profiles').select('display_name, timezone, teaching, onboarded, created_at').eq('id', userId).maybeSingle()),
+    read('children', CHILD_COLUMNS),
+    read('devices', 'child_id, label, paired_at, last_seen', 'paired_at'),
+    read('time_requests', 'id, child_id, minutes, reason, status, granted_minutes, created_at, expires_at, decided_at'),
+    read('quest_log', 'child_id, subject, correct, total, passed, seconds_awarded, created_at, detail'),
+    read('activity_events', 'child_id, at, ended_at, kind, actor, data', 'at'),
+  ])
+  const parts = { profile, children, devices, requests: requestsRes, practice, activity: events }
+  const failed = Object.values(parts).find((r) => !r.ok)
+  if (failed && !failed.ok) return failed
+  const data: Record<string, unknown> = { exported_at: new Date().toISOString(), app: 'Minute Jar' }
+  for (const [k, r] of Object.entries(parts)) if (r.ok) data[k] = r.data
+  return { ok: true, data }
+}
 
 export async function deleteAccount(): Promise<Res<unknown>> {
   const r = await callFunction<unknown>('delete-account', {})

@@ -68,7 +68,7 @@ describe('schedule preview (P5.5)', () => {
     )
   })
   it('says when play hours are off', () => {
-    expect(schedulePreview('Theo', DEFAULT_SCHEDULE)).toMatch(/^Play hours are off\. Theo can play whenever/)
+    expect(schedulePreview('Theo', DEFAULT_SCHEDULE)).toMatch(/^No schedule\. Theo can play any time/)
   })
   it('uses one sentence when every day is the same type', () => {
     expect(schedulePreview('Theo', { ...ONBOARDING_SCHEDULE, schoolDays: [] })).toBe(
@@ -77,6 +77,6 @@ describe('schedule preview (P5.5)', () => {
   })
   it('summarises rules for the child page', () => {
     expect(rulesSummary(DEFAULT_RULES, ONBOARDING_SCHEDULE)).toBe('10 min per set · 60 min a day · play 3:00–7:30 pm')
-    expect(rulesSummary(DEFAULT_RULES, DEFAULT_SCHEDULE)).toBe('10 min per set · 60 min a day · no play hours')
+    expect(rulesSummary(DEFAULT_RULES, DEFAULT_SCHEDULE)).toBe('10 min per set · 60 min a day · no schedule')
   })
 })

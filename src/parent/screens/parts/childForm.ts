@@ -26,7 +26,7 @@ export interface ChildFormValue {
   readonly avatar: AvatarColor
 }
 
-const levelLine = (band: GradeBand) => `Questions will be at the ${BAND_NAMES[band]} level. You can change this later.`
+const levelLine = (band: GradeBand) => `Questions and videos for grades ${BAND_NAMES[band]}. You can change this later.`
 
 /** Band -> the grade shown preselected when editing (lowest grade of the band). */
 export const gradeForBand = (band: GradeBand): Grade => (band === 1 ? 'K' : band === 2 ? '2' : '4')
@@ -37,7 +37,7 @@ function swatches(avatar: AvatarColor, name: string, prefix: string): string {
     const on = c.value === avatar
     return `<button type="button" role="radio" class="pp-swatch monogram monogram--44 monogram--${c.value}" aria-checked="${on}" aria-label="${c.label}" tabindex="${on ? 0 : -1}" data-value="${c.value}"><span aria-hidden="true">${letter}</span></button>`
   }).join('')
-  return `<div class="pp-field"><span class="field__label" id="${prefix}-colour-label">Colour</span><div class="pp-swatches" role="radiogroup" aria-labelledby="${prefix}-colour-label">${items}</div></div>`
+  return `<div class="pp-field"><span class="field__label" id="${prefix}-colour-label">Color</span><div class="pp-swatches" role="radiogroup" aria-labelledby="${prefix}-colour-label">${items}</div></div>`
 }
 
 export function childFormMarkup(v: ChildFormValue, prefix: string): string {

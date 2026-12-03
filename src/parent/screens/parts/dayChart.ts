@@ -1,5 +1,5 @@
 /**
- * Day chart (DESIGN 13.23): Monday to Sunday, earned (primary) and played (ink-2) bars, a 0 and
+ * Day chart (DESIGN 13.23, critique visual 17): Monday to Sunday, earned (minutes amber) and played (neutral data) bars, a 0 and
  * a max gridline in 30-minute steps, a text summary for screen readers and a table alternative.
  * Tap or hover a day for exact values.
  */
@@ -12,7 +12,7 @@ const W = 336
 const H = 160
 const TOP = 12
 const BOTTOM = 24
-const LEFT = 32
+const LEFT = 48
 const BAR = 12
 const GAP = 4
 const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -49,10 +49,10 @@ export function dayChart(w: WeeklySummary, today: string): string {
     `<line class="pp-chart__grid" x1="${LEFT}" x2="${W}" y1="${TOP + plotH}" y2="${TOP + plotH}"/>` +
     `<line class="pp-chart__grid" x1="${LEFT}" x2="${W}" y1="${TOP}" y2="${TOP}"/>` +
     `<text class="pp-chart__axis" x="${LEFT - 6}" y="${TOP + plotH + 4}" text-anchor="end">0</text>` +
-    `<text class="pp-chart__axis" x="${LEFT - 6}" y="${TOP + 4}" text-anchor="end">${max}</text>`
+    `<text class="pp-chart__axis" x="${LEFT - 6}" y="${TOP + 4}" text-anchor="end">${max} min</text>`
   return (
     `<div class="pp-chart">` +
-    `<div class="pp-chart__legend t-small"><span><i class="pp-key pp-key--earned"></i>Earned</span><span><i class="pp-key pp-key--played"></i>Played</span><span class="ink-3">minutes</span></div>` +
+    `<div class="pp-chart__legend t-small"><span><i class="pp-key pp-key--earned"></i>Earned</span><span><i class="pp-key pp-key--played"></i>Played</span></div>` +
     `<div class="pp-chart__plot"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(summary(w))}">${grid}${bars}</svg>` +
     `<div class="pp-chart__tip" hidden></div></div>` +
     `<button type="button" class="btn btn--quiet btn--flush btn--s" data-chart-table aria-expanded="false" aria-controls="week-table"><span class="btn__label">Show as table</span></button>` +

@@ -1,10 +1,11 @@
 /**
- * Play hours + bedtime controls (DESIGN 14.6), shared by onboarding step 2 ("Edit times") and
- * Rules. Native time inputs in 5-minute steps; errors show inline at the offending field.
+ * Play hours + bedtime rows (DESIGN 14.6, v2): Settings-style cells with the times at the trailing
+ * edge. Shared by onboarding step 2 and Rules. Native time inputs in 5-minute steps; an error
+ * appears under the row that causes it.
  */
 import { esc } from '../../../shared/dom'
 import { TriangleAlert, icon } from '../../../shared/icons'
-import { bindChipToggles, chipToggles, timeField } from '../../../shared/ui'
+import { bindChipToggles, chipToggles } from '../../../shared/ui'
 import type { Scope } from '../../app/scope'
 import type { Schedule } from '../../lib/model'
 import type { RuleErrors, RuleField } from '../../lib/rules'
@@ -19,35 +20,49 @@ const DAYS = [
   { value: '7', label: 'S', ariaLabel: 'Sunday' },
 ]
 
-function time(prefix: string, key: RuleField, label: string, value: string): string {
-  return `<div class="pp-time" data-field="${esc(key)}">${timeField({ id: `${prefix}-${key.replace('.', '-')}`, label, value, attrs: { 'data-sched': key } })}</div>`
+const inputId = (prefix: string, key: string) => `${prefix}-${key.replace('.', '-')}`
+
+function timeInput(prefix: string, key: RuleField, label: string, value: string): string {
+  return `<span class="pp-time" data-field="${esc(key)}"><input type="time" class="input input--time" step="300" id="${esc(inputId(prefix, key))}" value="${esc(value)}" aria-label="${esc(label)}" data-sched="${esc(key)}"></span>`
 }
 
-/** Play hours windows + school days (shown only when play hours are on). */
-export function windowsMarkup(s: Schedule, prefix: string): string {
+/** A cell: title on the leading side, one or two times trailing. */
+function timeRow(title: string, controls: string, sub = ''): string {
   return (
-    `<div class="pp-sched__group"><span class="pp-sched__label" id="${prefix}-days-label">School days</span>` +
-    chipToggles({ labelledBy: `${prefix}-days-label`, days: true, values: s.schoolDays.map(String), options: DAYS }) +
-    `</div>` +
-    `<div class="pp-sched__group"><span class="pp-sched__label">Play on school days</span><div class="pp-sched__pair">` +
-    time(prefix, 'school.playFrom', 'From', s.school.playFrom) +
-    time(prefix, 'school.playUntil', 'Until', s.school.playUntil) +
-    `</div></div>` +
-    `<div class="pp-sched__group"><span class="pp-sched__label">Play on other days</span><div class="pp-sched__pair">` +
-    time(prefix, 'free.playFrom', 'From', s.free.playFrom) +
-    time(prefix, 'free.playUntil', 'Until', s.free.playUntil) +
-    `</div></div>`
+    `<li><div class="list-row pp-trow"><span class="list-row__text"><span class="list-row__title">${esc(title)}</span>${sub ? `<span class="list-row__sub">${esc(sub)}</span>` : ''}</span>` +
+    `<span class="pp-trow__ctl">${controls}</span></div></li>`
   )
 }
 
-/** Bedtime and wake. */
-export function bedtimeMarkup(s: Schedule, prefix: string): string {
+/** The school-day picker as a cell. */
+export function daysRow(s: Schedule, prefix: string): string {
   return (
-    `<div class="pp-sched__pair pp-sched__pair--three">` +
-    time(prefix, 'school.bedtime', 'School nights', s.school.bedtime) +
-    time(prefix, 'free.bedtime', 'Other nights', s.free.bedtime) +
-    time(prefix, 'wake', 'Everything back on', s.wake) +
-    `</div>`
+    `<li><div class="list-row pp-days"><span class="list-row__title" id="${prefix}-days-label">School days</span>` +
+    chipToggles({ labelledBy: `${prefix}-days-label`, days: true, values: s.schoolDays.map(String), options: DAYS }) +
+    `</div></li>`
+  )
+}
+
+/** "From" and "Until" cells for one kind of day (Screen Time's Downtime layout). */
+export function windowRowsFor(s: Schedule, prefix: string, kind: 'school' | 'free'): string {
+  const day = kind === 'school' ? 'School days' : 'Other days'
+  return (
+    timeRow('From', timeInput(prefix, `${kind}.playFrom`, `${day}, play from`, s[kind].playFrom)) +
+    timeRow('Until', timeInput(prefix, `${kind}.playUntil`, `${day}, play until`, s[kind].playUntil))
+  )
+}
+
+/** School days + both windows in one list (onboarding's compact editor). */
+export function windowRows(s: Schedule, prefix: string): string {
+  return daysRow(s, prefix) + windowRowsFor(s, prefix, 'school').replace(/>From</, '>School days from<').replace(/>Until</, '>School days until<') + windowRowsFor(s, prefix, 'free').replace(/>From</, '>Other days from<').replace(/>Until</, '>Other days until<')
+}
+
+/** Bedtime and wake, as cells. */
+export function bedtimeRows(s: Schedule, prefix: string): string {
+  return (
+    timeRow('School nights', timeInput(prefix, 'school.bedtime', 'Bedtime on school nights', s.school.bedtime)) +
+    timeRow('Other nights', timeInput(prefix, 'free.bedtime', 'Bedtime on other nights', s.free.bedtime)) +
+    timeRow('Back on at', timeInput(prefix, 'wake', 'Everything back on at', s.wake), 'Videos, games and practice')
   )
 }
 
@@ -59,41 +74,42 @@ function setTime(s: Schedule, key: string, value: string): Schedule {
 
 /** Wire every time input and the school-day chips inside `root`. */
 export function bindSchedule(root: HTMLElement, scope: Scope, get: () => Schedule, onChange: (s: Schedule) => void): void {
-  scope.listen(root, 'change', (e) => {
-    const input = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-sched]')
-    if (!input || !input.value) return
-    onChange(setTime(get(), input.dataset.sched ?? '', input.value))
-  })
-  scope.listen(root, 'input', (e) => {
+  const apply = (e: Event) => {
     const input = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-sched]')
     if (!input || !/^\d\d:\d\d$/.test(input.value)) return
     onChange(setTime(get(), input.dataset.sched ?? '', input.value))
-  })
+  }
+  scope.listen(root, 'change', apply)
+  scope.listen(root, 'input', apply)
+  bindDayChips(root, scope, get, onChange)
+}
+
+/** Wire the school-day chips inside `root` (call again after re-rendering them). */
+export function bindDayChips(root: HTMLElement, scope: Scope, get: () => Schedule, onChange: (s: Schedule) => void): void {
   for (const group of root.querySelectorAll<HTMLElement>('.chip-group--days')) {
-    scope.add(
-      bindChipToggles(group, (values) => onChange({ ...get(), schoolDays: values.map(Number).sort((a, b) => a - b) })),
-    )
+    if (group.dataset.bound !== undefined) continue
+    group.dataset.bound = ''
+    scope.add(bindChipToggles(group, (values) => onChange({ ...get(), schoolDays: values.map(Number).sort((a, b) => a - b) })))
   }
 }
 
-/** Put (or clear) inline errors next to schedule fields. */
+/** Put (or clear) inline errors under the rows whose times are wrong. */
 export function showScheduleErrors(root: HTMLElement, errors: RuleErrors): void {
-  for (const wrap of root.querySelectorAll<HTMLElement>('[data-field]')) {
+  root.querySelectorAll('.pp-trow__error').forEach((e) => e.remove())
+  for (const wrap of root.querySelectorAll<HTMLElement>('.pp-time[data-field]')) {
     const key = wrap.dataset.field as RuleField
-    const input = wrap.querySelector<HTMLInputElement>('input, [role="group"]')
-    wrap.querySelector('.field__error')?.remove()
-    const message = errors[key]
+    const input = wrap.querySelector<HTMLInputElement>('input')
     if (!input) continue
-    const errId = `${input.id || key}-err`
-    const described = (input.getAttribute('aria-describedby') ?? '').split(' ').filter((x) => x && x !== errId)
+    const message = errors[key]
+    const errId = `${input.id}-err`
     if (!message) {
       input.removeAttribute('aria-invalid')
-      if (described.length) input.setAttribute('aria-describedby', described.join(' '))
-      else input.removeAttribute('aria-describedby')
+      input.removeAttribute('aria-describedby')
       continue
     }
     input.setAttribute('aria-invalid', 'true')
-    input.setAttribute('aria-describedby', [errId, ...described].join(' '))
-    wrap.insertAdjacentHTML('beforeend', `<p class="field__error" id="${esc(errId)}">${icon(TriangleAlert, { size: 16 })}<span>${esc(message)}</span></p>`)
+    input.setAttribute('aria-describedby', errId)
+    const row = wrap.closest('.pp-trow') ?? wrap
+    row.insertAdjacentHTML('beforeend', `<p class="field__error pp-trow__error" id="${esc(errId)}" data-error-for="${esc(key)}">${icon(TriangleAlert, { size: 16 })}<span>${esc(message)}</span></p>`)
   }
 }

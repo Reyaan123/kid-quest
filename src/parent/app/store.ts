@@ -57,6 +57,8 @@ export class FamilyStore {
 
   private readonly listeners = new Set<(e: StoreEvent) => void>()
   private readonly seenRequests = new Set<string>()
+  /** Requests answered locally but not yet sent (waiting behind an Undo toast). */
+  private readonly held = new Set<string>()
   private inflight: Promise<void> | null = null
   private again = false
   private handle: LiveHandle | null = null
@@ -172,13 +174,23 @@ export class FamilyStore {
   /** Pending requests across children, oldest first (P3.1). */
   pending(now = new Date()): { child: ChildToday; request: TimeRequest }[] {
     return (this.today ?? [])
-      .filter((c) => c.pendingRequest && new Date(c.pendingRequest.expiresAt).getTime() > now.getTime())
+      .filter((c) => c.pendingRequest && !this.held.has(c.pendingRequest.id) && new Date(c.pendingRequest.expiresAt).getTime() > now.getTime())
       .map((c) => ({ child: c, request: c.pendingRequest as TimeRequest }))
       .sort((a, b) => a.request.createdAt.localeCompare(b.request.createdAt))
   }
 
   child(id: string): ChildToday | undefined {
     return this.today?.find((c) => c.id === id)
+  }
+
+  /** Hide a pending request while its answer waits behind Undo; release() shows it again. */
+  hold(id: string): void {
+    this.held.add(id)
+    this.emit({ type: 'today' })
+  }
+
+  release(id: string): void {
+    if (this.held.delete(id)) this.emit({ type: 'today' })
   }
 
   /** Locally drop a request the parent just answered (the refetch confirms it). */

@@ -50,11 +50,15 @@ function playSentence(item: Extract<ActivityItem, { kind: 'play' }>, ctx: TextCo
   const d = item.data
   const text = d.type === 'game' ? `Played ${d.title}` : `Watched “${d.title}”`
   const duration = durationText(d.seconds)
-  if (!item.endedAt) return { text, meta: duration, tone: 'plain' }
+  if (!item.endedAt) return { text, meta: `${duration} played`, tone: 'plain' }
   const start = timeText(item.at, ctx.tz, true)
   const end = timeText(item.endedAt, ctx.tz, true)
   const range = start === end ? timeText(item.at, ctx.tz, ctx.h24) : clockRange(start, end, ctx.h24)
-  return { text, meta: `${range} · ${duration}`, tone: 'plain' }
+  // Critique M13: the span includes pauses, so it never pretends to equal the minutes played.
+  const spanMin = Math.round((new Date(item.endedAt).getTime() - new Date(item.at).getTime()) / 60_000)
+  const played = Math.max(1, Math.round(d.seconds / 60))
+  const gap = spanMin - played
+  return { text, meta: gap >= 1 ? `${duration} played · ${range}, with breaks` : `${duration} played · ${range}`, tone: 'plain' }
 }
 
 function requestOutcome(status: RequestStatus | null, granted: number | null): string {
@@ -62,7 +66,7 @@ function requestOutcome(status: RequestStatus | null, granted: number | null): s
     case 'approved':
       return granted ? `You gave ${minutesWord(granted)}` : 'You gave time'
     case 'denied':
-      return 'You said not this time'
+      return 'You said no'
     case 'expired':
       return 'No answer in time'
     case 'cancelled':
@@ -95,7 +99,7 @@ export function activitySentence(item: ActivityItem, ctx: TextContext): Sentence
     }
     case 'decision': {
       const actor = who(item, ctx)
-      const text = item.data.approved ? `${actor} gave ${minutesWord(item.data.minutesGranted)}` : `${actor} said not this time`
+      const text = item.data.approved ? `${actor} gave ${minutesWord(item.data.minutesGranted)}` : `${actor} said no`
       return { text, meta: `Asked for ${item.data.minutesRequested} min`, tone: item.data.approved ? 'minutes' : 'plain' }
     }
     case 'pause':
@@ -165,13 +169,22 @@ export function requestChip(status: RequestStatus, granted: number | null): { la
     case 'denied':
       return { label: 'Said no', tone: 'neutral' }
     case 'expired':
-      return { label: 'Expired', tone: 'neutral' }
+      return { label: 'Ran out', tone: 'neutral' }
     case 'cancelled':
       return { label: 'Cancelled', tone: 'neutral' }
     case 'pending':
       return { label: 'Waiting', tone: 'minutes' }
   }
 }
+
+/** A request row already says how it was answered, so its decision row is folded into it (critique M10). */
+export function foldDecisions(items: readonly ActivityItem[]): ActivityItem[] {
+  const asked = new Set(items.flatMap((i) => (i.kind === 'request' ? [i.data.requestId] : [])))
+  return items.filter((i) => !(i.kind === 'decision' && asked.has(i.data.requestId)))
+}
+
+/** Prompts as the child saw them: "80 − 61" with a real minus, not a hyphen (critique polish 5). */
+export const promptText = (q: string): string => q.replace(/(\d)\s-\s(\d)/g, '$1 − $2')
 
 /** Day summary: "3 sets · 36 min played · 1 request". */
 export function daySummary(items: readonly ActivityItem[]): string {

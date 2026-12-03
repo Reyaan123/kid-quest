@@ -26,7 +26,7 @@ import {
   icon,
   type IconNode,
 } from '../../../shared/icons'
-import { activitySentence, type TextContext } from '../../lib/activityText'
+import { activitySentence, foldDecisions, promptText, type TextContext } from '../../lib/activityText'
 import { localDay, shortDay, timeText } from '../../lib/format'
 import type { ActivityItem, SubjectOrLesson } from '../../lib/model'
 
@@ -82,8 +82,8 @@ function detailList(item: Extract<ActivityItem, { kind: 'practice' }>, id: strin
     .map(
       (q) =>
         `<li class="pp-q"><span class="pp-q__mark ${q.ok ? 'pp-q__mark--ok' : 'pp-q__mark--bad'}">${icon(q.ok ? Check : X, { size: 16, label: q.ok ? 'Right' : 'Wrong' })}</span>` +
-        `<span class="pp-q__text"><span class="pp-q__prompt">${esc(q.q)}</span>` +
-        `<span class="pp-q__answers">${q.ok ? `Answered ${esc(q.a)}` : `Answered ${esc(q.a)} · Correct ${esc(q.c)}`}</span></span></li>`,
+        `<span class="pp-q__text"><span class="pp-q__prompt">${esc(promptText(q.q))}</span>` +
+        `<span class="pp-q__answers">${q.ok ? `Picked ${esc(q.a)}` : `Picked ${esc(q.a)} · Right answer ${esc(q.c)}`}</span></span></li>`,
     )
     .join('')
   return `<div class="pp-act__detail" id="${esc(id)}" hidden><ol class="pp-qs" role="list">${lines}</ol></div>`
@@ -128,7 +128,7 @@ export function activityRow(item: ActivityItem, ctx: TextContext, opts: RowOptio
 }
 
 export function activityList(items: readonly ActivityItem[], ctx: TextContext, opts: RowOptions = {}): string {
-  return `<ul class="pp-acts" role="list">${items.map((i) => activityRow(i, ctx, opts)).join('')}</ul>`
+  return `<ul class="pp-acts" role="list">${foldDecisions(items).map((i) => activityRow(i, ctx, opts)).join('')}</ul>`
 }
 
 /** Expand / collapse practice rows (delegated). */

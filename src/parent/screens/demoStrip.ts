@@ -13,6 +13,7 @@ interface DemoInfo {
   readonly active?: boolean
   readonly on?: boolean
   readonly forced?: boolean
+  readonly canExit?: boolean
   readonly text?: string
   reset?: () => void
   exit?: () => void
@@ -57,16 +58,20 @@ export function renderDemoStrip(): void {
   const host = document.createElement('div')
   host.className = 'pp-demo'
   host.innerHTML = demoStrip({
-    text: demo.text ?? 'Demo · Sample family, saved only in this browser',
+    text: 'Demo · sample family',
     actions: [
       { label: 'Reset', attrs: { 'data-demo': 'reset' } },
-      { label: 'Exit demo', attrs: { 'data-demo': 'exit' } },
+      { label: 'Exit demo', attrs: { 'data-demo': 'exit', 'aria-label': 'Exit the demo and set up your own family' } },
     ],
   })
   host.addEventListener('click', (e) => {
     const action = (e.target as HTMLElement).closest<HTMLElement>('[data-demo]')?.dataset.demo
     if (action === 'reset') (demo.reset ?? fallbackReset)()
-    if (action === 'exit') (demo.exit ?? fallbackExit)()
+    if (action === 'exit') {
+      // With a real backend, leaving the demo lands on "Create your account" for an empty family.
+      if (demo.canExit) history.replaceState(null, '', '#signup')
+      ;(demo.exit ?? fallbackExit)()
+    }
   })
   document.body.prepend(host)
 }

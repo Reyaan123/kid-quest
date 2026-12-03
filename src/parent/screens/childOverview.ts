@@ -3,15 +3,15 @@
  * weeks, weakest skills) and where to change their settings. Remove needs the typed nickname.
  */
 import { esc } from '../../shared/dom'
-import { BookOpen, Calculator, Clapperboard, ListChecks, School, Shapes, SlidersHorizontal, SpellCheck, TabletSmartphone, Trash2, type IconNode } from '../../shared/icons'
-import { button, chip, iconSquare, jar, list, listRow, monogram, progressBar, sectionHeader, stat, statusLine } from '../../shared/ui'
+import { BookOpen, Calculator, Clapperboard, ListChecks, School, Shapes, SlidersHorizontal, SpellCheck, TabletSmartphone, type IconNode } from '../../shared/icons'
+import { button, iconSquare, jar, list, listRow, monogram, progressBar, sectionFooter, sectionHeader, sectionLabel, stat } from '../../shared/ui'
 import type { Session } from '../app/session'
 import * as api from '../data/api'
 import { agoText, durationText, localDay, mondayOf, percentText } from '../lib/format'
 import type { ChildInsights, ChildRecord, ChildToday, Subject } from '../lib/model'
 import { BAND_NAMES, SUBJECT_NAMES, SUBJECT_TONE, enabledSubjects, rulesSummary } from '../lib/rules'
 import { skillName } from '../lib/skills'
-import { jarText, pausedText, statusText } from '../lib/today'
+import { jarText, scheduleLines, statusText } from '../lib/today'
 import type { ChildMount } from './child'
 import { backLink, plural } from './common'
 import { handleQuickAction, quickActions } from './parts/actions'
@@ -20,36 +20,39 @@ import { joinClassSheet, removeChildSheet } from './parts/childSheets'
 const SUBJECT_ICON: Record<Subject, IconNode> = { math: Calculator, spelling: SpellCheck, reading: BookOpen, patterns: Shapes }
 const SKILLS_SHOWN = 5
 
-function sparkline(weeks: ChildInsights['subjects'][number]['weeks'], tone: string): string {
-  const pts = weeks.map((w, i) => ({ x: 4 + i * 18.6, y: w.total ? 20 - (w.correct / w.total) * 16 : null }))
-  const drawn = pts.filter((p): p is { x: number; y: number } => p.y !== null)
-  if (drawn.length === 0) return ''
-  const path = drawn.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
-  const last = drawn[drawn.length - 1] as { x: number; y: number }
-  return `<svg class="pp-spark pp-spark--${tone}" viewBox="0 0 64 24" width="64" height="24" aria-hidden="true"><path d="${path}"/><circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2"/></svg>`
+/** Four week bars, oldest first, current week darkest (critique visual 37: no thin sparklines). */
+function weekBars(weeks: ChildInsights['subjects'][number]['weeks']): string {
+  const bars = weeks
+    .map((w, i) => {
+      const pct = w.total ? Math.max(10, Math.round((w.correct / w.total) * 100)) : 0
+      const cls = w.total === 0 ? '' : i === weeks.length - 1 ? ' pp-weeks__bar--now' : ' pp-weeks__bar--on'
+      return `<span class="pp-weeks__bar${cls}" style="height:${pct}%"></span>`
+    })
+    .join('')
+  return `<span class="pp-weeks" aria-hidden="true">${bars}</span>`
 }
 
 function subjectRows(ins: ChildInsights | null, record: ChildRecord): string {
   const on = enabledSubjects(record.rules)
   const rows = (['math', 'spelling', 'reading', 'patterns'] as const).map((s) => {
     const data = ins?.subjects.find((x) => x.subject === s)
-    const latest = [...(data?.weeks ?? [])].reverse().find((w) => w.total > 0)
-    const pct = latest ? percentText(latest.correct, latest.total) : null
+    const now = data?.weeks[data.weeks.length - 1]
+    const pct = now && now.total > 0 ? percentText(now.correct, now.total) : null
     const tone = SUBJECT_TONE[s]
-    const trail = `${data ? sparkline(data.weeks, tone) : ''}<span class="pp-pct tnum">${esc(pct ?? '—')}</span>${pct ? '' : '<span class="visually-hidden">No data</span>'}`
+    const trail = `${data ? weekBars(data.weeks) : ''}<span class="pp-pct tnum">${esc(pct ?? '—')}</span>${pct ? '' : '<span class="visually-hidden">No practice this week</span>'}`
     return listRow({
       title: SUBJECT_NAMES[s],
-      sub: on.includes(s) ? 'Last 4 weeks' : 'Switched off · last 4 weeks',
-      lead: iconSquare(SUBJECT_ICON[s], { subject: tone, size: 40, iconSize: 24 }),
+      sub: on.includes(s) ? undefined : 'Switched off',
+      lead: iconSquare(SUBJECT_ICON[s], { subject: tone }),
       trail,
     })
   })
-  return `<section class="section">${sectionHeader({ title: 'Subjects' })}${list(rows)}</section>`
+  return `<section class="section">${sectionHeader({ title: 'Subjects' })}${sectionLabel('Right this week · bars show the last 4 weeks')}${list(rows)}</section>`
 }
 
 function skillRows(ins: ChildInsights | null, name: string, all: boolean): string {
   const skills = ins?.skills ?? []
-  if (skills.length === 0) return `<section class="section">${sectionHeader({ title: 'Skills' })}<p class="ink-2">No practice yet. Results show here after the first set.</p></section>`
+  if (skills.length === 0) return `<section class="section">${sectionHeader({ title: 'Skills' })}${list([listRow({ title: 'No practice yet', sub: 'Skills show here after a few sets.' })])}</section>`
   const shown = all ? skills : skills.slice(0, SKILLS_SHOWN)
   const rows = shown.map((s) =>
     listRow({
@@ -58,17 +61,17 @@ function skillRows(ins: ChildInsights | null, name: string, all: boolean): strin
     }),
   )
   const more = !all && skills.length > SKILLS_SHOWN ? button({ label: `Show all ${skills.length}`, variant: 'quiet', flush: true, attrs: { 'data-all-skills': '' } }) : ''
-  return `<section class="section" data-skills>${sectionHeader({ title: 'Skills' })}<p class="t-small ink-2 pp-sub">Last 28 days, weakest first</p>${list(rows)}${more}</section>`
+  return `<section class="section" data-skills>${sectionHeader({ title: 'Skills' })}${sectionLabel('Last 28 days, weakest first')}${list(rows)}${more}</section>`
 }
 
 function weekBlock(w: Awaited<ReturnType<typeof api.week>> | null, id: string): string {
   const link = { label: 'See the week', href: `#week/${id}` }
-  if (!w || !w.ok) return `<section class="section">${sectionHeader({ title: 'This week', link })}<p class="ink-2">${w ? 'Couldn’t load this week.' : ''}</p></section>`
+  if (!w || !w.ok) return `<section class="section">${sectionHeader({ title: 'This week', link })}<div class="pp-week__stats"><p class="ink-2">${w ? 'Couldn’t load this week.' : 'Loading…'}</p></div></section>`
   const t = w.data.totals
   return (
-    `<section class="section">${sectionHeader({ title: 'This week', link })}<div class="stat-row">` +
-    stat({ label: 'Sets', value: t.sets ? `${t.passed} of ${t.sets}` : null, sub: t.sets ? 'passed' : 'None yet' }) +
-    stat({ label: 'Accuracy', value: percentText(t.correct, t.total) }) +
+    `<section class="section">${sectionHeader({ title: 'This week', link })}<div class="stat-row pp-week__stats">` +
+    stat({ label: 'Sets passed', value: t.sets ? `${t.passed} of ${t.sets}` : null, sub: t.sets ? undefined : 'None yet' }) +
+    stat({ label: 'Right', value: percentText(t.correct, t.total) }) +
     stat({ label: 'Played', value: durationText(t.playedS) }) +
     `</div></section>`
   )
@@ -79,29 +82,33 @@ function settingsRows(session: Session, r: ChildRecord, devices: string, classes
   return (
     `<section class="section">${sectionHeader({ title: `Settings for ${r.nickname}` })}` +
     list([
-      listRow({ title: 'Rules and schedule', sub: rulesSummary(r.rules, r.schedule, session.clock().h24), lead: iconSquare(SlidersHorizontal, { size: 40, iconSize: 24 }), href: `${base}/rules` }),
-      listRow({ title: 'Word list', sub: r.wordList.length ? plural(r.wordList.length, 'word', 'words') : 'Not set', lead: iconSquare(ListChecks, { size: 40, iconSize: 24 }), href: `${base}/words` }),
-      listRow({ title: 'Videos', sub: plural(r.videos.length, 'video', 'videos'), lead: iconSquare(Clapperboard, { size: 40, iconSize: 24 }), href: `${base}/videos` }),
-      listRow({ title: 'Devices', sub: devices, lead: iconSquare(TabletSmartphone, { size: 40, iconSize: 24 }), href: `${base}/devices` }),
-      listRow({ title: 'Classes', sub: classes, lead: iconSquare(School, { size: 40, iconSize: 24 }), action: true, attrs: { 'data-join': '' } }),
+      listRow({ title: 'Rules and schedule', sub: rulesSummary(r.rules, r.schedule, session.clock().h24), lead: iconSquare(SlidersHorizontal), href: `${base}/rules` }),
+      listRow({ title: 'Word list', value: r.wordList.length ? plural(r.wordList.length, 'word', 'words') : 'Not set', lead: iconSquare(ListChecks), href: `${base}/words` }),
+      listRow({ title: 'Videos', value: plural(r.videos.length, 'video', 'videos'), lead: iconSquare(Clapperboard), href: `${base}/videos` }),
+      listRow({ title: 'Devices', sub: devices, lead: iconSquare(TabletSmartphone), href: `${base}/devices` }),
+      listRow({ title: 'Classes', value: classes, lead: iconSquare(School), action: true, chevron: true, attrs: { 'data-join': '' } }),
     ]) +
-    `</section>`
+    `</section>` +
+    `<section class="section">${list([listRow({ title: `Remove ${r.nickname}`, action: true, className: 'pp-row--danger', attrs: { 'data-remove': '' } })])}${sectionFooter(`Deletes ${r.nickname}’s profile and history and unlinks their devices.`)}</section>`
   )
 }
 
 function head(r: ChildRecord, today: ChildToday | undefined, session: Session): string {
   const clock = session.clock()
   const status = today ? statusText(today, clock) : null
-  const paused = today ? pausedText(today, clock) : null
-  const minutes = (today?.balanceSeconds ?? r.balanceSeconds) / 60
+  const lines = today ? scheduleLines(today, clock).filter(Boolean).map((l) => `<span>${esc(l)}</span>`).join('') : ''
+  const balance = today?.balanceSeconds ?? r.balanceSeconds
+  const take = today?.features.includes('jar_adjust') ? `<div class="pp-panel__actions">${button({ label: 'Take time back', variant: 'quiet', size: 'S', flush: true, attrs: { 'data-take': '' } })}</div>` : ''
   return (
-    backLink('Today', '#today') +
-    `<header class="pp-childhead">${monogram(r.nickname, r.avatar, 56)}<div><h1 class="t-title" tabindex="-1">${esc(r.nickname)}</h1>` +
-    `<p class="t-small ink-2">${esc(BAND_NAMES[r.rules.difficulty])} level</p>${status ? statusLine(status.text, status.tone) : ''}</div></header>` +
-    `<div class="pp-panel__jar pp-childjar"><div class="pp-panel__jarfig">${jar({ balance: minutes, cap: r.rules.dailyMaxMinutes, size: 'compact' })}</div>` +
-    `<div class="pp-panel__amount"><span class="t-stat-lg">${esc(jarText(today?.balanceSeconds ?? r.balanceSeconds))}</span><span class="t-small ink-2">in the jar</span></div>` +
-    `<div class="pp-panel__sched">${paused ? chip(paused) : ''}</div></div>` +
-    (today ? quickActions(today) : '')
+    backLink('Family', '#family') +
+    `<header class="pp-childhead">${monogram(r.nickname, r.avatar, 56)}<div><h1 class="page-header__title" tabindex="-1">${esc(r.nickname)}</h1>` +
+    `<p class="pp-childhead__sub">Grades ${esc(BAND_NAMES[r.rules.difficulty])}${status ? ` · ${esc(status.text)}` : ''}</p></div></header>` +
+    `<div class="pp-childcard"><div class="pp-panel__body"><div class="pp-panel__jar"><div class="pp-panel__jarfig">${jar({ balance: balance / 60, cap: r.rules.dailyMaxMinutes, size: 'compact' })}</div>` +
+    `<div class="pp-panel__amount"><span class="pp-panel__minutes">${esc(jarText(balance))}</span><span class="pp-panel__caption">in the jar</span></div>` +
+    `<div class="pp-panel__sched">${lines}</div></div></div>` +
+    (today ? `<div class="pp-panel__actions">${quickActions(today)}</div>` : '') +
+    take +
+    `</div>`
   )
 }
 
@@ -120,7 +127,7 @@ export const mountChildOverview: ChildMount = (host, session, record, scope) => 
       subjectRows(insights, record) +
       skillRows(insights, record.nickname, showAll) +
       settingsRows(session, record, deviceLine, classLine) +
-      `<div class="section pp-danger">${button({ label: `Remove ${record.nickname}`, variant: 'danger-quiet', icon: Trash2, flush: true, attrs: { 'data-remove': '' } })}</div>`
+      ''
   }
 
   const load = async () => {

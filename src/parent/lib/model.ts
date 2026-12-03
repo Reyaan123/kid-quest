@@ -32,6 +32,14 @@ export interface Rules {
   readonly passMark: number
   readonly difficulty: GradeBand
   readonly subjects?: readonly Subject[]
+  /** "If I don't answer" rule; needs the server feature 'auto_answer' (BACKEND-TODO 1). */
+  readonly autoAnswer?: AutoAnswer
+}
+
+export interface AutoAnswer {
+  readonly mode: 'deny' | 'give'
+  readonly upTo: 5 | 10 | 15
+  readonly ifPassedToday: boolean
 }
 
 export type PlayBlock = 'ok' | 'paused' | 'bedtime' | 'before_window' | 'after_window' | 'empty'
@@ -154,6 +162,8 @@ export interface ChildToday {
   readonly pendingRequest: TimeRequest | null
   readonly streakDays: number
   readonly recent: readonly ActivityItem[]
+  /** Server capabilities (docs/overhaul/BACKEND-TODO.md): 'auto_answer', 'jar_adjust'. */
+  readonly features: readonly string[]
 }
 
 export interface Video {

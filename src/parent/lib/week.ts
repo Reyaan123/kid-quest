@@ -3,15 +3,39 @@ import { durationText } from './format'
 import type { WeeklySummary } from './model'
 
 /** "3 more than last week" / "Same as last week" / "8 min less than last week". */
-export function deltaText(now: number, prev: number, unit: 'count' | 'seconds'): string {
+export function deltaText(now: number, prev: number, unit: 'count' | 'seconds', than = 'last week'): string {
   if (unit === 'seconds') {
     const diff = Math.round(now / 60) - Math.round(prev / 60)
-    if (diff === 0) return 'Same as last week'
-    return `${durationText(Math.abs(diff) * 60)} ${diff > 0 ? 'more' : 'less'} than last week`
+    if (diff === 0) return `Same as ${than}`
+    return `${durationText(Math.abs(diff) * 60)} ${diff > 0 ? 'more' : 'less'} than ${than}`
   }
   const diff = now - prev
-  if (diff === 0) return 'Same as last week'
-  return `${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} than last week`
+  if (diff === 0) return `Same as ${than}`
+  return `${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} than ${than}`
+}
+
+const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/** "Mon–Wed" for the first n days of a week (n = 1 gives "Mon"). */
+export function daysLabel(n: number): string {
+  const last = DAY_SHORT[Math.max(0, Math.min(6, n - 1))] ?? 'Sun'
+  return n <= 1 ? 'Mon' : `Mon–${last}`
+}
+
+export interface PartialTotals {
+  readonly sets: number
+  readonly earnedS: number
+  readonly playedS: number
+}
+
+/** Totals of the first `n` days (critique M6: compare a week in progress with the same days). */
+export function firstDays(w: WeeklySummary, n: number): PartialTotals {
+  const days = w.days.slice(0, n)
+  return {
+    sets: days.reduce((a, d) => a + d.sets, 0),
+    earnedS: days.reduce((a, d) => a + d.earnedS, 0),
+    playedS: days.reduce((a, d) => a + d.playedS, 0),
+  }
 }
 
 /** Accuracy delta in percentage points, or null when either week has no answers. */
@@ -37,7 +61,7 @@ export function requestsLine(r: WeeklySummary['requests']): string {
   if (r.approved > 0) parts.push(`you gave time ${times(r.approved)}`)
   if (r.denied > 0) parts.push(`said no ${times(r.denied)}`)
   const other = r.asked - r.approved - r.denied
-  if (other > 0) parts.push(other === 1 ? '1 went unanswered or was cancelled' : `${other} went unanswered or were cancelled`)
+  if (other > 0) parts.push(other === 1 ? '1 ran out or was cancelled' : `${other} ran out or were cancelled`)
   return parts.join(' · ')
 }
 
@@ -50,8 +74,8 @@ export function streakLine(days: number, current: boolean): string {
 /** Week has any practice at all. */
 export const hasPractice = (w: WeeklySummary): boolean => w.totals.sets > 0
 
-/** Skills below 90% right, weakest first (the server already sorts), at most 3. */
-export const WORTH_BELOW = 0.9
+/** Skills below 70% right, weakest first (the server already sorts), at most 3 (critique minor 6). */
+export const WORTH_BELOW = 0.7
 export function worthPractising(w: WeeklySummary): WeeklySummary['skills'] {
   return w.skills.filter((s) => s.total > 0 && s.correct / s.total < WORTH_BELOW).slice(0, 3)
 }

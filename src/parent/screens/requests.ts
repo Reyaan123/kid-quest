@@ -1,16 +1,17 @@
 /** Requests (P4.7, DESIGN 14.7): pending cards first, then the last 30 days with outcomes. */
 import { Hand } from '../../shared/icons'
-import { chip, emptyState, list, listRow, monogram, sectionLabel } from '../../shared/ui'
+import { chip, iconSquare, list, listRow, monogram, sectionFooter, sectionLabel } from '../../shared/ui'
 import type { Mount } from '../app/session'
 import * as api from '../data/api'
 import { REASON_TEXT, requestChip } from '../lib/activityText'
 import { whenText } from '../lib/format'
 import type { NamedRequest } from '../lib/model'
 import { bindRequestCards, syncRequestCards } from './parts/requestCards'
-import { header, mountSkeleton, offlineBanner, showError } from './common'
+import { backLink, header, mountSkeleton, offlineBanner, showError } from './common'
 
 export const mountRequests: Mount = (host, session, _route, scope) => {
   host.innerHTML =
+    backLink('Today', '#today') +
     header('Requests') +
     `<div data-banner>${offlineBanner(session)}</div>` +
     `<div class="pp-requests" data-pending-wrap hidden>${sectionLabel('Waiting for you')}<div class="pp-requests__list" data-pending></div></div>` +
@@ -25,8 +26,8 @@ export const mountRequests: Mount = (host, session, _route, scope) => {
     const clock = session.clock()
     const c = requestChip(r.status, r.grantedMinutes)
     return listRow({
-      title: `${r.nickname} · ${r.minutes} min · ${REASON_TEXT[r.reason]}`,
-      sub: whenText(r.createdAt, clock.now, clock.tz, clock.h24),
+      title: `${r.nickname} · ${r.minutes} min`,
+      sub: `“${REASON_TEXT[r.reason]}” · ${whenText(r.createdAt, clock.now, clock.tz, clock.h24)}`,
       lead: monogram(r.nickname, avatarOf(r.childId), 32),
       trail: chip(c.label, c.tone),
     })
@@ -46,12 +47,12 @@ export const mountRequests: Mount = (host, session, _route, scope) => {
     }
     const past = r.data.filter((x) => x.status !== 'pending' || new Date(x.expiresAt).getTime() <= Date.now())
     if (past.length === 0 && session.store.pending().length === 0) {
-      historyHost.innerHTML = emptyState({ icon: Hand, title: 'No requests in the last 30 days.', line: 'When your child asks for more time, you can answer here or on Today.' })
+      historyHost.innerHTML = `${sectionLabel('Last 30 days')}${list([listRow({ title: 'No requests yet', lead: iconSquare(Hand) })])}${sectionFooter('When your child asks for more time, you can answer here or on Today.')}`
       return
     }
     historyHost.innerHTML = past.length
-      ? `<span class="section-label">Last 30 days</span>${list(past.map(row), { label: 'Requests in the last 30 days' })}`
-      : `<p class="t-small ink-2">Nothing answered in the last 30 days yet.</p>`
+      ? `${sectionLabel('Last 30 days')}${list(past.map(row), { label: 'Requests in the last 30 days' })}`
+      : `${sectionLabel('Last 30 days')}${list([listRow({ title: 'Nothing answered yet' })])}`
   }
 
   mountSkeleton(historyHost, 'rows', scope)

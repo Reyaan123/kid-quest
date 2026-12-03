@@ -1,10 +1,10 @@
 /**
- * Devices (P11, DESIGN 14.10): linked devices with last activity and Unlink, "Link a device"
- * (the onboarding step-3 panel in a sheet) and "Lock it down" steps for iOS and Android.
+ * Devices (P11, DESIGN 14.10, v2): linked devices with last activity and Unlink, "Link a device"
+ * (the onboarding linking panel in a sheet) and the lock-down steps with their status.
  */
 import { esc } from '../../shared/dom'
-import { ChevronDown, Link, TabletSmartphone, icon } from '../../shared/icons'
-import { button, confirmSheet, emptyState, openSheet, showToast } from '../../shared/ui'
+import { Link, LockOpen, Lock, TabletSmartphone } from '../../shared/icons'
+import { button, confirmSheet, iconSquare, list, listRow, openSheet, sectionFooter, sectionLabel, showToast } from '../../shared/ui'
 import { createScope } from '../app/scope'
 import * as api from '../data/api'
 import { agoText, localDay, shortDate } from '../lib/format'
@@ -12,31 +12,29 @@ import type { Device } from '../lib/model'
 import type { ChildMount } from './child'
 import { backLink, header, mountSkeleton, showError } from './common'
 import { mountLinkPanel } from './parts/linkDevice'
-
-const LOCK_IOS = [
-  'Open Settings → Accessibility → Guided Access and turn it on. Set a passcode your child doesn’t know.',
-  'Open Minute Jar, triple-click the side (or top) button, then tap Start.',
-  'To end it, triple-click again and enter the passcode.',
-]
-const LOCK_ANDROID = ['Open Settings → Security → App pinning and turn it on.', 'Open Minute Jar, open Recent apps, tap the app icon, then tap Pin.']
-
-function lockSection(): string {
-  const steps = (items: string[]) => `<ol class="pp-steps">${items.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`
-  return (
-    `<section class="section"><button type="button" class="list-row list-row--action pp-disclosure" aria-expanded="false" aria-controls="lockdown">` +
-    `<span class="list-row__text"><span class="list-row__title">Lock it down</span><span class="list-row__sub">Keep the device on Minute Jar so other apps stay closed</span></span>` +
-    `<span class="list-row__trail">${icon(ChevronDown, { size: 20 })}</span></button>` +
-    `<div id="lockdown" class="pp-lockdown" hidden><h3 class="t-h3">iPhone or iPad: Guided Access</h3>${steps(LOCK_IOS)}<h3 class="t-h3">Android: App pinning</h3>${steps(LOCK_ANDROID)}</div></section>`
-  )
-}
+import { bindLockdown, defaultPlatform, lockdownDone, lockdownMarkup, setLockdownDone } from './parts/lockdown'
 
 export const mountChildDevices: ChildMount = (host, session, child, scope) => {
+  const lockRow = () =>
+    list([
+      listRow({
+        title: 'Keep the device on Minute Jar',
+        value: lockdownDone(child.id) ? 'Done' : 'Not yet',
+        lead: iconSquare(lockdownDone(child.id) ? Lock : LockOpen),
+        action: true,
+        chevron: true,
+        attrs: { 'data-lock': '' },
+      }),
+    ])
   host.innerHTML =
     backLink(child.nickname, `#child/${child.id}`) +
     header('Devices') +
-    `<div data-list></div>` +
-    `<div class="pp-actions">${button({ label: 'Link a device', variant: 'primary', icon: Link, attrs: { 'data-link': '' } })}</div>` +
-    lockSection()
+    `<section class="pp-group">${sectionLabel(`${child.nickname}’s devices`)}<div data-list></div>` +
+    list([listRow({ title: 'Link a device', lead: iconSquare(Link), action: true, className: 'pp-row--link', attrs: { 'data-link': '' } })]) +
+    `</section>` +
+    `<section class="section pp-group">${sectionLabel('Lock it down')}<div data-lockrow>${lockRow()}</div>` +
+    sectionFooter(`Minute Jar only controls itself. Screen Time or Guided Access keeps ${child.nickname} from swiping away to other apps.`) +
+    `</section>`
   const listHost = host.querySelector<HTMLElement>('[data-list]') as HTMLElement
 
   const row = (d: Device): string => {
@@ -44,9 +42,9 @@ export const mountChildDevices: ChildMount = (host, session, child, scope) => {
     const active = d.lastSeen ? `Active ${agoText(d.lastSeen, clock.now, clock.tz)}` : 'Not opened yet'
     const linked = d.pairedAt ? `Linked ${shortDate(localDay(new Date(d.pairedAt), clock.tz))}` : ''
     return (
-      `<li><div class="list-row"><span class="list-row__lead">${icon(TabletSmartphone, { size: 24 })}</span>` +
-      `<span class="list-row__text"><span class="list-row__title">${esc(d.label)}</span><span class="list-row__sub">${esc([active, linked].filter(Boolean).join(' · '))}</span></span>` +
-      `<span class="list-row__trail">${button({ label: 'Unlink', size: 'S', attrs: { 'data-unlink': d.userId, 'data-label': d.label, 'aria-label': `Unlink ${d.label}` } })}</span></div></li>`
+      `<li><div class="list-row"><span class="list-row__lead">${iconSquare(TabletSmartphone)}</span>` +
+      `<span class="list-row__main"><span class="list-row__text"><span class="list-row__title">${esc(d.label)}</span><span class="list-row__sub">${esc([active, linked].filter(Boolean).join(' · '))}</span></span>` +
+      `<span class="list-row__trail">${button({ label: 'Unlink', size: 'S', variant: 'gray', attrs: { 'data-unlink': d.userId, 'data-label': d.label, 'aria-label': `Unlink ${d.label}` } })}</span></span></div></li>`
     )
   }
 
@@ -58,8 +56,8 @@ export const mountChildDevices: ChildMount = (host, session, child, scope) => {
       return
     }
     listHost.innerHTML = r.data.length
-      ? `<ul class="list" role="list" aria-label="Linked devices">${r.data.map(row).join('')}</ul>`
-      : emptyState({ icon: TabletSmartphone, title: 'No device linked yet.', line: `Link ${child.nickname}’s tablet or phone so practice can add minutes.` })
+      ? `<ul class="list pp-devices" role="list" aria-label="Linked devices">${r.data.map(row).join('')}</ul>`
+      : list([listRow({ title: 'No device linked yet', sub: `Link ${child.nickname}’s tablet or phone so practice can add minutes.` })])
   }
 
   const openLink = () => {
@@ -78,9 +76,26 @@ export const mountChildDevices: ChildMount = (host, session, child, scope) => {
     })
   }
 
+  const openLock = () => {
+    const sheetScope = createScope()
+    const sheet = openSheet({
+      title: `Keep ${child.nickname} inside Minute Jar`,
+      wide: true,
+      body: lockdownMarkup(child.nickname, defaultPlatform()) + `<div class="sheet__actions">${button({ label: 'I’ve done this', variant: 'primary', size: 'L', block: true, attrs: { 'data-lock-done': '' } })}</div>`,
+      onClose: () => sheetScope.destroy(),
+    })
+    bindLockdown(sheet.body, child.nickname, sheetScope)
+    sheet.body.querySelector('[data-lock-done]')?.addEventListener('click', () => {
+      setLockdownDone(child.id, true)
+      const holder = host.querySelector<HTMLElement>('[data-lockrow]')
+      if (holder) holder.innerHTML = lockRow()
+      void sheet.close()
+    })
+  }
+
   const unlink = async (btn: HTMLElement) => {
     const label = btn.dataset.label ?? 'this device'
-    const ok = await confirmSheet({ title: `Unlink ${label}?`, line: 'It will go back to the link screen.', confirmLabel: 'Unlink', destructive: true })
+    const ok = await confirmSheet({ title: `Unlink ${label}?`, line: 'It goes back to the link screen. You’ll need a new code to link it again.', confirmLabel: 'Unlink', destructive: true })
     if (!ok) return
     const r = await api.unlinkDevice(btn.dataset.unlink ?? '')
     if (scope.dead) return
@@ -91,14 +106,9 @@ export const mountChildDevices: ChildMount = (host, session, child, scope) => {
   scope.listen(host, 'click', (e) => {
     const t = e.target as HTMLElement
     if (t.closest('[data-link]')) openLink()
+    if (t.closest('[data-lock]')) openLock()
     const un = t.closest<HTMLElement>('[data-unlink]')
     if (un) void unlink(un)
-    const disc = t.closest<HTMLElement>('.pp-disclosure')
-    if (disc) {
-      const open = disc.getAttribute('aria-expanded') !== 'true'
-      disc.setAttribute('aria-expanded', String(open))
-      host.querySelector<HTMLElement>('#lockdown')?.toggleAttribute('hidden', !open)
-    }
   })
   scope.add(session.store.on((e) => e.type === 'topics' && e.topics.has('devices') && void load()))
   mountSkeleton(listHost, 'rows', scope)

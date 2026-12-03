@@ -114,9 +114,60 @@ function windowSentence(name: string, lead: string, w: Schedule['school'], wake:
   return `${lead}, ${name} can play ${clockRange(w.playFrom, w.playUntil, h24)}. Bedtime ${clockText(w.bedtime, h24)}, everything off until ${clockText(wake, h24)}.`
 }
 
+/** True when only bedtime applies: play windows run from wake to bedtime (no play-hour limit). */
+export function bedtimeOnly(s: Schedule): boolean {
+  return s.enabled && s.school.playFrom === s.wake && s.free.playFrom === s.wake && s.school.playUntil === s.school.bedtime && s.free.playUntil === s.free.bedtime
+}
+
+export interface ScheduleModes {
+  readonly playHours: boolean
+  readonly bedtime: boolean
+  /** The schedule with real play windows (defaults when only bedtime was stored). */
+  readonly base: Schedule
+}
+
+/**
+ * The database has one `enabled` flag for play hours and bedtime together. "Bedtime only" is
+ * stored as windows that span wake..bedtime, so the parent can turn bedtime on by itself
+ * (critique minor 10) without a schema change.
+ */
+export function scheduleModes(s: Schedule): ScheduleModes {
+  if (!s.enabled) return { playHours: false, bedtime: false, base: s }
+  if (!bedtimeOnly(s)) return { playHours: true, bedtime: true, base: s }
+  const d = ONBOARDING_SCHEDULE
+  // Default windows that still end by the stored bedtime (review: 18:30 bedtime vs 19:30 default).
+  const fit = (w: Schedule['school'], bedtime: string): Schedule['school'] => ({ playFrom: w.playFrom, playUntil: w.playUntil > bedtime ? bedtime : w.playUntil, bedtime })
+  return {
+    playHours: false,
+    bedtime: true,
+    base: { ...s, school: fit(d.school, s.school.bedtime), free: fit(d.free, s.free.bedtime) },
+  }
+}
+
+/** The schedule to save for the two switches. Play hours always include a bedtime. */
+export function composeSchedule(base: Schedule, playHours: boolean, bedtime: boolean): Schedule {
+  if (playHours) return { ...base, enabled: true }
+  if (!bedtime) {
+    // The database checks the windows even when the schedule is off: never store broken ones.
+    const ok = Object.keys(windowErrors('school', base.school, false)).length === 0 && Object.keys(windowErrors('free', base.free, false)).length === 0
+    return ok ? { ...base, enabled: false } : { ...ONBOARDING_SCHEDULE, schoolDays: base.schoolDays, wake: base.wake, enabled: false }
+  }
+  return {
+    ...base,
+    enabled: true,
+    school: { playFrom: base.wake, playUntil: base.school.bedtime, bedtime: base.school.bedtime },
+    free: { playFrom: base.wake, playUntil: base.free.bedtime, bedtime: base.free.bedtime },
+  }
+}
+
 /** P5.5 one-line preview (two sentences when school days and other days differ). */
 export function schedulePreview(name: string, s: Schedule, h24 = false): string {
-  if (!s.enabled) return `Play hours are off. ${name} can play whenever there are minutes in the jar.`
+  if (!s.enabled) return `No schedule. ${name} can play any time there are minutes in the jar.`
+  if (bedtimeOnly(s)) {
+    const same = s.school.bedtime === s.free.bedtime
+    const bed = same ? clockText(s.school.bedtime, h24) : `${clockText(s.school.bedtime, h24)} on school nights, ${clockText(s.free.bedtime, h24)} on other nights`
+    return `${name} can play any time there are minutes in the jar. Bedtime ${bed}, everything off until ${clockText(s.wake, h24)}.`
+  }
   const allSchool = s.schoolDays.length === 7
   const noSchool = s.schoolDays.length === 0
   if (noSchool) return windowSentence(name, 'Every day', s.free, s.wake, h24)
@@ -129,7 +180,8 @@ export function schedulePreview(name: string, s: Schedule, h24 = false): string 
 /** Child detail row sub: "10 min per set · 60 min a day · play 3:00–7:30 pm". */
 export function rulesSummary(rules: Rules, s: Schedule, h24 = false): string {
   const base = `${rules.minutesPerQuest} min per set · ${rules.dailyMaxMinutes} min a day`
-  if (!s.enabled) return `${base} · no play hours`
+  if (!s.enabled) return `${base} · no schedule`
+  if (bedtimeOnly(s)) return `${base} · bedtime ${clockText(s.school.bedtime, h24)}`
   const w = s.schoolDays.length === 0 ? s.free : s.school
   return `${base} · play ${clockRange(w.playFrom, w.playUntil, h24)}`
 }

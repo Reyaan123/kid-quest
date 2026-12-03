@@ -2,9 +2,9 @@
  * Sign in / create account (PRODUCT P1, DESIGN 14.2). Email + password, or a sign-in link.
  * Paste and password managers are allowed (autocomplete set); the password has a show/hide toggle.
  */
-import { supabase } from '../../shared/backend'
+import { isDemo, supabase } from '../../shared/backend'
 import { esc } from '../../shared/dom'
-import { Eye, EyeOff, TriangleAlert, icon } from '../../shared/icons'
+import { Eye, EyeOff, Info, TriangleAlert, icon } from '../../shared/icons'
 import { banner, button, iconButton, setBusy, textField, wordmark } from '../../shared/ui'
 
 type Mode = 'signin' | 'signup' | 'link'
@@ -15,7 +15,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const MIN_PASSWORD = 8
 
 const TITLES: Record<Mode, string> = {
-  signin: 'Sign in to Minute Jar',
+  signin: 'Sign in',
   signup: 'Create your account',
   link: 'Get a sign-in link',
 }
@@ -28,7 +28,21 @@ function looksLikeKidDevice(): boolean {
   }
 }
 
-const KID_WARNING = `<div class="banner banner--error pp-auth__warn" role="note">${icon(TriangleAlert, { size: 16 })}<span class="banner__text">This browser is linked as a child’s device. Use a different browser or device for the parent app.</span></div>`
+const note = (text: string): string => `<p class="pp-auth__note" role="note">${icon(Info, { size: 16 })}<span>${esc(text)}</span></p>`
+const KID_WARNING = note('This browser is linked as a child’s device. Use a different browser or device for the parent app.')
+const DEMO_NOTE = note('This is the demo. Any email and password opens the sample family; a new email starts an empty one. Nothing leaves this browser.')
+const LOST_KEY = 'mj.parent.signedOut'
+
+/** Shown once after the app had to sign you out (an expired or revoked session). */
+function lostNote(): string {
+  try {
+    const why = sessionStorage.getItem(LOST_KEY)
+    sessionStorage.removeItem(LOST_KEY)
+    return why ? note(why) : ''
+  } catch {
+    return ''
+  }
+}
 
 const modeFromHash = (): Mode => (location.hash === '#signup' ? 'signup' : 'signin')
 
@@ -157,12 +171,14 @@ export function renderAuth(root: HTMLElement, opts: AuthOptions): () => void {
   let mode: Mode = modeFromHash()
   document.documentElement.classList.add('no-tabbar')
   const draw = (focusTitle: boolean) => {
-    const warn = opts.anonymousSession || looksLikeKidDevice()
+    const demo = isDemo()
+    const warn = !demo && (opts.anonymousSession || looksLikeKidDevice())
     root.innerHTML =
       `<main class="pp-auth page" id="main">` +
       `<div class="pp-auth__brand">${wordmark({ size: 24, href: '../' })}</div>` +
       `<h1 class="t-title pp-auth__title" tabindex="-1">${esc(TITLES[mode])}</h1>` +
-      (warn ? KID_WARNING : '') +
+      lostNote() +
+      (demo ? DEMO_NOTE : warn ? KID_WARNING : '') +
       form(mode, !navigator.onLine) +
       `</main>`
     if (focusTitle) root.querySelector<HTMLElement>('h1')?.focus()

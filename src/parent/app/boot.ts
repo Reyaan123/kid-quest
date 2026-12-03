@@ -6,6 +6,8 @@ import type { Profile } from '../lib/model'
 import { makeClock, type Session } from './session'
 import { startShell } from './shell'
 import { clearFamilyCache, FamilyStore } from './store'
+import { flushUndo } from './undo'
+import { markSigningOut } from '../data/net'
 
 
 function isDemo(): boolean {
@@ -43,6 +45,7 @@ async function ensureTimezone(profile: Profile): Promise<Profile> {
 }
 
 export async function createSession(root: HTMLElement, user: { id: string; email: string }): Promise<() => void> {
+  markSigningOut(false)
   const cancelSkeleton = loadingFrame(root)
   const loaded = await api.getProfile(user.id)
   cancelSkeleton()
@@ -78,6 +81,9 @@ export async function createSession(root: HTMLElement, user: { id: string; email
       else location.hash = hash
     },
     signOut: async () => {
+      flushUndo()
+      markSigningOut()
+      store.stop()
       clearFamilyCache(user.id)
       await api.signOut()
     },

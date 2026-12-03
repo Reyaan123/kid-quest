@@ -19,8 +19,15 @@ interface AuthUser {
   readonly is_anonymous?: boolean
 }
 
-function boot(root: HTMLElement): void {
+async function boot(root: HTMLElement): Promise<void> {
   initUi('parent')
+  try {
+    // supabase-js and the demo adapter are loaded on demand (bundle budget): nothing works before this.
+    await backend.initBackend()
+  } catch {
+    renderLoadFailed(root)
+    return
+  }
   renderDemoStrip()
   const db = backend.supabase()
   if (!db) {
@@ -62,5 +69,14 @@ function boot(root: HTMLElement): void {
   )
 }
 
+/** The backend chunk didn't load (offline cold start, or a deploy replaced it): say so, offer a retry. */
+function renderLoadFailed(root: HTMLElement): void {
+  root.innerHTML =
+    `<main class="page pp-boot" id="main"><h1 class="t-title" tabindex="-1">Minute Jar</h1>` +
+    `<p class="ink-2">Couldn’t start the app. Check your connection and try again.</p>` +
+    `<p><button type="button" class="btn btn--primary btn--l" data-reload><span class="btn__label">Try again</span></button></p></main>`
+  root.querySelector('[data-reload]')?.addEventListener('click', () => location.reload())
+}
+
 const root = document.querySelector<HTMLElement>('#app')
-if (root) boot(root)
+if (root) void boot(root)

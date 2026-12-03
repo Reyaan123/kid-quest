@@ -1,15 +1,9 @@
 /**
- * Route name -> screen. The everyday screens (Today, requests, activity, family, child pages,
- * settings) are in the main bundle; first-run onboarding, the week view and the teaching tools
- * load on demand to keep the first screen small.
+ * Route name -> screen. Only Today is in the main bundle; every other screen loads on demand
+ * (a few KB each, cached by the service worker) to keep the first screen small.
  */
 import type { Mount, ScreenHandle } from '../app/session'
 import type { Route } from '../lib/route'
-import { mountActivity } from './activity'
-import { mountChild } from './child'
-import { mountFamily } from './family'
-import { mountRequests } from './requests'
-import { mountSettings } from './settings'
 import { mountToday } from './today'
 import { mountSkeleton, showError } from './common'
 
@@ -42,13 +36,13 @@ function lazy(load: () => Promise<Mount>): Mount {
 
 export const MOUNTS: Record<Route['name'], Mount> = {
   today: mountToday,
-  requests: mountRequests,
+  requests: lazy(() => import('./requests').then((m) => m.mountRequests)),
   onboarding: lazy(() => import('./onboarding').then((m) => m.mountOnboarding)),
-  activity: mountActivity,
+  activity: lazy(() => import('./activity').then((m) => m.mountActivity)),
   week: lazy(() => import('./week').then((m) => m.mountWeek)),
-  child: mountChild,
-  family: mountFamily,
-  settings: mountSettings,
+  child: lazy(() => import('./child').then((m) => m.mountChild)),
+  family: lazy(() => import('./family').then((m) => m.mountFamily)),
+  settings: lazy(() => import('./settings').then((m) => m.mountSettings)),
   classes: lazy(() => import('./classes').then((m) => m.mountClasses)),
   class: lazy(() => import('./classes').then((m) => m.mountClass)),
   auth: mountAuthRedirect,

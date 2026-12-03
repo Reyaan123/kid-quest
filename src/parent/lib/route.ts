@@ -4,15 +4,20 @@ import { isYmd } from './format'
 export type Route =
   | { readonly name: 'today' }
   | { readonly name: 'requests' }
-  | { readonly name: 'onboarding'; readonly step: 1 | 2 | 3 }
+  | { readonly name: 'onboarding'; readonly step: OnboardingStep }
   | { readonly name: 'activity'; readonly child: string | null; readonly day: string | null }
   | { readonly name: 'week'; readonly child: string | null; readonly week: string | null }
   | { readonly name: 'child'; readonly id: string; readonly page: ChildPage }
   | { readonly name: 'family' }
-  | { readonly name: 'settings'; readonly privacy: boolean }
+  | { readonly name: 'settings'; readonly page: SettingsPage }
   | { readonly name: 'classes' }
   | { readonly name: 'class'; readonly id: string; readonly add: boolean }
   | { readonly name: 'auth'; readonly mode: 'signin' | 'signup' }
+
+export type OnboardingStep = 1 | 2 | 3 | 4 | 5
+export const ONBOARDING_STEPS = 5
+
+export type SettingsPage = 'main' | 'privacy' | 'help'
 
 export type ChildPage = 'overview' | 'rules' | 'words' | 'videos' | 'devices'
 export type TabId = 'today' | 'activity' | 'week' | 'family' | 'classes' | 'settings'
@@ -33,7 +38,7 @@ export function parseRoute(hash: string): Route {
       return { name: 'requests' }
     case 'onboarding': {
       const step = Number(b)
-      return { name: 'onboarding', step: step === 2 || step === 3 ? step : 1 }
+      return { name: 'onboarding', step: (Number.isInteger(step) && step >= 1 && step <= ONBOARDING_STEPS ? step : 1) as OnboardingStep }
     }
     case 'activity':
       return { name: 'activity', child: b === 'all' ? null : id(b), day: ymd(c) }
@@ -48,7 +53,7 @@ export function parseRoute(hash: string): Route {
     case 'family':
       return { name: 'family' }
     case 'settings':
-      return { name: 'settings', privacy: b === 'privacy' }
+      return { name: 'settings', page: b === 'privacy' || b === 'help' ? b : 'main' }
     case 'classes': {
       const classId = id(b)
       return classId ? { name: 'class', id: classId, add: c === 'add' } : { name: 'classes' }
@@ -76,7 +81,7 @@ export function routeHash(r: Route): string {
     case 'child':
       return `#child/${r.id}${r.page === 'overview' ? '' : `/${r.page}`}`
     case 'settings':
-      return r.privacy ? '#settings/privacy' : '#settings'
+      return r.page === 'main' ? '#settings' : `#settings/${r.page}`
     case 'class':
       return `#classes/${r.id}${r.add ? '/add' : ''}`
   }

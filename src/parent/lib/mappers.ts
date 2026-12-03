@@ -74,7 +74,12 @@ export function mapRules(raw: unknown): Rules {
     passMark: num(r.passMark, d.passMark),
     difficulty: ([1, 2, 3].includes(num(r.difficulty)) ? num(r.difficulty) : d.difficulty) as GradeBand,
   }
-  return subjects && subjects.length > 0 && subjects.length < 4 ? { ...base, subjects } : base
+  const auto = obj(r.autoAnswer)
+  const autoAnswer =
+    (auto.mode === 'deny' || auto.mode === 'give') && [5, 10, 15].includes(num(auto.upTo))
+      ? { autoAnswer: { mode: auto.mode as 'deny' | 'give', upTo: num(auto.upTo) as 5 | 10 | 15, ifPassedToday: bool(auto.ifPassedToday) } }
+      : {}
+  return subjects && subjects.length > 0 && subjects.length < 4 ? { ...base, subjects, ...autoAnswer } : { ...base, ...autoAnswer }
 }
 
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -232,6 +237,7 @@ export function mapToday(raw: unknown): ChildToday {
     pendingRequest: isObj(t.pending_request) ? mapRequest(t.pending_request) : null,
     streakDays: num(t.streak_days),
     recent: mapActivityList(t.recent),
+    features: arr(t.features).filter((f): f is string => typeof f === 'string'),
   }
 }
 
