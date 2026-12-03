@@ -24,6 +24,11 @@ export interface SyncDeps {
   readonly childId?: string
   /** The server said this device is no longer paired. Called at most once. */
   readonly onUnpaired?: () => void
+  /**
+   * The server refused the device's session (401, 42501, an expired or revoked token). Called once per
+   * loss; the runtime tries a session refresh and otherwise asks for a new link. Never treated as offline.
+   */
+  readonly onAuthLost?: () => void
   readonly queueWaitMs?: number
 }
 
@@ -34,7 +39,20 @@ export const MAX_SPEND_CHUNK = 120
 const KID_CODES = ['bedtime', 'subject_off', 'not_now', 'daily_limit', 'not_found', 'not_pending'] as const
 
 export function codeFrom(res: Failed): string | null {
+  if (res.code && res.code !== 'auth') return res.code
+  if (isAuthFailure(res)) return 'auth'
   return res.code ?? codeOf(res.error) ?? KID_CODES.find((c) => res.error.includes(c)) ?? null
+}
+
+/**
+ * A lost or rejected session (engineering critique 2): PostgREST 401 / PGRST301-302, Postgres 42501 for an
+ * `anon` caller, or GoTrue's refresh errors. backend.ts may pass `code: 'auth'`; older builds only keep the
+ * message text, so both are checked. A kid RPC can only answer 42501 when the caller has no device session.
+ */
+const AUTH_TEXT = /\b(42501|PGRST30[12])\b|permission denied|jwt (expired|malformed)|invalid jwt|not authenticated|refresh_token_not_found|session_not_found|invalid refresh token|auth session missing/i
+
+export function isAuthFailure(res: Failed): boolean {
+  return res.code === 'auth' || AUTH_TEXT.test(res.error) || (res.details !== undefined && AUTH_TEXT.test(res.details))
 }
 
 /** Only coded business errors are permanent. Offline, Safari "Load failed", 5xx and timeouts are retried. */
@@ -122,7 +140,7 @@ function awardedOutcome(a: AwardJson): QuestOutcome {
 /** Shared mutable pieces of the paired store: cached state, outbox, connectivity. */
 export interface Core {
   readonly deps: SyncDeps
-  readonly net: { online: boolean | null; lastSyncAt: number | null }
+  readonly net: { online: boolean | null; lastSyncAt: number | null; authLost: boolean }
   state(): KidSnapshot | null
   outbox(): Outbox
   isStopped(): boolean
@@ -131,6 +149,8 @@ export interface Core {
   /** Re-reads the stored outbox first, so a second tab's changes are not overwritten. */
   updateOutbox(change: (current: Outbox) => Outbox): void
   fail(res: Failed): void
+  /** A call went through with a valid session again. */
+  authOk(): void
 }
 
 export function createCore(deps: SyncDeps): Core {
@@ -139,10 +159,13 @@ export function createCore(deps: SyncDeps): Core {
   let outbox: Outbox = readOutbox(storage, childId)
   let stopped = false
   let unpairedReported = false
-  const net: Core['net'] = { online: null, lastSyncAt: null }
+  const net: Core['net'] = { online: null, lastSyncAt: null, authLost: false }
   return {
     deps,
     net,
+    authOk() {
+      net.authLost = false
+    },
     state: () => state,
     outbox: () => outbox,
     isStopped: () => stopped,
@@ -161,6 +184,15 @@ export function createCore(deps: SyncDeps): Core {
     },
     fail(res) {
       const code = codeFrom(res)
+      if (code === 'auth') {
+        // The server answered, so the network is fine: never show "Offline" for a lost session.
+        net.online = true
+        if (!net.authLost) {
+          net.authLost = true
+          deps.onAuthLost?.()
+        }
+        return
+      }
       if (code === null) net.online = false
       if (code === 'not_paired' && !unpairedReported) {
         unpairedReported = true
@@ -211,6 +243,8 @@ export async function sendSpend(core: Core): Promise<void> {
         core.updateOutbox(clearBatch(sent.batch))
         continue
       }
+      // Anything else (offline, rate_limited, auth) keeps the batch in flight with the SAME id, so the
+      // next flush retries it and the server counts it once.
       return core.fail(res)
     }
     core.net.online = true
@@ -237,7 +271,9 @@ export async function replay(core: Core): Promise<Map<string, QuestOutcome>> {
   for (const item of [...core.outbox().quests]) {
     if (core.isStopped()) break
     const res = await award(core, item)
-    if (!res.ok && codeFrom(res) === null) {
+    // Throttled (rate_limited) is a "not now", like a dropped connection: keep the set queued.
+    const code = res.ok ? null : codeFrom(res)
+    if (!res.ok && (code === null || code === 'rate_limited' || code === 'auth')) {
       core.fail(res)
       return done
     }
@@ -262,6 +298,7 @@ export async function pull(core: Core): Promise<void> {
   if (!fresh) return
   if (core.deps.childId !== undefined && fresh.child.id !== core.deps.childId) return
   core.net.online = true
+  core.authOk()
   core.net.lastSyncAt = core.deps.now().getTime()
   const old = core.state()
   const day = snapshotDay(fresh, core.deps.now())

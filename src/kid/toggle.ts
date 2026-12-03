@@ -1,95 +1,145 @@
-/** Toggle (K7.2, DESIGN 15.10): tap a square to flip it and its neighbours; turn every square off. */
-import { find, html } from '../shared/dom'
+/**
+ * Toggle (K7.2, DESIGN 15.10, v2): tap a square to flip it and the squares next to it; turn every square
+ * off. The rule is written on screen, the first board shows which squares a tap flips, a hint appears
+ * after two restarts, and each level shows how few taps it can take (child critique 19). "On" cells
+ * use the content palette, never the minutes orange.
+ */
+import { esc, find, html } from '../shared/dom'
+import { Lightbulb } from '../shared/icons'
 import { sound } from '../shared/sound'
 import { button } from '../shared/ui'
 import type { App, Cleanup } from './app'
 import { mountFunShell } from './funShell'
 import { loadGames, saveGames } from './gameStore'
-import { press, solved, toggleBoard, toggleSpec } from './pairsLogic'
+import { dealToggle, press, pressCells, remainingPresses, solved, toggleSpec } from './pairsLogic'
 
-const SKIP_AFTER_RESTARTS = 3
+const HINT_AFTER_RESTARTS = 2
+const SKIP_AFTER_RESTARTS = 4
+const DEMO_MS = 1400
+const HINT_MS = 2400
 
 function cellLabel(i: number, size: number, on: boolean): string {
   return `Row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}, ${on ? 'on' : 'off'}`
 }
 
+const tapsText = (n: number): string => (n === 1 ? '1 tap' : `${n} taps`)
+
 export function renderToggle(app: App): Cleanup {
   const childId = app.store.model().childId
   let frozen = false
+  let timers: number[] = []
   const shell = mountFunShell(app, { title: 'Toggle', kind: 'game', ref: 'toggle', idle: true, isActive: () => !frozen })
+  const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms))
 
   const play = (level: number) => {
+    timers.forEach((t) => window.clearTimeout(t))
+    timers = []
     const { size } = toggleSpec(level)
-    const start = toggleBoard(Math.random, level)
+    const deal = dealToggle(Math.random, level)
+    const start = [...deal.board]
     let board = [...start]
-    let taps = 0
+    let taps: number[] = []
     let restarts = 0
     frozen = false
     const view = html(`
-      <div class="kid-game">
-        <p class="k-small ink-2 tnum">Level ${level} · Turn every square off</p>
+      <div class="kid-game kid-toggle-game">
+        <div class="kid-game__head">
+          <p class="kid-game__level">Level ${level}</p>
+          <p class="kid-game__rule">Tap a square. It flips, and so do the squares next to it. Turn every square off.</p>
+          <p class="kid-game__score tnum" data-score>Taps 0 · Try it in ${tapsText(deal.solution.length)}</p>
+        </div>
         <div class="kid-toggle" style="--size:${size}" role="group" aria-label="Board, ${size} by ${size}">
           ${board.map((on, i) => `<button type="button" class="kid-toggle__cell" data-cell="${i}" aria-pressed="${on}" aria-label="${cellLabel(i, size, on)}"></button>`).join('')}
         </div>
         <div class="btn-row kid-toggle__actions" data-actions>
-          ${button({ label: 'Restart', variant: 'secondary', size: 'M', attrs: { 'data-restart': '' } })}
+          ${button({ label: 'Restart', variant: 'gray', size: 'M', attrs: { 'data-restart': '' } })}
+          <span data-hint-slot></span>
           <span data-skip></span>
         </div>
-        <div data-done></div>
+        <div class="kid-game__done" data-done></div>
       </div>`)
     const cells = [...view.querySelectorAll<HTMLElement>('[data-cell]')]
-    const paint = () =>
+    const score = find(view, '[data-score]')
+    const paint = () => {
       cells.forEach((c, i) => {
         const on = board[i] === true
         c.setAttribute('aria-pressed', String(on))
         c.setAttribute('aria-label', cellLabel(i, size, on))
       })
+      score.textContent = `Taps ${taps.length} · Try it in ${tapsText(deal.solution.length)}`
+    }
+    const flash = (indices: readonly number[], cls: string, ms: number) => {
+      indices.forEach((k) => cells[k]?.classList.add(cls))
+      later(() => indices.forEach((k) => cells[k]?.classList.remove(cls)), ms)
+    }
     const next = () => {
-      const saved = saveGames(childId, (m) => ({ ...m, toggleLevel: level + 1 }))
+      const saved = saveGames(childId, (g) => ({ ...g, toggleLevel: level + 1 }))
       play(saved.toggleLevel)
     }
     const done = () => {
       frozen = true
       sound.play('solved')
       find(view, '[data-actions]').hidden = true
+      const best = taps.length <= deal.solution.length
       const panel = find(view, '[data-done]')
       panel.innerHTML = `
-        <div class="panel kid-win" role="status">
-          <p class="k-h2">Level ${level} done in ${taps} ${taps === 1 ? 'tap' : 'taps'}.</p>
-          ${button({ label: 'Next level', variant: 'primary', size: 'L', block: 'phone', attrs: { 'data-next-level': '' } })}
+        <div class="kid-card kid-win" role="status">
+          <p class="kid-win__title">Level ${level} done in ${esc(tapsText(taps.length))}</p>
+          <p class="kid-win__line">${best ? 'That’s the fewest taps.' : `It can be done in ${esc(tapsText(deal.solution.length))}.`}</p>
+          ${button({ label: 'Next level', variant: 'primary', size: 'L', block: true, attrs: { 'data-next-level': '' } })}
         </div>`
       find(panel, '[data-next-level]').addEventListener('click', next)
+    }
+    const showHint = () => {
+      const need = remainingPresses(deal.solution, taps)
+      const cell = need[0]
+      if (cell === undefined) return
+      flash([cell], 'is-hint', HINT_MS)
+      cells[cell]?.focus({ preventScroll: true })
     }
     view.addEventListener('click', (e) => {
       const t = e.target as HTMLElement
       shell.poke()
       const cell = t.closest<HTMLElement>('[data-cell]')
       if (cell && !frozen) {
-        board = press(board, Number(cell.dataset.cell), size)
-        taps += 1
+        const i = Number(cell.dataset.cell)
+        board = press(board, i, size)
+        taps = [...taps, i]
         sound.play('flip')
         paint()
+        flash(pressCells(i, size), 'is-flipped', 260)
         if (solved(board)) done()
         return
       }
+      if (t.closest('[data-hint]')) return showHint()
       if (t.closest('[data-restart]')) {
         board = [...start]
-        taps = 0
+        taps = []
         restarts += 1
         paint()
+        if (restarts >= HINT_AFTER_RESTARTS) {
+          const slot = find(view, '[data-hint-slot]')
+          if (!slot.firstElementChild) slot.innerHTML = button({ label: 'Hint', variant: 'secondary', size: 'M', icon: Lightbulb, attrs: { 'data-hint': '' } })
+        }
         if (restarts >= SKIP_AFTER_RESTARTS) {
           const slot = find(view, '[data-skip]')
-          if (!slot.firstElementChild) {
-            slot.innerHTML = button({ label: 'Skip level', variant: 'quiet', size: 'M', attrs: { 'data-skip-level': '' } })
-          }
+          if (!slot.firstElementChild) slot.innerHTML = button({ label: 'Skip level', variant: 'quiet', size: 'M', attrs: { 'data-skip-level': '' } })
         }
         return
       }
       if (t.closest('[data-skip-level]')) next()
     })
     shell.body.replaceChildren(view)
+    // First level: show once which squares a tap flips (the middle one and its neighbours).
+    if (level === 1) {
+      const middle = Math.floor((size * size) / 2)
+      later(() => flash(pressCells(middle, size), 'is-demo', DEMO_MS), 400)
+    }
   }
 
   play(loadGames(childId).toggleLevel)
-  return () => shell.stop()
+  return () => {
+    timers.forEach((t) => window.clearTimeout(t))
+    shell.stop()
+  }
 }

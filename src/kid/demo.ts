@@ -19,10 +19,10 @@ export function kidDemo(): KidDemo | null {
   return { childId: info.childId, children: info.children, tip: info.tip, useChild: info.useChild, exit: info.exit }
 }
 
-/** "Demo · Maya's device · Exit" (DESIGN 3.5). Never dismissible. */
-export function kidDemoStrip(childName: string): string {
-  const who = childName ? `${childName}’s device` : 'Sample family'
-  return demoStrip({ text: `Demo · ${who}`, actions: [{ label: 'Exit', attrs: { 'data-demo-exit': '' } }] })
+/** "Demo · Maya's device · Exit" (DESIGN 3.5); "Demo · Maya" under 480 px so it never truncates. Never dismissible. */
+export function kidDemoStrip(childName: string, short = false): string {
+  const who = childName ? (short ? childName : `${childName}’s device`) : short ? 'Sample' : 'Sample family'
+  return demoStrip({ text: `Demo · ${who}`, actions: [{ label: 'Exit demo', attrs: { 'data-demo-exit': '' } }] })
 }
 
 /** Wire the strip's Exit button anywhere under `root`. exit() reloads or leaves the page itself. */

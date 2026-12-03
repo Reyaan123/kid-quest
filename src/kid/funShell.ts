@@ -6,12 +6,14 @@
 import { esc, find, html } from '../shared/dom'
 import { ChevronLeft } from '../shared/icons'
 import { sound } from '../shared/sound'
-import { button, iconButton, jarChip, openSheet, updateJarChip, type SheetController } from '../shared/ui'
+import { button, iconButton, openSheet, type SheetController } from '../shared/ui'
 import { goLearn, goPlay, type App } from './app'
 import { canAsk, openAskSheet } from './askTime'
 import type { SpendKind } from './cache'
 import { blockCopy } from './copy'
 import { mountFrame, topBar } from './frame'
+import { kidJarChip, updateKidJarChip } from './jarKit'
+import { serverNow } from './model'
 
 const TICK_MS = 500
 const IDLE_MS = 60_000
@@ -42,7 +44,7 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
   const cap = m.settings.dailyMaxMinutes
   const back = iconButton({ icon: ChevronLeft, label: 'Back', attrs: { 'data-back': '' } })
   const body = html('<div class="kid-fun"></div>')
-  const { frame, cleanup } = mountFrame(app, body, { topBar: topBar(back, esc(o.title), jarChip(m.balanceSeconds, cap)), pageClass: 'kid-page--fun' })
+  const { frame, cleanup } = mountFrame(app, body, { topBar: topBar(back, esc(o.title), kidJarChip(m.balanceSeconds, cap)), pageClass: 'kid-page--fun' })
   const chipEl = find(frame, '.jar-chip')
   let last = performance.now()
   let carryMs = 0
@@ -84,8 +86,8 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
 
   const blocked = () => {
     const now = app.store.model()
-    const copy = blockCopy(now.playState, now.parentName, now.timeZone, now.settings.minutesPerQuest)
-    holdWith('blocked', copy?.title ?? 'Play is paused', `<p class="sheet__line">${esc(copy?.line ?? '')}</p><div class="sheet__actions">${button({ label: 'Back to practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } })}</div>`)
+    const copy = blockCopy(now.playState, { parentName: now.parentName, timeZone: now.timeZone, minutesPerSet: now.settings.minutesPerQuest, band1: now.settings.difficulty === 1, now: serverNow(now) })
+    holdWith('blocked', copy?.title ?? 'Play is paused', `<p class="sheet__line">${esc(copy?.line ?? '')}</p><div class="sheet__actions">${button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } })}</div>`)
   }
 
   const idle = () =>
@@ -123,7 +125,7 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
     }
     const left = app.store.model().balanceSeconds
     if (left <= 60 && left > 0) sound.play('warn')
-    updateJarChip(chipEl, left, cap)
+    updateKidJarChip(chipEl, left, cap)
   }
 
   const interval = window.setInterval(tick, TICK_MS)
@@ -141,7 +143,7 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
     }, 0)
   const unsubscribe = app.store.onChange(() => {
     if (hold !== 'none') check()
-    updateJarChip(chipEl, app.store.model().balanceSeconds, cap)
+    updateKidJarChip(chipEl, app.store.model().balanceSeconds, cap)
   })
   document.addEventListener('visibilitychange', onHidden)
   window.addEventListener('pagehide', suspend)

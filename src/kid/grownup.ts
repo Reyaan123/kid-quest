@@ -3,17 +3,18 @@
  * (linked to, sounds, how to lock this device, unlink). In demo mode no PIN is asked.
  */
 import { esc, html } from '../shared/dom'
-import { ChevronDown, icon, Settings } from '../shared/icons'
+import { icon, Settings } from '../shared/icons'
 import { sound } from '../shared/sound'
-import { bindSwitch, button, confirmSheet, openSheet, progressRing, showToast, switchRow, type SheetController } from '../shared/ui'
+import { bindSwitch, button, list, listRow, openSheet, progressRing, sectionLabel, setBusy, showToast, switchRow, type SheetController } from '../shared/ui'
 import type { App } from './app'
 import { capitalize } from './copy'
+import { diagnostics, report } from './errors'
 import { LOCKDOWN_GUIDE } from './lockdownGuide'
 import { PIN_ERROR_MESSAGE, checkPin, lockRemainingMs } from './pinLock'
 import { createPinPad } from './pinPad'
 
 export const HOLD_MS = 1500
-const APP_VERSION = '2.0'
+const APP_VERSION = '2.1'
 
 /** The hold-to-open control (Settings icon in a 56 px ring). */
 export function grownupButton(): string {
@@ -69,7 +70,8 @@ export function bindGrownup(root: HTMLElement, app: App): () => void {
   btn.addEventListener('keydown', onKeyDown)
   btn.addEventListener('keyup', onKeyUp)
   btn.addEventListener('click', onClick)
-  btn.addEventListener('contextmenu', (e) => e.preventDefault())
+  const noMenu = (e: Event) => e.preventDefault()
+  btn.addEventListener('contextmenu', noMenu)
   return () => {
     stop()
     btn.removeEventListener('pointerdown', begin)
@@ -77,6 +79,7 @@ export function bindGrownup(root: HTMLElement, app: App): () => void {
     btn.removeEventListener('keydown', onKeyDown)
     btn.removeEventListener('keyup', onKeyUp)
     btn.removeEventListener('click', onClick)
+    btn.removeEventListener('contextmenu', noMenu)
   }
 }
 
@@ -132,37 +135,49 @@ function openGrownup(app: App): void {
 /** Demo only: switch the sample device to another child (PRODUCT 9). */
 function demoSwitch(app: App): string {
   const others = app.demo?.children.filter((c) => c.id !== app.store.model().childId) ?? []
-  return others
-    .map((c) => button({ label: `Switch to ${c.nickname}`, variant: 'secondary', size: 'L', block: true, attrs: { 'data-demo-child': c.id } }))
-    .join('')
+  if (others.length === 0) return ''
+  const rows = others.map((c) => listRow({ title: `Switch to ${c.nickname}`, action: true, chevron: true, attrs: { 'data-demo-child': c.id } }))
+  return `${sectionLabel('Demo')}${list(rows)}`
 }
 
 function deviceBody(app: App, note: string): string {
   const m = app.store.model()
   const online = app.online()
-  const family = m.parentName === 'your grown-up' ? 'your family' : `${m.parentName}’s family`
+  const family = m.parentName === 'your grown-up' ? 'Your family' : `${capitalize(m.parentName)}’s family`
   return `
-    ${note ? `<p class="sheet__line">${esc(note)}</p>` : ''}
-    <div class="kid-device">
-      <div class="kid-device__row"><span class="k-small ink-2">Linked to</span><span class="k-row">${esc(capitalize(family))} · ${esc(m.name)}</span></div>
-      <div class="kid-device__row" data-sound-row>${switchRow({ label: 'Sounds', checked: sound.isEnabled() })}</div>
-      <details class="kid-details">
-        <summary class="kid-details__summary"><span>How to lock this device</span>${icon(ChevronDown, { size: 20 })}</summary>
-        <div class="kid-guide">${LOCKDOWN_GUIDE}</div>
-      </details>
-    </div>
+    ${note ? `<p class="sheet__line kid-device__note">${esc(note)}</p>` : ''}
+    ${list([
+      listRow({ title: 'Linked to', value: `${family} · ${m.name}` }),
+      `<div class="list-row" data-sound-row>${switchRow({ label: 'Sounds', checked: sound.isEnabled() })}</div>`,
+      listRow({ title: 'How to keep your child in Minute Jar', action: true, chevron: true, attrs: { 'data-guide': '' } }),
+    ])}
     ${demoSwitch(app)}
-    <div class="sheet__actions">
-      ${button({ label: 'Unlink this device', variant: 'danger-quiet', size: 'L', block: true, disabled: !online, describedBy: online ? undefined : 'unlink-offline', attrs: { 'data-unlink': '' } })}
+    ${sectionLabel('Help')}
+    ${list([listRow({ title: 'Copy diagnostics', sub: 'Recent errors on this device, for support', action: true, attrs: { 'data-diagnostics': '' } })])}
+    <div class="kid-device__danger">
+      ${button({ label: 'Unlink this device', variant: 'danger-quiet', size: 'L', flush: true, disabled: !online, describedBy: online ? undefined : 'unlink-offline', attrs: { 'data-unlink': '' } })}
       ${online ? '' : '<p class="k-small ink-2" id="unlink-offline">Connect to the internet to unlink.</p>'}
     </div>
     <p class="k-small ink-3 kid-version">Minute Jar ${APP_VERSION}</p>`
 }
 
+async function copyDiagnostics(): Promise<void> {
+  const text = diagnostics(window.localStorage, APP_VERSION, navigator.userAgent)
+  try {
+    await navigator.clipboard.writeText(text)
+    showToast('Copied. Paste it into a message to support.')
+  } catch (err) {
+    report('clipboard', err)
+    showToast('Couldn’t copy on this device.')
+  }
+}
+
+/** One sheet: its content swaps (guide, unlink confirm) instead of stacking a second sheet (visual critique 50). */
 function showDeviceSheet(app: App, existing: SheetController | null, note: string): void {
   const markup = deviceBody(app, note)
   const sheet = existing ?? openSheet({ title: 'This device', body: markup })
   if (existing) existing.setContent(markup, 'This device')
+  const back = () => showDeviceSheet(app, sheet, note)
   const row = sheet.body.querySelector<HTMLElement>('[data-sound-row]')
   if (row) bindSwitch(row, (on) => sound.setEnabled(on))
   sheet.body.querySelectorAll<HTMLElement>('[data-demo-child]').forEach((btn) =>
@@ -175,14 +190,23 @@ function showDeviceSheet(app: App, existing: SheetController | null, note: strin
       })
     }),
   )
+  sheet.body.querySelector('[data-diagnostics]')?.addEventListener('click', () => void copyDiagnostics())
+  sheet.body.querySelector('[data-guide]')?.addEventListener('click', () => {
+    sheet.setContent(`<div class="kid-guide">${LOCKDOWN_GUIDE}</div><div class="sheet__actions">${button({ label: 'Back', variant: 'gray', size: 'L', block: true, attrs: { 'data-back': '' } })}</div>`, 'Keep your child in Minute Jar')
+    sheet.body.querySelector('[data-back]')?.addEventListener('click', back)
+  })
   sheet.body.querySelector('[data-unlink]')?.addEventListener('click', () => {
-    void confirmSheet({
-      title: 'Unlink this device?',
-      line: 'You’ll need a new code to link it again.',
-      confirmLabel: 'Unlink',
-      destructive: true,
-    }).then(async (yes) => {
-      if (!yes) return
+    sheet.setContent(
+      `<p class="sheet__line">You’ll need a new code from the grown-up app to link it again.</p>
+       <div class="btn-stack sheet__actions">
+         ${button({ label: 'Cancel', variant: 'primary', size: 'L', block: true, attrs: { 'data-back': '' } })}
+         ${button({ label: 'Unlink', variant: 'danger-quiet', size: 'L', block: true, attrs: { 'data-confirm-unlink': '' } })}
+       </div>`,
+      'Unlink this device?',
+    )
+    sheet.body.querySelector('[data-back]')?.addEventListener('click', back)
+    sheet.body.querySelector('[data-confirm-unlink]')?.addEventListener('click', async (e) => {
+      setBusy(e.currentTarget as HTMLElement, true)
       await sheet.close()
       await app.unlink()
     })

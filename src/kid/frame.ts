@@ -1,6 +1,6 @@
 /** The frame around every child screen: demo strip, offline banner, Learn / Play tab bar. */
 import { find, html } from '../shared/dom'
-import { NotebookPen, Play } from '../shared/icons'
+import { Lock, NotebookPen, Play } from '../shared/icons'
 import { banner, tabBar } from '../shared/ui'
 import type { App, Tab } from './app'
 import { OFFLINE_BANNER, wholeMinutes } from './copy'
@@ -16,22 +16,21 @@ export interface FrameOptions {
   readonly topBar?: string
 }
 
+/** The Play tab shows the minutes only when they can be used; blocked play shows a lock (visual critique 52). */
 function tabs(app: App, active: Tab): string {
-  const minutes = wholeMinutes(app.store.model().balanceSeconds)
-  return tabBar(
-    [
-      { id: 'learn', label: 'Learn', href: '#learn', icon: NotebookPen },
-      { id: 'play', label: 'Play', href: '#play', icon: Play, minutes },
-    ],
-    active,
-    'kid',
-  )
+  const m = app.store.model()
+  const minutes = wholeMinutes(m.balanceSeconds)
+  const blocked = m.playState.block !== 'ok' && m.playState.block !== 'empty'
+  const play = blocked
+    ? { id: 'play', label: 'Play', href: '#play', icon: Lock, ariaLabel: 'Play, locked right now' }
+    : { id: 'play', label: 'Play', href: '#play', icon: Play, minutes }
+  return tabBar([{ id: 'learn', label: 'Learn', href: '#learn', icon: NotebookPen }, play], active, 'kid')
 }
 
 /** Mount `content` in the frame and return the page element. Clicks on tabs route without a reload. */
 export function mountFrame(app: App, content: HTMLElement | string, o: FrameOptions = {}): { page: HTMLElement; frame: HTMLElement; cleanup: () => void } {
   const showOffline = o.offlineBanner === true && !app.online()
-  const demo = app.demo ? kidDemoStrip(app.store.model().name) : ''
+  const demo = app.demo ? kidDemoStrip(app.store.model().name, window.innerWidth < 480) : ''
   document.documentElement.classList.toggle('no-tabbar', !o.tab)
   document.documentElement.classList.toggle('has-demo', app.demo !== null)
   const frame = html(`

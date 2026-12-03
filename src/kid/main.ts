@@ -1,38 +1,70 @@
 /** Child app entry: boot, the router and its gates, live re-rendering, the local schedule clock. */
 import '../shared/theme.css'
 import './css/kid.css'
-import { isConfigured, rpc, supabase } from '../shared/backend'
+import { initBackend, isConfigured, rpc, supabase } from '../shared/backend'
 import { find, html } from '../shared/dom'
 import { sound } from '../shared/sound'
 import { button, initUi, jarGlyph, showToast } from '../shared/ui'
 import { gate, goLearn, isLiveView, type App, type Cleanup, type DeviceAccess, type View } from './app'
 import { renderBedtime } from './bedtime'
 import { clearCache } from './cache'
+import { RELINK_NOTICE, UNLINKED_NOTICE } from './copy'
 import { kidDemo, type KidDemo } from './demo'
 import { DEFAULT_DEVICE, DEVICE_KEY, loadDevice, resolveStartMode, saveDevice } from './device'
+import { installErrorHooks, report } from './errors'
 import { renderHome } from './home'
 import { renderLink, renderInstall, shouldInstallFirst } from './link'
-import { renderPairs } from './pairs'
 import { startPairedStore } from './pairedRuntime'
 import { renderPinSetup } from './pinSetup'
 import { renderPlay } from './play'
+import { hasStoppedSet } from './stoppedSet'
 import type { PairedStore } from './sync'
-import { renderToggle } from './toggle'
 
 /** The local schedule clock: play hours and bedtime change on their own (K9.3). */
 const SCHEDULE_TICK_MS = 30_000
 const BOOT_TIMEOUT_MS = 12_000
 
-/** Mount a screen whose code loads on first use (the player and the question banks stay out of the first load). */
-function lazy(load: () => Promise<(app: App) => Cleanup>, app: App): Cleanup {
+/** A visible, recoverable error state (never a blank screen or a silent failure). */
+function errorScreen(app: App, retry: () => void): Cleanup {
+  const view = html(`
+    <main class="page kid-page kid-page--narrow kid-center fade-in">
+      <div class="kid-center__brand">${jarGlyph(0, 48)}</div>
+      <h1 class="k-title" tabindex="-1">That didn’t open</h1>
+      <p class="k-body ink-2">Check the internet and try again.</p>
+      <div class="btn-stack">
+        ${button({ label: 'Try again', variant: 'primary', size: 'L', block: true, attrs: { 'data-retry': '' } })}
+        ${button({ label: 'Go to Learn', variant: 'gray', size: 'L', block: true, attrs: { 'data-home': '' } })}
+      </div>
+    </main>`)
+  app.root.replaceChildren(view)
+  const onClick = (e: Event) => {
+    const t = e.target as HTMLElement
+    if (t.closest('[data-retry]')) retry()
+    else if (t.closest('[data-home]')) goLearn(app)
+  }
+  view.addEventListener('click', onClick)
+  find<HTMLElement>(view, 'h1').focus({ preventScroll: true })
+  return () => view.removeEventListener('click', onClick)
+}
+
+/** Mount a screen whose code loads on first use (practice, the player and the games stay out of the first load). */
+function lazy(load: () => Promise<(app: App) => Cleanup>, app: App, where: string): Cleanup {
   let stop: Cleanup = () => undefined
   let cancelled = false
   void load().then(
     (renderer) => {
-      if (!cancelled) stop = renderer(app)
+      if (cancelled) return
+      try {
+        stop = renderer(app)
+      } catch (err) {
+        report(`render:${where}`, err)
+        stop = errorScreen(app, () => app.go(app.current()))
+      }
     },
-    () => {
-      if (!cancelled) showToast('Couldn’t open that. Check the internet and try again.')
+    (err: unknown) => {
+      if (cancelled) return
+      report(`load:${where}`, err)
+      stop = errorScreen(app, () => app.go(app.current()))
     },
   )
   return () => {
@@ -50,13 +82,24 @@ function render(app: App, view: View): Cleanup {
     case 'play':
       return renderPlay(app)
     case 'practice':
-      return lazy(() => import('./practice').then((m) => (a: App) => m.renderPractice(a, view.source)), app)
+      return lazy(() => import('./practice').then((m) => (a: App) => m.renderPractice(a, view.source)), app, 'practice')
     case 'player':
-      return lazy(() => import('./player').then((m) => (a: App) => m.renderPlayer(a, view.video)), app)
+      return lazy(() => import('./player').then((m) => (a: App) => m.renderPlayer(a, view.video)), app, 'player')
     case 'game':
-      return view.game === 'pairs' ? renderPairs(app) : renderToggle(app)
+      return view.game === 'pairs'
+        ? lazy(() => import('./pairs').then((m) => m.renderPairs), app, 'pairs')
+        : lazy(() => import('./toggle').then((m) => m.renderToggle), app, 'toggle')
     case 'bedtime':
       return renderBedtime(app)
+  }
+}
+
+function safeRender(app: App, view: View): Cleanup {
+  try {
+    return render(app, view)
+  } catch (err) {
+    report(`render:${view.name}`, err)
+    return errorScreen(app, () => app.go(view))
   }
 }
 
@@ -72,7 +115,23 @@ function createDeviceAccess(): DeviceAccess {
 }
 
 /** Live signature: re-render a tab only when something it shows changed. */
-const signature = (app: App): string => JSON.stringify({ m: app.store.model(), online: app.online() })
+const signature = (app: App): string => {
+  const m = app.store.model()
+  // K–1 copy says "Play opens in 40 minutes": refresh it as the minutes pass.
+  const tick = m.settings.difficulty === 1 && m.playState.until ? Math.floor(Date.now() / 300_000) : 0
+  return JSON.stringify({ m, online: app.online(), tick })
+}
+
+/** Calls `fn` whenever the last open sheet leaves the page (so a screen held back by a sheet catches up). */
+function onSheetsClosed(fn: () => void): () => void {
+  if (typeof MutationObserver === 'undefined') return () => undefined
+  const observer = new MutationObserver((records) => {
+    const removed = records.some((r) => [...r.removedNodes].some((n) => n instanceof HTMLElement && n.classList.contains('sheet-layer')))
+    if (removed && !document.querySelector('.sheet-layer')) fn()
+  })
+  observer.observe(document.body, { childList: true })
+  return () => observer.disconnect()
+}
 
 function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null): App {
   const device = createDeviceAccess()
@@ -93,7 +152,9 @@ function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null):
       const m = store.model()
       current = gate(requested, hasPin(), m.playState.block, m.playState.canPlay)
       lastSig = signature(app)
-      cleanup = render(app, current)
+      document.documentElement.dataset.band = String(m.settings.difficulty)
+      cleanup = safeRender(app, current)
+      if (current.name === 'learn') window.setTimeout(applyUpdateIfIdle, 0)
       window.scrollTo(0, 0)
       requestAnimationFrame(() => (root.querySelector<HTMLElement>('h1[tabindex="-1"]') ?? null)?.focus({ preventScroll: true }))
     },
@@ -102,17 +163,20 @@ function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null):
       window.clearInterval(clock)
       window.removeEventListener('online', onNetwork)
       window.removeEventListener('offline', onNetwork)
+      stopSheetWatch()
       store.stop()
     },
     async unlink() {
+      // Send unsent minutes and sets first (unlinking needs the network anyway).
+      await Promise.race([store.flush().then(() => store.refresh()), new Promise((resolve) => window.setTimeout(resolve, 4000))]).catch((err: unknown) => report('unlink-flush', err))
       app.dispose()
       clearCache(window.localStorage)
       window.localStorage.removeItem(DEVICE_KEY)
       const res = await rpc<unknown>('unpair_self')
       try {
         await supabase()?.auth.signOut({ scope: 'local' })
-      } catch {
-        /* already forgotten here */
+      } catch (err) {
+        report('unlink', err)
       }
       boot(res.ok || res.code === 'not_paired' ? '' : 'This device was unlinked here, but the server didn’t hear it. A grown-up can remove it in their app.')
     },
@@ -122,6 +186,7 @@ function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null):
   const rerender = () => {
     const next = gate(current, hasPin(), store.model().playState.block, store.model().playState.canPlay)
     if (next.name !== current.name && (isLiveView(current) || next.name === 'bedtime')) return app.go(next)
+    // A sheet holds the screen still; onSheetsClosed catches up the moment it closes (engineering critique 5).
     if (!isLiveView(current) || document.querySelector('.sheet-layer')) return
     const sig = signature(app)
     if (sig === lastSig) return
@@ -131,6 +196,7 @@ function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null):
   }
   const onNetwork = () => rerender()
   store.onChange(rerender)
+  const stopSheetWatch = onSheetsClosed(rerender)
   const clock = window.setInterval(rerender, SCHEDULE_TICK_MS)
   window.addEventListener('online', onNetwork)
   window.addEventListener('offline', onNetwork)
@@ -149,7 +215,7 @@ function statusScreen(root: HTMLElement, title: string, line: string, actions = 
   return view
 }
 
-/** The server no longer knows this device: forget everything and ask for a new link. */
+/** The server no longer knows this device (or its session is gone): forget everything and ask for a new link. */
 function forgetPairing(app: App | null, store: PairedStore, notice: string): void {
   if (app) app.dispose()
   else store.stop()
@@ -157,22 +223,40 @@ function forgetPairing(app: App | null, store: PairedStore, notice: string): voi
   window.localStorage.removeItem(DEVICE_KEY)
   void supabase()
     ?.auth.signOut({ scope: 'local' })
-    .catch(() => undefined)
+    .catch((err: unknown) => report('sign-out', err))
   boot(notice)
+}
+
+/** A set that was still open when the app closed counts as left (no free re-roll by reloading). */
+function settleStoppedSet(childId: string, band: 1 | 2 | 3): void {
+  if (!hasStoppedSet(window.localStorage, childId)) return
+  void import('./practiceMemoryBridge')
+    .then((m) => {
+      if (m.settleStoppedSet(window.localStorage, childId, band, Date.now())) showToast('Your last set stopped. Start again any time.')
+    })
+    .catch((err: unknown) => report('stopped-set', err))
 }
 
 function bootPaired(root: HTMLElement, childId: string, demo: KidDemo | null): void {
   let app: App | null = null
-  const store: PairedStore = startPairedStore(childId, () => forgetPairing(app, store, 'This device was unlinked. Ask your grown-up for a new code.'))
+  let gone = false
+  const leave = (notice: string) => {
+    if (gone) return
+    gone = true
+    forgetPairing(app, store, notice)
+  }
+  const store: PairedStore = startPairedStore(childId, { onUnpaired: () => leave(UNLINKED_NOTICE), onRelink: () => leave(RELINK_NOTICE) })
   const launch = () => {
+    if (gone) return
     app = createApp(root, store, demo)
     goLearn(app)
+    settleStoppedSet(childId, store.model().settings.difficulty)
     // Warm the practice code so it is cached for offline sets (the service worker keeps it).
-    window.setTimeout(() => void import('./practice').catch(() => undefined), 1500)
+    window.setTimeout(() => void import('./practice').catch((err: unknown) => report('warm', err)), 1500)
   }
   if (store.hasData()) {
     launch()
-    store.refresh().catch(() => undefined)
+    store.refresh().catch((err: unknown) => report('refresh', err))
     return
   }
   const relink = () => {
@@ -188,13 +272,13 @@ function bootPaired(root: HTMLElement, childId: string, demo: KidDemo | null): v
     })
     const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, BOOT_TIMEOUT_MS))
     void Promise.race([pending, timeout]).then(() => {
-      if (app || store.hasData()) return
+      if (app || gone || store.hasData()) return
       const view = statusScreen(
         root,
         'Couldn’t reach the server',
         'Check the Wi-Fi and try again.',
         button({ label: 'Try again', variant: 'primary', size: 'L', block: true, attrs: { 'data-retry': '' } }) +
-          button({ label: 'Link to a different family', variant: 'quiet', attrs: { 'data-relink': '' } }),
+          button({ label: 'Link to a different family', variant: 'gray', size: 'L', block: true, attrs: { 'data-relink': '' } }),
       )
       find(view, '[data-retry]').addEventListener('click', tryBoot)
       find(view, '[data-relink]').addEventListener('click', relink)
@@ -205,13 +289,21 @@ function bootPaired(root: HTMLElement, childId: string, demo: KidDemo | null): v
 
 let stopLink: () => void = () => undefined
 
+/** Only an explicit `?demo=1` links this browser to a sample child; otherwise the link screen offers it (parent critique B1). */
+const demoAsked = (): boolean => {
+  try {
+    return new URLSearchParams(window.location.search).get('demo') === '1'
+  } catch {
+    return false
+  }
+}
+
 function boot(notice = ''): void {
   stopLink()
   const root = find(document, '#app')
   const demo = kidDemo()
   let device = loadDevice(window.localStorage)
-  // The demo's kid session starts linked to a sample child: adopt it.
-  if (demo?.childId && (!device || device.mode !== 'paired')) {
+  if (demo?.childId && demoAsked() && (!device || device.mode !== 'paired')) {
     device = saveDevice(window.localStorage, { ...DEFAULT_DEVICE, ...device, mode: 'paired', childId: demo.childId }) ? loadDevice(window.localStorage) : device
   }
   const mode = resolveStartMode(isConfigured() && supabase() !== null, device)
@@ -237,14 +329,57 @@ function boot(notice = ''): void {
   else link()
 }
 
-function registerServiceWorker(): void {
+type SwHandle = { readonly updateReady: boolean; applyUpdate(): void }
+
+/**
+ * A new build (public/sw-register.js, see loadServiceWorker) is applied at the next quiet moment:
+ * the Learn tab with no sheet open, never mid-set, mid-video or mid-game (engineering critique 9).
+ */
+function applyUpdateIfIdle(): void {
+  const sw = (window as Window & { minuteJarSw?: SwHandle }).minuteJarSw
+  if (!sw?.updateReady || document.querySelector('.sheet-layer') || !document.querySelector('[data-view="learn"]')) return
+  sw.applyUpdate()
+}
+window.addEventListener('mj:sw-update', () => applyUpdateIfIdle())
+
+/**
+ * public/sw-register.js is loaded in production builds only: under the Vite dev server the dev worker
+ * removes itself and reloads the page, which would break mid-set and in the e2e runs.
+ */
+function loadServiceWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('../sw.js').catch(() => undefined)
-  })
+  const script = document.createElement('script')
+  script.src = new URL('../sw-register.js', window.location.href).href
+  script.defer = true
+  script.onerror = () => report('sw', 'sw-register.js did not load')
+  document.head.append(script)
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') applyUpdateIfIdle()
+})
+
+/** supabase-js or the demo loads lazily (engineering critique 3): wait for it before mounting anything. */
+async function start(): Promise<void> {
+  const root = find(document, '#app')
+  statusScreen(root, 'Getting things ready', 'One moment.')
+  try {
+    await initBackend()
+  } catch (err) {
+    report('init-backend', err)
+    const view = statusScreen(
+      root,
+      'Couldn’t reach the server',
+      'Check the Wi-Fi and try again.',
+      button({ label: 'Try again', variant: 'primary', size: 'L', block: true, attrs: { 'data-retry': '' } }),
+    )
+    find(view, '[data-retry]').addEventListener('click', () => void start())
+    return
+  }
+  boot()
 }
 
+installErrorHooks()
 initUi('kid')
 sound.installUnlock()
-boot()
-registerServiceWorker()
+loadServiceWorker()
+void start()

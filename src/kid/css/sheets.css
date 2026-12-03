@@ -76,9 +76,8 @@ h2.pin-pad__title {
   place-items: center;
   width: var(--pin-key);
   height: var(--pin-key);
-  border-radius: var(--r-md);
+  border-radius: var(--r-full);
   background: var(--surface);
-  border: var(--b-2);
   font: var(--t-pin-key);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
@@ -88,7 +87,7 @@ h2.pin-pad__title {
 }
 
 .pin-pad__key:active {
-  background: var(--sunken);
+  background: var(--pressed);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -107,53 +106,50 @@ h2.pin-pad__title {
   color: var(--ink-2);
 }
 
-/* This device */
-.kid-device {
-  display: flex;
-  flex-direction: column;
+/* This device: inset-grouped rows, the danger action left-aligned below */
+.kid-device__note {
+  margin-bottom: var(--s-3);
 }
 
-.kid-device__row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  padding: var(--s-3) 0;
-  border-bottom: var(--b-1);
+.kid-device__danger {
+  margin-top: var(--s-5);
 }
 
-.kid-device__row .switch-row {
-  min-height: var(--target);
-}
-
-.kid-details {
-  border-bottom: var(--b-1);
-}
-
-.kid-guide {
-  padding-bottom: var(--s-4);
+.kid-guide__lead {
+  font: var(--k-body);
+  color: var(--ink-2);
 }
 
 .kid-guide__title {
   font: var(--k-row);
-  margin: var(--s-3) 0 var(--s-2);
+  margin: var(--s-5) 0 var(--s-2);
 }
 
 .kid-guide__steps {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
-  padding-left: var(--s-5);
+  padding: var(--s-4) var(--s-4) var(--s-4) var(--s-8);
+  background: var(--surface);
+  border-radius: var(--r-md);
   font: var(--k-small);
   color: var(--ink);
+  list-style: decimal;
 }
 
 .kid-version {
-  margin-top: var(--s-2);
+  margin-top: var(--s-4);
 }
 
-/* Ask for more time */
-.kid-ask__amount {
-  margin-bottom: var(--s-2);
+/* Ask for more time: 32 px above each label, 8 px below; one selection style; one centred jar */
+.kid-label {
+  font: var(--k-chip);
+  color: var(--ink-2);
+  margin: var(--s-7) 0 var(--s-2);
+}
+
+.kid-label--first {
+  margin-top: var(--s-2);
 }
 
 .kid-ask__error:empty {
@@ -162,19 +158,29 @@ h2.pin-pad__title {
 
 .kid-ask__error {
   color: var(--danger);
+  margin-top: var(--s-3);
 }
 
 .kid-ask__state {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-3);
+  align-items: center;
+  gap: var(--s-2);
+  text-align: center;
+  padding-top: var(--s-2);
 }
 
-.kid-ask__fill {
-  align-self: center;
+.kid-ask__jar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--s-3);
+}
+
+.kid-ask__jar .jar--results {
+  --jar-w: 144px;
 }
 
 .kid-ask__line {
-  margin-bottom: var(--s-2);
+  font: var(--k-body);
+  max-width: 30ch;
 }

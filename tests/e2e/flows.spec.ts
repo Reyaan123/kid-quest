@@ -44,8 +44,8 @@ test.describe('Kid Quest flows', () => {
       // (c) parent sees the activity on Today's panel (live update, with a reload fallback that is reported).
       const panel = s.parent.getByRole('region', { name: s.student, exact: true })
       const { reloaded } = await eventually(s.parent, async (timeout) => {
-        await expect(panel).toHaveText(/Practice\s*1 set(?!s)/, { timeout })
-        await expect(panel).toHaveText(new RegExp(`Earned\\s*${set.minutes} / \\d+ min`), { timeout: 1_000 })
+        await expect(panel).toHaveText(/Practice\s*1\s*set(?!s)/, { timeout })
+        await expect(panel).toHaveText(new RegExp(`Earned\\s*${set.minutes}\\s*/\\s*\\d+\\s*min`), { timeout: 1_000 })
         await expect(panel).not.toHaveText(/(^|\s)0 min\s*in the jar/, { timeout: 1_000 })
       })
       if (reloaded) testInfo.annotations.push({ type: 'warning', description: 'parent page needed a reload to show new activity (realtime did not push)' })
@@ -81,9 +81,10 @@ test.describe('Kid Quest flows', () => {
       await expect(page.getByLabel(/^code/i)).toBeVisible()
       await expect(page.getByRole('button', { name: /^math/i })).toHaveCount(0)
 
-      // A code of the wrong length is caught before it reaches the server.
+      // A code of the wrong length never reaches the server: the button waits for all 8 characters.
       await page.getByLabel(/^code/i).fill('AB2')
-      await page.getByRole('button', { name: /link this device|link|connect/i }).first().click()
+      await expect(page.getByRole('button', { name: /^link this device/i })).toHaveAttribute('aria-disabled', 'true')
+      await page.getByLabel(/^code/i).press('Enter')
       await expect(page.getByText(/8 letters|check it/i).first()).toBeVisible()
     } finally {
       await context.close()

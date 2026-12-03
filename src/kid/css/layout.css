@@ -18,6 +18,11 @@
   padding-bottom: var(--safe-bottom);
 }
 
+/* Screens with a top bar size their own page (practice, player, games): no extra 100dvh below it. */
+:root.no-tabbar .kid-frame:has(.kid-top-bar) .shell__main {
+  min-height: 0;
+}
+
 .kid-page {
   padding-bottom: calc(var(--s-8) + var(--safe-bottom));
 }
@@ -218,4 +223,28 @@
 /* The shared shell reserves a sidebar from 1024 px; the child app has none. */
 :root[data-app='kid'] .shell__main {
   margin-left: 0;
+}
+
+/* A white cell on the grouped background (v2: no borders, no frames). */
+.kid-card {
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  padding: var(--s-5);
+}
+
+/* Speaker button: hear an answer choice or a status line (K–1 read-aloud). */
+.kid-say {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--r-full);
+  background: var(--fill);
+  color: var(--primary);
+  transition: background-color var(--d-fast) var(--ease-std);
+}
+
+.kid-say:active {
+  background: var(--fill-2);
 }

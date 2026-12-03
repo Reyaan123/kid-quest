@@ -1,22 +1,28 @@
 /**
- * Practice set (K3): one question per screen, instant feedback on every tap, an explanation for
+ * Practice set (K3): one question per screen, instant feedback on every tap, a calm explanation for
  * wrong answers, sounds, segments, Next (or Enter). The result goes to the store with per-question detail.
+ *
+ * Anti-gaming (child critique 6): levels follow src/logic/practiceMemory.ts. Every question shown counts
+ * as seen; leaving (or reloading) mid-set brings the unanswered questions back first, so a hard set
+ * can't be re-rolled into an easier one.
  */
-import { makeSet, type Answer } from '../logic/bank/select'
+import type { Answer, Band } from '../logic/bank/select'
+import { makeSet } from '../logic/bank/select'
 import { shuffle } from '../logic/questions'
 import type { Question, Subject } from '../logic/types'
 import { find, html } from '../shared/dom'
 import { sound } from '../shared/sound'
-import { banner, bindChoices, clearFeedback, confirmSheet, correctHeadline, feedbackRegion, markAnswer, progressSegments, showFeedback, showToast, wrongHeadline, type SegmentState } from '../shared/ui'
+import { banner, bindChoices, clearFeedback, confirmSheet, correctHeadline, feedbackRegion, markAnswer, openSheetCount, progressSegments, showFeedback, showToast, type SegmentState } from '../shared/ui'
 import { goLearn, type App, type Cleanup, type QuestSource } from './app'
 import { cleanDetail, type QuestDetail } from './cache'
-import { SUBJECT_NAMES } from './copy'
+import { SUBJECT_NAMES, wrongLine } from './copy'
+import { report } from './errors'
 import { mountFrame } from './frame'
 import type { QuestStart } from './model'
-import { detailPrompt, practiceTopBar, questionHtml, subjectLine, wantsReadAloud } from './practiceView'
-import { afterSet, loadProgress, recentPassages, saveProgress } from './progress'
+import { memoryInput, recordFinished, recordLeft, saveActiveSet } from './practiceMemoryBridge'
+import { detailPrompt, practiceTopBar, questionHtml, readAloudText, subjectLine, wantsReadAloud, type QuestionViewOptions } from './practiceView'
 import { renderResults, type SetSummary } from './results'
-import { speak, stopSpeaking } from './speech'
+import { primeSpeech, speak, stopSpeaking } from './speech'
 import { visualWords } from './visuals'
 
 const FEEDBACK_ID = 'q-feedback'
@@ -38,17 +44,14 @@ function buildPlan(app: App, source: QuestSource, total: number): Plan | null {
       .map((q) => ({ ...q, skill: 'lesson', passage: lesson.text || undefined, passageId: lesson.id, passageTitle: lesson.title, speak: q.prompt }))
     return { questions, subject: 'lesson', lessonId: lesson.id, lessonTitle: lesson.title }
   }
-  const progress = loadProgress(window.localStorage, m.childId)
-  const sp = progress.subjects[source.subject]
+  const band: Band = m.settings.difficulty
   const questions = makeSet({
     subject: source.subject,
-    band: m.settings.difficulty,
+    band,
     count: total,
     rng: Math.random,
-    level: sp.level,
-    history: sp.history,
-    recentPassages: recentPassages(progress),
     wordList: m.wordList,
+    ...memoryInput(window.localStorage, m.childId, band, source.subject, Date.now()),
   })
   return { questions, subject: source.subject, lessonId: null, lessonTitle: null }
 }
@@ -60,7 +63,7 @@ interface RunState {
   states: SegmentState[]
   answers: Answer[]
   detail: QuestDetail[]
-  dirty: boolean
+  finished: boolean
 }
 
 interface Ctx {
@@ -72,17 +75,28 @@ interface Ctx {
   readonly addCleanup: (fn: () => void) => void
 }
 
+/** Keep the answered choices in view above the feedback card (it rises from the bottom). */
+function keepChoicesVisible(group: HTMLElement): void {
+  const feedbackH = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--feedback-h')) || 0
+  const bottom = group.getBoundingClientRect().bottom
+  const room = window.innerHeight - feedbackH - 12
+  if (bottom > room) window.scrollBy({ top: bottom - room, behavior: 'smooth' })
+}
+
 function runSet(ctx: Ctx): void {
   const { app, plan, source } = ctx
-  const band1 = app.store.model().settings.difficulty === 1
+  const m = app.store.model()
+  const band: Band = m.settings.difficulty
+  const band1 = band === 1
   const lesson = source.kind === 'lesson'
-  const run: RunState = { index: 0, correct: 0, streak: 0, states: plan.questions.map((_, i) => (i === 0 ? 'current' : 'upcoming')), answers: [], detail: [], dirty: false }
+  const subject = source.kind === 'subject' ? source.subject : null
+  const run: RunState = { index: 0, correct: 0, streak: 0, states: plan.questions.map((_, i) => (i === 0 ? 'current' : 'upcoming')), answers: [], detail: [], finished: false }
   const notice = ctx.start.notice ? `<div class="kid-notice">${banner({ kind: 'offline', text: ctx.start.notice })}</div>` : ''
   const body = html(`
     <div class="kid-practice has-feedback-space">
       ${subjectLine(source, plan.lessonTitle, true)}
       ${notice}
-      <div data-question></div>
+      <div class="kid-practice__q" data-question></div>
       ${feedbackRegion(FEEDBACK_ID)}
     </div>`)
   const { frame, cleanup } = mountFrame(app, body, { topBar: practiceTopBar(run.states, 0), pageClass: 'kid-page--practice' })
@@ -90,25 +104,45 @@ function runSet(ctx: Ctx): void {
   const slot = find(body, '[data-question]')
   const feedback = find(body, `#${FEEDBACK_ID}`)
   let unbindChoices: () => void = () => undefined
+  const remember = () => {
+    if (subject) saveActiveSet(window.localStorage, m.childId, { subject, questions: plan.questions, answers: run.answers })
+  }
+  remember()
+  primeSpeech()
 
   const paintBar = () => {
     find(frame, '[data-segments]').innerHTML = progressSegments(run.states, Math.min(run.index + 1, run.states.length))
-    find(frame, '[data-count]').textContent = `${Math.min(run.index + 1, run.states.length)}/${run.states.length}`
+    find(frame, '[data-count]').textContent = `${Math.min(run.index + 1, run.states.length)} of ${run.states.length}`
   }
 
   const show = () => {
     const q = plan.questions[run.index] as Question
     const prev = plan.questions[run.index - 1]
+    const view: QuestionViewOptions = { band1, lesson, passageOpen: !prev || prev.passageId !== q.passageId }
     clearFeedback(feedback)
-    slot.innerHTML = questionHtml(q, { band1, lesson, passageOpen: !prev || prev.passageId !== q.passageId })
+    slot.innerHTML = questionHtml(q, view)
     slot.classList.remove('fade-in')
     void slot.offsetWidth
     slot.classList.add('fade-in')
     window.scrollTo(0, 0)
     paintBar()
-    slot.querySelector('[data-read]')?.addEventListener('click', () => speak(q.speak ?? q.prompt))
+    slot.querySelector('[data-read]')?.addEventListener('click', () => speak(readAloudText(q, view)))
     slot.querySelector('[data-read-passage]')?.addEventListener('click', () => speak(q.passage ?? ''))
-    if (q.autoSpeak && wantsReadAloud(q, { band1, lesson, passageOpen: true })) speak(q.speak ?? q.prompt)
+    slot.querySelector('[data-passage-toggle]')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLElement
+      const passage = btn.closest('.kid-passage')
+      const open = !passage?.classList.contains('is-open')
+      passage?.classList.toggle('is-open', open)
+      btn.setAttribute('aria-expanded', String(open))
+      const label = btn.querySelector('.btn__label')
+      if (label) label.textContent = open ? 'Show less' : 'Show all'
+    })
+    slot.querySelectorAll<HTMLElement>('[data-say]').forEach((btn) =>
+      btn.addEventListener('click', () => speak(q.choices[Number(btn.dataset.say)] ?? '')),
+    )
+    // Audio items speak on arrival; early readers hear the whole question (answers too).
+    if (q.autoSpeak && wantsReadAloud(q, view)) speak(readAloudText(q, view))
+    else if (band1 && wantsReadAloud(q, view)) speak(readAloudText(q, view))
     const group = find(slot, '[role="group"]')
     unbindChoices()
     unbindChoices = bindChoices(group, (i) => answer(q, group, i))
@@ -118,22 +152,27 @@ function runSet(ctx: Ctx): void {
     stopSpeaking()
     const correctIndex = q.choices.indexOf(q.answer)
     const right = picked === correctIndex
-    run.dirty = true
     markAnswer(group, picked, correctIndex, FEEDBACK_ID)
     run.streak = right ? run.streak + 1 : 0
     if (right) run.correct += 1
     run.states = run.states.map((s, i) => (i === run.index ? (right ? 'right' : 'wrong') : s))
     run.answers.push({ skill: q.skill ?? 'lesson', ok: right })
     run.detail.push({ s: q.skill ?? 'lesson', ok: right, q: detailPrompt(q, q.visual ? visualWords(q.visual) : ''), a: q.choices[picked] ?? '', c: q.answer })
+    remember()
     sound.play(right ? (run.streak === 3 || run.streak === 5 ? 'streak3' : 'correct') : 'wrong')
     paintBar()
     const last = run.index + 1 >= plan.questions.length
-    const headline = right ? correctHeadline(run.correct - 1, run.streak, q.restate ?? q.answer) : wrongHeadline(q.answer, lesson)
-    const next = showFeedback(feedback, { right, headline, explanation: lesson ? undefined : q.explain, nextLabel: last ? 'See my score' : 'Next' })
+    const headline = right ? correctHeadline(run.correct - 1, run.streak, q.restate ?? q.answer) : wrongLine(q.answer, lesson)
+    const explanation = lesson ? undefined : q.explain
+    const next = showFeedback(feedback, { right, headline, explanation, nextLabel: last ? 'See my score' : 'Next' })
     next?.addEventListener('click', () => advance(), { once: true })
+    requestAnimationFrame(() => keepChoicesVisible(group))
+    // Early readers hear how it went, and why (child critique 3).
+    if (band1) speak(right ? headline : [headline, explanation].filter(Boolean).join(' '))
   }
 
   const advance = () => {
+    stopSpeaking()
     run.index += 1
     if (run.index < plan.questions.length) {
       run.states = run.states.map((s, i) => (i === run.index ? 'current' : s))
@@ -146,29 +185,41 @@ function runSet(ctx: Ctx): void {
   }
 
   const finish = async () => {
+    run.finished = true
     const total = plan.questions.length
-    const m = app.store.model()
-    if (source.kind === 'subject') {
-      const ids = [...new Set(plan.questions.map((q) => q.passageId).filter((id): id is string => Boolean(id)))]
-      saveProgress(window.localStorage, m.childId, afterSet(loadProgress(window.localStorage, m.childId), source.subject, run.answers, ids))
-    }
-    const summary: SetSummary = { source, lessonTitle: plan.lessonTitle, questions: plan.questions, detail: run.detail, correct: run.correct, total, balanceBefore: m.balanceSeconds }
+    const now = app.store.model()
+    if (subject) recordFinished(window.localStorage, now.childId, band, subject, plan.questions, run.answers)
+    const summary: SetSummary = { source, lessonTitle: plan.lessonTitle, questions: plan.questions, detail: run.detail, correct: run.correct, total, balanceBefore: now.balanceSeconds }
     const results = renderResults(app, summary)
     ctx.addCleanup(results.cleanup)
     const outcome = await app.store
       .completeQuest({ questId: ctx.start.questId, subject: plan.subject, correct: run.correct, total, lessonId: plan.lessonId, detail: cleanDetail(run.detail) })
-      .catch(() => null)
+      .catch((err: unknown) => {
+        report('complete-quest', err)
+        return null
+      })
     if (!ctx.isDisposed()) results.settle(outcome)
   }
 
+  /** Leaving keeps every question "seen" and brings the unanswered ones back first next time. */
+  const recordLeaving = () => {
+    if (run.finished) return
+    run.finished = true
+    if (subject) recordLeft(window.localStorage, m.childId, band, subject, plan.questions, run.answers, Date.now())
+  }
   const leave = () => {
-    if (!run.dirty) return goLearn(app)
-    void confirmSheet({ title: 'Leave this set?', line: 'Your answers so far won’t count.', confirmLabel: 'Leave', cancelLabel: 'Keep going' }).then((yes) => {
-      if (yes && !ctx.isDisposed()) goLearn(app)
+    if (run.answers.length === 0) {
+      recordLeaving()
+      return goLearn(app)
+    }
+    void confirmSheet({ title: 'Leave this set?', line: 'Your answers so far won’t count.', confirmLabel: 'Leave', cancelLabel: 'Keep going', primary: 'cancel' }).then((yes) => {
+      if (!yes || ctx.isDisposed()) return
+      recordLeaving()
+      goLearn(app)
     })
   }
   const onEnter = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' || !feedback.querySelector('[data-next]') || document.activeElement?.closest('[data-next]')) return
+    if (e.key !== 'Enter' || openSheetCount() > 0 || !feedback.querySelector('[data-next]') || document.activeElement?.closest('[data-next]')) return
     e.preventDefault()
     find<HTMLButtonElement>(feedback, '[data-next]').click()
   }
@@ -178,6 +229,8 @@ function runSet(ctx: Ctx): void {
     unbindChoices()
     document.removeEventListener('keydown', onEnter)
     clearFeedback(feedback)
+    // Sent away mid-set (bedtime, a pause): it counts as left, like the X button.
+    recordLeaving()
   })
   show()
 }
@@ -210,7 +263,10 @@ export function renderPractice(app: App, source: QuestSource): Cleanup {
   const subject = source.kind === 'subject' ? source.subject : 'lesson'
   void app.store
     .startQuest(subject, source.kind === 'lesson' ? source.lessonId : null)
-    .catch((): QuestStart => ({ questId: null, total: m.settings.questionsPerQuest, notice: null }))
+    .catch((err: unknown): QuestStart => {
+      report('start-quest', err)
+      return { questId: null, total: m.settings.questionsPerQuest, notice: null }
+    })
     .then((start) => {
       stopLoading()
       if (disposed) return
@@ -227,6 +283,11 @@ export function renderPractice(app: App, source: QuestSource): Cleanup {
       }
       runSet({ app, source, plan, start, isDisposed: () => disposed, addCleanup: (fn) => cleanups.push(fn) })
     })
+    .catch((err: unknown) => {
+      report('practice-start', err)
+      if (disposed) return
+      showToast('Couldn’t start that set. Try again.')
+      goLearn(app)
+    })
   return cleanup
 }
-

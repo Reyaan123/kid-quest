@@ -4,90 +4,152 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--s-4);
   padding-top: var(--s-2);
+  min-height: calc(100dvh - var(--s-9) - var(--safe-top) - var(--s-10));
 }
 
-.kid-cards {
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
-  gap: 10px;
+:root.has-demo .kid-game {
+  min-height: calc(100dvh - var(--s-9) - var(--demo-h) - var(--s-10));
+}
+
+.kid-game__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+  text-align: center;
+  max-width: 420px;
+}
+
+.kid-game__level {
+  font: var(--k-h2);
+}
+
+.kid-game__rule {
+  font: var(--k-small);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.kid-game__score {
+  font: var(--k-chip);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kid-game__done {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.kid-game__done:empty {
+  display: none;
+}
+
+.kid-pairs__sizes {
   width: 100%;
   max-width: 420px;
 }
 
+/* Pairs: solid backs with the ring mark, white faces with a coloured glyph. */
+.kid-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: var(--s-2);
+  width: 100%;
+  max-width: 440px;
+}
+
 @media (min-width: 768px) {
   .kid-cards {
-    max-width: 560px;
+    max-width: 600px;
+    gap: var(--s-3);
   }
 }
 
-.kid-card {
+.kid-card-tile {
   position: relative;
   aspect-ratio: 1;
   min-height: var(--target);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-xl);
 }
 
-.kid-card__back,
-.kid-card__front {
+.kid-card-tile__back,
+.kid-card-tile__front {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  border-radius: var(--r-lg);
-  transition: opacity var(--d-base) var(--ease-std);
+  border-radius: var(--r-xl);
+  backface-visibility: hidden;
 }
 
-.kid-card__back {
+.kid-card-tile__back {
+  background: var(--play-purple);
+}
+
+/* A classic card back: a lighter inset panel. */
+.kid-card-tile__back::after {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface) 16%, transparent);
+}
+
+.kid-card-tile__front {
   background: var(--surface);
-  border: var(--b-choice);
-  color: var(--line-strong);
+  transform: rotateY(180deg);
 }
 
-.kid-card__front {
-  opacity: 0;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .kid-card-tile {
+    perspective: 600px;
+  }
 
-.kid-card.is-up .kid-card__front {
-  opacity: 1;
-}
-
-.kid-card.is-up .kid-card__back {
-  opacity: 0;
-}
-
-.kid-card.is-matched .kid-card__front {
-  opacity: 0.6;
-}
-
-.kid-card__front--math {
-  background: var(--math-tint);
-  color: var(--math);
-}
-.kid-card__front--words {
-  background: var(--words-tint);
-  color: var(--words);
-}
-.kid-card__front--reading {
-  background: var(--reading-tint);
-  color: var(--reading);
-}
-.kid-card__front--logic {
-  background: var(--logic-tint);
-  color: var(--logic);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .kid-card:not(.is-up):hover .kid-card__back {
-    background: var(--sunken);
+  .kid-card-tile__back,
+  .kid-card-tile__front {
+    transition: transform var(--d-base) var(--ease-spring);
   }
 }
 
+.kid-card-tile.is-up .kid-card-tile__front {
+  transform: rotateY(0deg);
+}
+
+.kid-card-tile.is-up .kid-card-tile__back {
+  transform: rotateY(-180deg);
+}
+
+.kid-card-tile.is-matched .kid-card-tile__front {
+  opacity: 0.45;
+}
+
+.kid-card-tile:active:not(.is-up) .kid-card-tile__back {
+  opacity: 0.85;
+}
+
+.kid-card-tile__front--teal {
+  color: var(--play-teal);
+}
+.kid-card-tile__front--pink {
+  color: var(--play-pink);
+}
+.kid-card-tile__front--slate {
+  color: var(--play-slate);
+}
+.kid-card-tile__front--purple {
+  color: var(--play-purple);
+}
+
+/* Toggle: white cells; "on" is content teal (never the minutes orange). */
 .kid-toggle {
   display: grid;
   grid-template-columns: repeat(var(--size, 3), minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--s-2);
   width: 100%;
   max-width: 360px;
 }
@@ -95,37 +157,70 @@
 @media (min-width: 768px) {
   .kid-toggle {
     max-width: 480px;
+    gap: var(--s-3);
   }
 }
 
 .kid-toggle__cell {
   aspect-ratio: 1;
   min-height: var(--target);
-  border-radius: var(--r-md);
+  border-radius: var(--r-xl);
   background: var(--surface);
-  border: var(--b-choice);
+  box-shadow: inset 0 0 0 var(--cell-ring, 0px) var(--cell-ring-color, transparent);
   transition:
     background-color var(--d-fast) var(--ease-std),
-    border-color var(--d-fast) var(--ease-std);
+    box-shadow var(--d-fast) var(--ease-std);
 }
 
 .kid-toggle__cell[aria-pressed='true'] {
-  background: var(--jar);
-  border-color: var(--jar-edge);
+  background: var(--play-teal);
+}
+
+/* The squares a tap flips (first-level demo, and a short echo after each tap). */
+.kid-toggle__cell.is-demo,
+.kid-toggle__cell.is-flipped {
+  --cell-ring: 3px;
+  --cell-ring-color: var(--play-pink);
+}
+
+.kid-toggle__cell.is-hint {
+  --cell-ring: 4px;
+  --cell-ring-color: var(--play-purple);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kid-toggle__cell.is-hint {
+    animation: mj-pulse var(--d-highlight) var(--ease-spring) 3;
+  }
 }
 
 .kid-toggle__actions {
   justify-content: center;
 }
 
+.kid-toggle__actions [data-hint-slot]:empty,
+.kid-toggle__actions [data-skip]:empty {
+  display: none;
+}
+
 .kid-win {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--s-4);
+  gap: var(--s-2);
   width: 100%;
   max-width: 420px;
-  padding: var(--s-5);
+  text-align: center;
+}
+
+.kid-win__title {
+  font: var(--k-h2);
+}
+
+.kid-win__line {
+  font: var(--k-small);
+  color: var(--ink-2);
+  margin-bottom: var(--s-2);
 }
 
 /* Bedtime (DESIGN 15.13) */
@@ -139,9 +234,14 @@
   --focus: var(--night-focus);
 }
 
+:root.is-night .shell__main {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
 .kid-night {
   position: relative;
-  min-height: calc(100dvh - 2 * var(--s-9));
+  min-height: calc(100dvh - var(--s-8) - var(--s-2) - var(--safe-top) - var(--safe-bottom));
   display: grid;
   place-items: center;
 }
@@ -166,7 +266,7 @@
 }
 
 .kid-night__moon {
-  color: var(--jar);
+  color: var(--play-purple);
   margin-bottom: var(--s-3);
 }
 
@@ -182,6 +282,11 @@
 }
 
 .kid-night__clock {
-  font: var(--k-clock);
+  font: var(--k-row);
+  font-variant-numeric: tabular-nums;
   color: var(--night-ink-2);
+}
+
+:root.is-night.has-demo .kid-night {
+  min-height: calc(100dvh - var(--s-8) - var(--s-5) - var(--demo-h) - var(--safe-bottom));
 }

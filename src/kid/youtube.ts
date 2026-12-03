@@ -1,11 +1,20 @@
 /** YouTube IFrame API loader. The script is added on the first tap of a video, never before (K6.1). */
+export const ENDED = 0
 export const PLAYING = 1
+export const PAUSED = 2
+export const BUFFERING = 3
+export const CUED = 5
 const API_URL = 'https://www.youtube.com/iframe_api'
 const API_TIMEOUT_MS = 10_000
 
 export interface YTPlayer {
   playVideo(): void
   pauseVideo(): void
+  seekTo(seconds: number, allowSeekAhead: boolean): void
+  getCurrentTime(): number
+  getDuration(): number
+  getPlayerState(): number
+  getIframe(): HTMLIFrameElement
   destroy(): void
 }
 

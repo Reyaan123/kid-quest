@@ -1,13 +1,28 @@
-/** Geometric shape tokens for logic questions and answer choices (DESIGN 8: functional graphics only). */
+/**
+ * Geometric shape tokens for logic questions and answer choices (DESIGN 8, v2: the --play-* content
+ * palette, never right-green, wrong-red, action-indigo or minutes-orange).
+ *
+ * The bank names each tone with a colour word (TONE_WORD: "blue hexagon"), and the drawing must match
+ * the word a child reads or hears, so the colour is chosen from the word, not the tone id.
+ */
 import type { ShapeKind, ShapeTone, ShapeToken } from '../logic/types'
-import { shapeName } from '../logic/bank/logic'
+import { shapeName, TONE_WORD } from '../logic/bank/logic'
 
-const TONE_VAR: Record<ShapeTone, string> = {
-  math: 'var(--math)',
-  words: 'var(--words)',
-  reading: 'var(--reading)',
-  logic: 'var(--logic)',
-  ink: 'var(--ink)',
+/** Colour word -> paint. Words outside the content palette (green, orange) keep a matching hue until the bank renames them. */
+const WORD_PAINT: Readonly<Record<string, string>> = {
+  blue: 'var(--math)',
+  teal: 'var(--play-teal)',
+  pink: 'var(--play-pink)',
+  purple: 'var(--play-purple)',
+  gray: 'var(--play-slate)',
+  grey: 'var(--play-slate)',
+  green: 'var(--words)',
+  orange: 'var(--jar)',
+  black: 'var(--ink)',
+}
+
+export function tonePaint(tone: ShapeTone): string {
+  return WORD_PAINT[TONE_WORD[tone]] ?? 'var(--play-slate)'
 }
 
 /** The shape path inside a 48 × 48 box, centred on (cx, cy). */
@@ -33,20 +48,20 @@ function shapePath(shape: ShapeKind, cx: number, cy: number, r: number): string 
 
 /** One token as a <g>, sized by r. */
 export function shapeGroup(t: ShapeToken, cx: number, cy: number, r: number): string {
-  const color = TONE_VAR[t.tone]
-  const paint = t.filled ? `fill="${color}" stroke="${color}" stroke-width="2"` : `fill="var(--surface)" stroke="${color}" stroke-width="3"`
+  const color = tonePaint(t.tone)
+  const paint = t.filled ? `fill="${color}" stroke="${color}" stroke-width="2"` : `fill="var(--surface)" stroke="${color}" stroke-width="3.5"`
   return `<g ${paint} stroke-linejoin="round">${shapePath(t.shape, cx, cy, r)}</g>`
 }
 
 /** A standalone 48 px shape for answer choices (the button carries the name). */
-export function shapeSvg(t: ShapeToken, size = 48): string {
+export function shapeSvg(t: ShapeToken, size = 72): string {
   return `<svg class="kid-shape" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true" focusable="false">${shapeGroup(t, 24, 24, 19)}</svg>`
 }
 
 /** Dashed gap with a question mark. */
 export function gapGroup(cx: number, cy: number, r: number): string {
   return (
-    `<rect x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" rx="6" fill="none" stroke="var(--line-strong)" stroke-width="2" stroke-dasharray="5 4"/>` +
+    `<rect x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" rx="${r * 0.3}" fill="var(--fill)" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="5 4"/>` +
     `<text x="${cx}" y="${cy + r * 0.38}" text-anchor="middle" font-size="${r * 1.1}" font-weight="700" fill="var(--ink-2)">?</text>`
   )
 }

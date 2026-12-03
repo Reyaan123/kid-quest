@@ -17,8 +17,9 @@ describe('pairs', () => {
 describe('toggle', () => {
   it('grows the board with the level', () => {
     expect(toggleSpec(1).size).toBe(3)
-    expect(toggleSpec(6).size).toBe(4)
-    expect(toggleSpec(16).size).toBe(5)
+    expect(toggleSpec(8).size).toBe(3)
+    expect(toggleSpec(9).size).toBe(4)
+    expect(toggleSpec(21).size).toBe(5)
   })
   it('a press flips the cell and its neighbours only', () => {
     const b = press(Array(9).fill(false), 4, 3)

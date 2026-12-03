@@ -1,98 +1,284 @@
-/* Learn tab (DESIGN 15.4): jar block, streak, practice rows; two columns from 768 px */
+/* Learn tab (DESIGN 15.4, v2): compact jar card, Practice in the first viewport, streak and intro after.
+   From 768 px: jar + streak on the left, Practice as a 2 x 2 grid of subject tiles on the right. */
 
-.kid-jar {
+.kid-home__grid {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--s-6);
 }
 
-.kid-jar .jar {
-  flex-shrink: 0;
-}
-
-.kid-jar__meta {
+.kid-home__main {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-6);
   min-width: 0;
-  flex: 1 1 auto;
 }
 
-/* The jar readout sits beside the figure; meta goes under the readout on phone. */
-.kid-home .jar--home {
+.kid-home__main > .section,
+.kid-home .section {
+  margin: 0;
+}
+
+.kid-home__streak--wide {
+  display: none;
+}
+
+/* Jar card: ring left, the number and today's earning beside it (about 140 px tall on a phone). */
+.kid-jar {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s-5);
+}
+
+.kid-jar .jar--home {
+  --jar-w: 104px;
+}
+
+.kid-jar__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+  padding-right: var(--s-7);
+}
+
+.kid-jar__readout {
+  display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
+  column-gap: var(--s-2);
 }
 
-.kid-jar__line {
+.kid-jar__number {
+  font: var(--k-jar);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.kid-jar__unit {
+  font: var(--k-row);
+  color: var(--jar-ink);
+}
+
+.kid-jar__earned {
+  margin-top: var(--s-2);
+  font: var(--k-small);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kid-jar__side .bar {
   margin-top: var(--s-1);
 }
 
-.kid-streak {
-  margin-top: var(--s-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
+.kid-jar__say {
+  position: absolute;
+  top: var(--s-3);
+  right: var(--s-3);
+  width: 44px;
+  height: 44px;
 }
 
-.kid-intro {
-  margin-top: var(--s-7);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-3);
+.kid-jar:has(.kid-jar__say) .kid-jar__side {
+  padding-right: var(--s-8);
 }
 
-.kid-intro__lines {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-.kid-intro__line {
+.kid-jar__note {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  font: var(--k-body);
-  color: var(--ink);
-}
-
-.kid-intro__line > svg {
-  flex-shrink: 0;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+  padding-top: var(--s-3);
+  border-top: var(--b-1);
+  font: var(--k-small);
   color: var(--ink-2);
 }
 
-.kid-home__main > .section:first-child {
-  margin-top: var(--s-7);
+.kid-jar__note > .icon {
+  flex-shrink: 0;
 }
 
-@media (max-width: 767px) {
-  .kid-jar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--s-4);
-  }
+/* Practice: one button per subject. Phone: an inset-grouped list. */
+.kid-subjects {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+
+.kid-subj {
+  position: relative;
+}
+
+.kid-subj + .kid-subj::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: calc(var(--s-4) + 48px + var(--s-4));
+  border-top: var(--b-1);
+  z-index: 1;
+}
+
+.kid-subj__btn {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  width: 100%;
+  min-height: var(--s-10);
+  padding: var(--s-3) var(--s-4);
+  text-align: left;
+  color: var(--ink);
+  transition: background-color var(--d-fast) var(--ease-std);
+}
+
+.kid-subj__btn:active {
+  background: var(--pressed);
+  transition-duration: 0s;
+}
+
+.kid-subj__btn:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--r-xl);
+}
+
+.kid-subj__icon {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.kid-subj__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kid-subj__title {
+  font: var(--k-row);
+}
+
+.kid-subj__sub {
+  font: var(--k-small);
+  color: var(--ink-2);
+}
+
+.kid-subj__trail {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+}
+
+.kid-subj__chevron {
+  color: var(--ink-4);
+}
+
+/* Streak card */
+.kid-streak {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.kid-streak__title {
+  font: var(--k-row);
+}
+
+/* One-line intro (first run only), after Practice */
+.kid-intro {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-2) var(--s-3) var(--s-4);
+  background: var(--surface);
+  border-radius: var(--r-xl);
+}
+
+.kid-intro__glyph {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.kid-intro__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--k-small);
+  color: var(--ink-2);
+}
+
+.kid-intro__done {
+  flex-shrink: 0;
+  color: var(--ink-3);
 }
 
 @media (min-width: 768px) {
   .kid-home__grid {
     display: grid;
-    grid-template-columns: 340px minmax(0, 1fr);
-    gap: var(--s-7);
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    gap: var(--s-6);
     align-items: start;
   }
 
-  .kid-jar {
+  .kid-home__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+    position: sticky;
+    top: calc(var(--safe-top) + var(--s-4));
+  }
+
+  .kid-home__streak--wide {
+    display: block;
+  }
+
+  .kid-home__streak--phone {
+    display: none;
+  }
+
+  .kid-jar .jar--home {
+    --jar-w: 120px;
+  }
+
+  /* Practice: a 2 x 2 grid of large tiles. */
+  .kid-subjects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-4);
+    background: transparent;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .kid-subj + .kid-subj::before {
+    content: none;
+  }
+
+  .kid-subj__btn {
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--s-4);
+    gap: var(--s-3);
+    height: 100%;
+    min-height: 196px;
+    padding: var(--s-5);
+    background: var(--surface);
+    border-radius: var(--r-xl);
   }
 
-  .kid-jar__meta {
-    width: 100%;
+  .kid-subj__title {
+    font: var(--k-h2);
   }
 
-  .kid-home__main > :first-child,
-  .kid-home__main > .section:first-child {
-    margin-top: 0;
+  .kid-subj__trail {
+    margin-top: auto;
+  }
+
+  .kid-subj__chevron {
+    display: none;
   }
 }

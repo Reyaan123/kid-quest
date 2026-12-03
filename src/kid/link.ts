@@ -79,7 +79,8 @@ function realPairDeps(): PairDeps {
 /** K1.3 error copy. */
 function linkError(res: Extract<Result<string>, { ok: false }>): string {
   if (!navigator.onLine) return 'You’re offline. Connect to Wi-Fi to link.'
-  if (res.code === 'rate_limited' || /rate_limited|Too many/i.test(res.error)) return 'Too many tries. Wait a few minutes and try again.'
+  if (res.code === 'too_many_devices' || /too_many_devices/.test(res.error)) return 'This child already has 6 devices linked. Ask a grown-up to unlink one.'
+  if (res.code === 'rate_limited' || /rate_limited|rate limit|Too many/i.test(res.error)) return 'Too many tries. Wait a few minutes and try again.'
   if (/reach the server|network|timed out/i.test(res.error)) return 'You’re offline. Connect to Wi-Fi to link.'
   if (/letters and numbers/.test(res.error)) return res.error
   return 'That code didn’t work. Codes last 15 minutes. Ask for a new one.'
@@ -103,7 +104,7 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
         <form class="kid-link" novalidate>
           ${codeField({ label: 'Code', id: 'pair-code', length: PAIR_CODE_LENGTH, attrs: { 'aria-describedby': 'pair-msg' } })}
           <p class="k-body kid-link__msg" id="pair-msg" role="status" aria-live="polite"></p>
-          ${button({ label: 'Link this device', variant: 'primary', size: 'L', block: true, type: 'submit', icon: undefined, attrs: { 'data-submit': '' } })}
+          ${button({ label: 'Link this device', variant: 'primary', size: 'L', block: true, type: 'submit', disabled: true, attrs: { 'data-submit': '' } })}
         </form>
         ${demo ? `<div class="btn-stack kid-link__demo">${demoChoices(demo)}</div>` : `<a class="btn btn--quiet btn--flush kid-link__try" href="?demo=1"><span class="btn__label">Try the demo</span></a>`}
       </main>
@@ -113,6 +114,12 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
   const msg = find(view, '#pair-msg')
   const submit = find<HTMLButtonElement>(view, '[data-submit]')
 
+  /** The button waits for a whole code (visual critique 56). */
+  const syncSubmit = () => {
+    const ready = normalizeCode(input.value).length === PAIR_CODE_LENGTH
+    if (ready) submit.removeAttribute('aria-disabled')
+    else submit.setAttribute('aria-disabled', 'true')
+  }
   const link = () => {
     if (submit.getAttribute('aria-busy') === 'true') return
     setBusy(submit, true)
@@ -130,10 +137,24 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
   const onInput = () => {
     const clean = normalizeCode(input.value)
     if (clean !== input.value && clean.length < PAIR_CODE_LENGTH) input.value = clean
+    syncSubmit()
   }
   input.addEventListener('input', onInput)
+  // Enter on a part code explains why nothing happens (the button waits for all 8 characters).
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || normalizeCode(input.value).length === PAIR_CODE_LENGTH) return
+    e.preventDefault()
+    msg.classList.add('kid-error')
+    msg.textContent = `Codes have ${PAIR_CODE_LENGTH} letters and numbers. Check it and try again.`
+  }
+  input.addEventListener('keydown', onKey)
   form.addEventListener('submit', (e) => {
     e.preventDefault()
+    if (submit.getAttribute('aria-disabled') === 'true') {
+      msg.classList.add('kid-error')
+      msg.textContent = `Codes have ${PAIR_CODE_LENGTH} letters and numbers. Check it and try again.`
+      return
+    }
     link()
   })
   view.querySelectorAll<HTMLElement>('[data-demo-child]').forEach((btn) =>
@@ -150,5 +171,6 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
     stopCode()
     stopDemo()
     input.removeEventListener('input', onInput)
+    input.removeEventListener('keydown', onKey)
   }
 }

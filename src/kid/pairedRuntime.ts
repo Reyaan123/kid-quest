@@ -1,6 +1,7 @@
 /** Wires the paired store to the real world: Supabase, realtime, timers, focus. */
 import { rpc, supabase } from '../shared/backend'
 import { newId } from './ids'
+import { report } from './errors'
 import { createPairedStore, type PairedStore } from './sync'
 
 const REFRESH_EVERY_MS = 60_000
@@ -47,14 +48,67 @@ function listenForChanges(store: PairedStore, childId: string): () => void {
   }
 }
 
-export function startPairedStore(childId: string, onUnpaired: () => void): PairedStore {
-  const store = createPairedStore({
+/**
+ * The session is gone or refused (engineering critique 2). Try one refresh; if there is no session to
+ * refresh, or the refresh fails, the device has to be linked again.
+ */
+type Recovery = 'ok' | 'lost' | 'retry'
+
+/** A definite "this session is gone" from GoTrue, as opposed to a network hiccup while refreshing. */
+const DEFINITE = /refresh.?token|not found|invalid|revoked|session.*missing|expired/i
+
+async function recoverSession(): Promise<Recovery> {
+  const db = supabase()
+  if (!db) return 'lost'
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'retry'
+  try {
+    const { data } = await db.auth.getSession()
+    if (!data.session) return 'lost'
+    const refreshed = await db.auth.refreshSession()
+    if (!refreshed.error && refreshed.data.session) return 'ok'
+    const err = refreshed.error as { status?: number; message?: string } | null
+    const status = err?.status ?? 0
+    return status === 400 || status === 401 || status === 403 || DEFINITE.test(err?.message ?? '') ? 'lost' : 'retry'
+  } catch (err) {
+    report('auth', err)
+    return 'retry'
+  }
+}
+
+export interface PairedHooks {
+  /** The server no longer knows this device. */
+  readonly onUnpaired: () => void
+  /** The session can't be recovered: show the link screen with a "link again" notice. */
+  readonly onRelink: () => void
+}
+
+export function startPairedStore(childId: string, hooks: PairedHooks): PairedStore {
+  let recovering = false
+  const store: PairedStore = createPairedStore({
     rpc,
     storage: window.localStorage,
     now: () => new Date(),
     newId,
     childId,
-    onUnpaired,
+    onUnpaired: hooks.onUnpaired,
+    onAuthLost() {
+      if (recovering) return
+      recovering = true
+      void recoverSession().then((result) => {
+        recovering = false
+        if (result === 'lost') return hooks.onRelink()
+        // A network hiccup: keep everything (the outbox too) and try again on the next sync.
+        store.clearAuthLost()
+        if (result === 'retry') return
+        store
+          .refresh()
+          .then(() => {
+            const s = store.status()
+            if (s.authLost && s.online !== false) hooks.onRelink()
+          })
+          .catch((err: unknown) => report('auth-refresh', err))
+      })
+    },
   })
   let lastAuto = 0
   const refresh = () => {

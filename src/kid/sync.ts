@@ -31,6 +31,8 @@ export interface SyncStatus {
   readonly lastSyncAt: number | null
   readonly pendingQuests: number
   readonly pendingSpend: number
+  /** The last call was refused for a lost session (and nothing has succeeded since). */
+  readonly authLost: boolean
 }
 
 export interface PairedStore extends KidStore {
@@ -39,6 +41,8 @@ export interface PairedStore extends KidStore {
   status(): SyncStatus
   /** Pull the server state only (no replay or spend). Joins a refresh already running. */
   pull(): Promise<void>
+  /** Allow another session-recovery attempt after a retryable failure. */
+  clearAuthLost(): void
   /** True when a realtime child row differs from what we hold (i.e. it was not just our own write). */
   isRemoteChange(row: unknown): boolean
 }
@@ -158,7 +162,8 @@ async function cancelRequest(core: Core, id: string): Promise<boolean> {
   const res = await core.deps.rpc<unknown>('cancel_request', { p_id: id })
   if (!res.ok) {
     core.fail(res)
-    if (codeFrom(res) === null) return false
+    const code = codeFrom(res)
+    if (code === null || code === 'auth' || code === 'rate_limited') return false
   }
   const state = core.state()
   if (state && state.pendingRequest?.id === id) {
@@ -207,7 +212,7 @@ export function createPairedStore(deps: SyncDeps): PairedStore {
   return {
     model: () => buildModel(core.state(), core.outbox(), deps.now()),
     hasData: () => core.state() !== null,
-    status: () => ({ online: core.net.online, lastSyncAt: core.net.lastSyncAt, pendingQuests: core.outbox().quests.length, pendingSpend: unsentSpend(core.outbox()) }),
+    status: () => ({ online: core.net.online, lastSyncAt: core.net.lastSyncAt, pendingQuests: core.outbox().quests.length, pendingSpend: unsentSpend(core.outbox()), authLost: core.net.authLost }),
     startQuest: (subject, lessonId) => startQuest(core, subject, lessonId),
     spend: (seconds, kind, ref) => queueSpend(core, seconds, kind ?? null, ref ?? null),
 
@@ -242,6 +247,7 @@ export function createPairedStore(deps: SyncDeps): PairedStore {
     requestTime: (minutes, reason) => thenNotify(serial(() => requestTime(core, minutes, reason))),
     cancelRequest: (id) => thenNotify(serial(() => cancelRequest(core, id))),
     isRemoteChange: (row) => differsFromCache(core.state(), row),
+    clearAuthLost: () => core.authOk(),
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

@@ -1,33 +1,66 @@
-/* Play hub, video player, state panel (DESIGN 15.7, 15.8, 15.12) */
+/* Play hub, video player, state card (DESIGN 15.7, 15.8, 15.12, v2) */
+
+.kid-play {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.kid-play > .kid-head {
+  margin-bottom: 0;
+}
+
+.kid-play .section {
+  margin: 0;
+}
+
+.kid-ask-row {
+  margin: 0;
+}
 
 .kid-state {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-3);
-  padding: var(--s-5);
-  margin-bottom: var(--s-2);
+  align-items: center;
+  gap: var(--s-2);
+  text-align: center;
+  padding: var(--s-6) var(--s-5) var(--s-5);
 }
 
 .kid-state__icon {
+  display: grid;
+  place-items: center;
+  width: var(--s-10);
+  height: var(--s-10);
+  border-radius: var(--r-full);
+  background: var(--fill);
   color: var(--ink-2);
+  margin-bottom: var(--s-2);
 }
 
-.kid-state .btn-stack {
-  width: 100%;
-  margin-top: var(--s-2);
+.kid-state__title {
+  font: var(--k-h2);
 }
 
+.kid-state__line {
+  font: var(--k-body);
+  color: var(--ink-2);
+  max-width: 32ch;
+  margin-bottom: var(--s-3);
+  text-wrap: pretty;
+}
+
+/* Video tiles: 2 across on phones, 3 on tablets, 4 on wide screens. */
 .kid-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-3);
+  gap: var(--s-5) var(--s-3);
 }
 
 @media (min-width: 768px) {
   .kid-tiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--s-4);
+    gap: var(--s-6) var(--s-4);
   }
 }
 
@@ -40,19 +73,26 @@
 .kid-tile__btn {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  align-items: stretch;
+  gap: var(--s-1);
   width: 100%;
   min-height: var(--target);
-  border-radius: var(--r-md);
+  text-align: left;
+  border-radius: var(--r-lg);
+}
+
+.kid-tile__btn:active .kid-tile__thumb {
+  opacity: 0.8;
 }
 
 .kid-tile__thumb {
   position: relative;
   display: block;
   aspect-ratio: 16 / 9;
-  border-radius: var(--r-md);
+  margin-bottom: var(--s-1);
+  border-radius: var(--r-lg);
   overflow: hidden;
-  background: var(--sunken);
+  background: var(--fill);
 }
 
 .kid-tile__thumb img {
@@ -63,21 +103,31 @@
 
 .kid-tile__badge {
   position: absolute;
-  left: var(--s-2);
+  right: var(--s-2);
   bottom: var(--s-2);
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--r-full);
-  background: var(--surface);
-  border: var(--b-2);
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
   color: var(--ink);
 }
 
+.kid-tile__badge .icon--solid {
+  fill: currentColor;
+}
+
+@media (min-width: 768px) {
+  .kid-state .btn {
+    min-width: 280px;
+  }
+}
+
 .kid-tile__title {
-  font: var(--k-small);
-  font-weight: 700;
+  font: var(--ios-headline);
   color: var(--ink);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -85,24 +135,104 @@
   overflow: hidden;
 }
 
+.kid-tile__meta {
+  font: var(--ios-footnote);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 768px) {
+  .kid-tile__title {
+    font: var(--k-row);
+  }
+}
+
 /* Blocked: images dim, text stays at full contrast (the name says "locked"). */
 .kid-tile--off .kid-tile__thumb img {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
-.kid-game-row[data-locked] .list-row__lead {
-  opacity: 0.5;
+/* Games: two tiles side by side from 600 px, stacked rows below. */
+.kid-game-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
 }
 
-.kid-play__ask {
-  margin-top: var(--s-6);
+@media (min-width: 600px) {
+  .kid-game-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-/* Player */
+.kid-game-tile__btn {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  width: 100%;
+  min-height: 88px;
+  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3);
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  text-align: left;
+  transition: background-color var(--d-fast) var(--ease-std);
+}
+
+.kid-game-tile__btn:active {
+  background: var(--pressed);
+  transition-duration: 0s;
+}
+
+.kid-game-tile__art {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-xl);
+  color: var(--on-primary);
+}
+
+.kid-game-tile__art--pairs {
+  background: var(--play-purple);
+}
+
+.kid-game-tile__art--toggle {
+  background: var(--play-teal);
+}
+
+.kid-game-tile__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kid-game-tile__title {
+  font: var(--k-row);
+}
+
+.kid-game-tile__sub {
+  font: var(--k-small);
+  color: var(--ink-2);
+}
+
+.kid-game-tile__chevron {
+  flex-shrink: 0;
+  color: var(--ink-4);
+}
+
+.kid-game-tile__btn.is-locked .kid-game-tile__art {
+  opacity: 0.45;
+}
+
+/* Player: our own shield and covers sit over the inert iframe (no YouTube links reachable). */
 .kid-stage {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-3);
 }
 
 .kid-stage__frame {
@@ -116,13 +246,14 @@
 @media (min-width: 768px) {
   .kid-stage__frame {
     margin-inline: 0;
-    border-radius: var(--r-lg);
+    border-radius: var(--r-xl);
   }
 }
 
 .kid-stage__frame.is-problem {
   aspect-ratio: auto;
-  background: transparent;
+  background: var(--surface);
+  border-radius: var(--r-xl);
   margin-inline: 0;
 }
 
@@ -135,20 +266,32 @@
   border: 0;
 }
 
-.kid-stage__note:empty {
+.kid-stage__player iframe {
+  pointer-events: none;
+}
+
+.kid-stage__shield {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kid-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: var(--night);
+}
+
+.kid-cover[hidden] {
   display: none;
 }
 
-.kid-facade {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-}
-
-.kid-facade img {
+.kid-cover__img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -156,20 +299,122 @@
   object-fit: cover;
 }
 
-.kid-facade__play {
+.kid-stage__frame[data-cover='paused'] .kid-cover__img,
+.kid-stage__frame[data-cover='ended'] .kid-cover__img {
+  opacity: 0.35;
+}
+
+.kid-cover__play {
   position: relative;
   display: grid;
   place-items: center;
   width: var(--s-10);
   height: var(--s-10);
   border-radius: var(--r-full);
-  background: var(--surface);
-  border: var(--b-2);
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
   color: var(--ink);
 }
 
-.kid-facade:focus-visible {
-  outline-offset: -4px;
+.kid-cover__play .icon {
+  fill: currentColor;
+  margin-left: 4px;
+}
+
+.kid-cover__spinner {
+  position: relative;
+  width: var(--s-7);
+  height: var(--s-7);
+  border-radius: var(--r-full);
+  border: 3px solid color-mix(in srgb, var(--night-ink) 30%, transparent);
+  border-top-color: var(--night-ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kid-cover__spinner {
+    animation: kid-spin 900ms linear infinite;
+  }
+}
+
+@keyframes kid-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.kid-cover__end {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  text-align: center;
+}
+
+.kid-cover__title {
+  font: var(--k-h2);
+  color: var(--night-ink);
+}
+
+.kid-cover__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-3);
+}
+
+/* Our own controls: play / pause, time, seek. */
+.kid-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface);
+  border-radius: var(--r-xl);
+}
+
+.kid-controls[hidden] {
+  display: none;
+}
+
+.kid-controls__play {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--r-full);
+  color: var(--ink);
+}
+
+.kid-controls__play .icon {
+  fill: currentColor;
+}
+
+.kid-controls__time {
+  flex-shrink: 0;
+  font: var(--k-chip);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kid-controls__seek {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--target);
+  accent-color: var(--primary);
+  background: transparent;
+}
+
+.kid-stage__title {
+  font: var(--k-h2);
+  overflow-wrap: anywhere;
+}
+
+.kid-stage__note:empty {
+  display: none;
 }
 
 .kid-more__thumb {
@@ -177,5 +422,5 @@
   height: 54px;
   border-radius: var(--r-sm);
   object-fit: cover;
-  background: var(--sunken);
+  background: var(--fill);
 }

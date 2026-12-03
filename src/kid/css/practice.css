@@ -1,4 +1,6 @@
-/* Practice and results (DESIGN 15.5, 15.6) */
+/* Practice and results (DESIGN 15.5, 15.6, v2).
+   Practice is a full-height column: subject and prompt at the top, answers anchored low in the thumb
+   zone. When the feedback card rises, the answers glide up with it (the padding follows --feedback-h). */
 
 .kid-practice-bar {
   gap: var(--s-3);
@@ -12,8 +14,39 @@
 .kid-practice-bar__count {
   flex-shrink: 0;
   color: var(--ink-2);
-  min-width: 3ch;
   text-align: right;
+  white-space: nowrap;
+}
+
+.kid-page--practice {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(var(--col-practice) + 2 * var(--gutter));
+  min-height: calc(100dvh - var(--s-9) - var(--safe-top));
+  padding-top: var(--s-2);
+  padding-bottom: calc(var(--s-5) + var(--safe-bottom));
+}
+
+:root.has-demo .kid-page--practice {
+  min-height: calc(100dvh - var(--s-9) - var(--demo-h));
+}
+
+.kid-practice {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kid-practice.has-feedback-space {
+    transition: padding-bottom var(--d-sheet) var(--ease-spring);
+  }
+}
+
+.kid-practice__q {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .kid-subject {
@@ -45,51 +78,91 @@
 }
 
 .kid-q {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--s-5);
 }
 
 .kid-q__main {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--s-4);
   min-width: 0;
+}
+
+.kid-q__ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+
+/* The answers sit low, in reach of a thumb. */
+.kid-q__choices {
+  margin-top: auto;
+  padding-top: var(--s-6);
 }
 
 .kid-q__visual {
   display: flex;
-  justify-content: center;
-  padding: var(--s-4) 0;
+  justify-content: flex-start;
+  width: 100%;
+  padding: var(--s-2) 0;
 }
 
 .kid-visual {
   display: block;
   width: 100%;
-  max-width: min(var(--vw, 320px), 320px);
+  max-width: min(var(--vw, 320px), 340px);
   height: auto;
-  max-height: 200px;
-  font-family: var(--font-sans);
+  max-height: 220px;
+  font-family: var(--font-rounded);
 }
 
 .kid-visual--square {
-  max-width: 180px;
+  max-width: 200px;
+  max-height: 200px;
+}
+
+/* Logic grid: use the width of the column (visual critique 23). */
+.kid-visual--grid {
+  max-width: min(100%, 300px);
+  max-height: none;
+}
+
+.kid-visual--row {
+  max-width: min(100%, 420px);
+}
+
+.kid-q__visual--grid,
+.kid-q__visual--clock,
+.kid-q__visual--fraction {
+  justify-content: center;
 }
 
 .kid-prompt {
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .kid-prompt--b1 {
   font: var(--k-prompt-b1);
-  letter-spacing: var(--tracking-tight);
+}
+
+/* "47 + 38 = ?" reads big (visual critique 18). */
+.kid-prompt--short {
+  font: var(--k-title-lg);
+  font-variant-numeric: tabular-nums;
 }
 
 .kid-sentence {
+  align-self: stretch;
   font: var(--k-passage);
   color: var(--ink);
-  padding-left: var(--s-4);
-  border-left: 3px solid var(--line);
+  padding: var(--s-3) var(--s-4);
+  background: var(--surface);
+  border-radius: var(--r-lg);
   max-width: var(--measure-passage);
 }
 
@@ -98,45 +171,83 @@
   min-height: var(--target);
 }
 
+/* Audio items: one big, obvious replay button. */
+.kid-hear {
+  align-self: flex-start;
+  gap: var(--s-2);
+}
+
 .kid-from-list .chip {
   vertical-align: middle;
 }
 
-.kid-q__choices {
-  margin-top: var(--s-2);
+/* Three short answers (grades 4–5 fraction comparisons) sit in one row, not 2 + 1. */
+.choices--grid:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-/* Reading passage: open on the first question of a passage, collapsed after that (phone). */
+/* Answer with its own speaker (K–1): the speaker sits inside the cell's trailing edge. */
+.kid-choice {
+  position: relative;
+  min-width: 0;
+}
+
+.kid-choice__btn {
+  width: 100%;
+}
+
+.kid-choice--say .kid-choice__btn {
+  padding-right: calc(var(--target) + var(--s-4));
+}
+
+.choices--grid .kid-choice--say .kid-choice__btn,
+.choices--shapes .kid-choice--say .kid-choice__btn {
+  padding-right: var(--s-3);
+}
+
+.kid-choice .kid-say {
+  position: absolute;
+  top: 50%;
+  right: var(--s-2);
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  z-index: 1;
+}
+
+.choices--grid .kid-choice .kid-say,
+.choices--shapes .kid-choice .kid-say {
+  top: var(--s-1);
+  right: var(--s-1);
+  transform: none;
+  width: 40px;
+  height: 40px;
+}
+
+/* A marked answer keeps its trailing mark clear of the speaker. */
+.kid-choice--say .choice__mark {
+  margin-right: var(--s-1);
+}
+
+.choices--grid .kid-choice--say .choice__mark,
+.choices--shapes .kid-choice--say .choice__mark {
+  left: var(--s-2);
+  right: auto;
+}
+
+/* Reading: the text in a white cell. On later questions about the same text the first lines stay
+   visible with "Show all" (child critique 15, visual critique 26). */
 .kid-passage {
-  padding: 0;
-}
-
-.kid-passage__summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  min-height: var(--target);
-  padding: 0 var(--s-5);
-  font: var(--k-row);
-  color: var(--primary);
-  cursor: pointer;
-  list-style: none;
-}
-
-.kid-passage__summary::-webkit-details-marker {
-  display: none;
-}
-
-.kid-passage[open] .kid-passage__summary {
-  display: none;
-}
-
-.kid-passage__body {
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
   padding: var(--s-5);
+  background: var(--surface);
+  border-radius: var(--r-xl);
+}
+
+.kid-passage__title {
+  font: var(--k-h2);
 }
 
 .kid-passage__text {
@@ -152,6 +263,28 @@
 
 :root[data-band='1'] .kid-passage__text {
   font: var(--k-passage-b1);
+}
+
+.kid-passage:not(.is-open) .kid-passage__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.kid-passage:not(.is-open) .kid-passage__text p + p {
+  display: none;
+}
+
+.kid-passage__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-5);
+}
+
+.kid-passage__tools:empty {
+  display: none;
 }
 
 @media (min-width: 768px) {
@@ -171,79 +304,220 @@
     top: calc(var(--s-9) + var(--safe-top) + var(--s-2));
   }
 
-  /* On tablet the story stays visible next to the question. */
-  .kid-q--passage .kid-passage:not([open]) .kid-passage__body {
+  /* On tablet the text always stays in full beside the question. */
+  .kid-q--passage .kid-passage:not(.is-open) .kid-passage__text {
     display: flex;
+    -webkit-line-clamp: unset;
   }
 
-  .kid-q--passage .kid-passage__summary {
+  .kid-q--passage .kid-passage:not(.is-open) .kid-passage__text p + p {
+    display: block;
+  }
+
+  .kid-q--passage [data-passage-toggle] {
     display: none;
   }
 
-  .kid-prompt {
-    max-width: var(--choice-hint-w);
+  .kid-q--passage .kid-q__main {
+    min-height: 100%;
+  }
+
+  .kid-visual {
+    max-width: min(calc(var(--vw, 320px) * 1.25), 420px);
+    max-height: 280px;
+  }
+
+  .kid-visual--square {
+    max-width: 240px;
+    max-height: 240px;
+  }
+
+  .kid-visual--grid {
+    max-width: 340px;
   }
 }
 
-/* Landscape phone: prompt left, choices right. */
+/* Tablet portrait and landscape with room: centre the question block (visual critique 18, 27). */
+@media (min-width: 768px) and (min-height: 700px) {
+  .kid-q:not(.kid-q--passage) {
+    justify-content: center;
+  }
+
+  .kid-q:not(.kid-q--passage) .kid-q__main {
+    flex: 0 0 auto;
+  }
+
+  .kid-q:not(.kid-q--passage) .kid-q__choices {
+    margin-top: 0;
+    padding-top: var(--s-8);
+  }
+}
+
+/* Landscape phone: text on one side, prompt and answers on the other (child critique 26). */
 @media (max-height: 500px) and (orientation: landscape) {
-  .kid-q__main {
+  .kid-page--practice {
+    max-width: calc(var(--content-max) + 2 * var(--gutter));
+  }
+
+  .kid-q--passage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s-6);
+    align-items: start;
+  }
+
+  .kid-q:not(.kid-q--passage) .kid-q__main {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: var(--s-6);
     align-items: start;
   }
 
-  .kid-q__main > .kid-q__choices {
-    grid-column: 2;
-    grid-row: 1 / span 6;
+  .kid-q:not(.kid-q--passage) .kid-q__choices {
     margin-top: 0;
+    padding-top: 0;
+  }
+
+  .kid-q--passage .kid-q__choices {
+    padding-top: var(--s-4);
   }
 }
 
-/* Results */
+/* Results: one centred column (visual critique 20). */
+.kid-page--results {
+  max-width: calc(var(--col-results) + 2 * var(--gutter));
+}
+
 .kid-results {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--s-4);
-  padding-top: var(--s-7);
+  padding-top: var(--s-6);
+  text-align: center;
 }
 
 .kid-results .kid-subject {
   margin: 0;
 }
 
+.kid-results__score {
+  font: var(--k-title-lg);
+  font-variant-numeric: tabular-nums;
+}
+
 .kid-results__jar {
+  position: relative;
   display: flex;
   justify-content: center;
-  padding: var(--s-4) 0;
+  padding: var(--s-6) 0 var(--s-2);
 }
 
 .kid-results__jar .jar__readout {
   justify-content: center;
 }
 
+/* "+10 min" lands on top of the ring, then the ring fills. */
+.kid-results__gain {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  transform: translate(-50%, -12px);
+  opacity: 0;
+}
+
+.kid-results__gain .chip {
+  font: var(--k-row);
+  height: auto;
+  padding: var(--s-1) var(--s-3);
+}
+
+.kid-results__gain.is-in {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kid-results__gain {
+    transition:
+      opacity var(--d-base) var(--ease-out),
+      transform var(--d-sheet) var(--ease-spring);
+  }
+}
+
+.kid-results__line {
+  font: var(--k-body);
+  color: var(--ink);
+  max-width: 34ch;
+  text-wrap: pretty;
+}
+
 .kid-results__streak {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  background: var(--surface);
+  border-radius: var(--r-xl);
 }
 
 .kid-results__streak:empty {
   display: none;
 }
 
+.kid-results__streak-line {
+  font: var(--k-row);
+}
+
 .kid-results__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
   margin-top: var(--s-2);
 }
 
 .kid-answers {
-  margin-top: var(--s-2);
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+
+.kid-answers__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--target);
+  padding: 0 var(--s-4);
+  font: var(--k-row);
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.kid-answers__summary::-webkit-details-marker {
+  display: none;
+}
+
+.kid-answers__summary > .icon {
+  color: var(--ink-3);
+}
+
+.kid-answers[open] > .kid-answers__summary > .icon {
+  transform: rotate(180deg);
 }
 
 .kid-answers__list {
   display: flex;
   flex-direction: column;
+  padding: 0 var(--s-4) var(--s-2);
 }
 
 .kid-answer {
@@ -253,20 +527,31 @@
   border-top: var(--b-1);
 }
 
+.kid-answer__q {
+  font: var(--k-row);
+}
+
+.kid-answer__text {
+  min-width: 0;
+}
+
 .kid-mark {
   display: grid;
   place-items: center;
   flex-shrink: 0;
   width: var(--mark-circle);
   height: var(--mark-circle);
+  margin-top: 2px;
   border-radius: var(--r-full);
-  color: var(--on-status);
 }
 
 .kid-mark--right {
-  background: var(--success);
+  background: var(--success-fill);
+  color: var(--on-status);
 }
 
-.kid-mark--wrong {
-  background: var(--danger);
+/* A miss is neutral here: the score already says how it went. */
+.kid-mark--miss {
+  background: var(--fill-2);
+  color: var(--ink-2);
 }

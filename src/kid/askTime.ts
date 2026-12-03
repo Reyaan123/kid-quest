@@ -4,9 +4,10 @@
  */
 import { esc } from '../shared/dom'
 import { sound } from '../shared/sound'
-import { animateJar, bindRadioGroup, button, chipChoices, jar, openSheet, segmented, setBusy, type SheetController } from '../shared/ui'
+import { animateJar, bindRadioGroup, button, chipChoices, openSheet, setBusy, type SheetController } from '../shared/ui'
 import { goLearn, type App } from './app'
 import { capitalize, clockTime, minutesText, REASON_LABELS } from './copy'
+import { kidJar } from './jarKit'
 import { serverNow, type KidModel } from './model'
 import { REQUEST_REASONS, type RequestReason, type TimeRequest } from './state'
 
@@ -21,31 +22,38 @@ function formMarkup(m: KidModel, online: boolean): string {
   const name = capitalize(m.parentName)
   const reasons = REQUEST_REASONS.map((r) => ({ value: r, label: REASON_LABELS[r] }))
   return `
-    <p class="kid-label" id="ask-amount">How many minutes?</p>
-    ${segmented({ labelledBy: 'ask-amount', value: '10', options: [5, 10, 15].map((n) => ({ value: String(n), label: String(n), ariaLabel: `${n} minutes` })), className: 'kid-ask__amount' })}
+    <p class="kid-label kid-label--first" id="ask-amount">How many minutes?</p>
+    ${chipChoices({ labelledBy: 'ask-amount', value: '10', options: [5, 10, 15].map((n) => ({ value: String(n), label: `${n} min`, ariaLabel: `${n} minutes` })) })}
     <p class="kid-label" id="ask-why">Why?</p>
-    ${chipChoices({ labelledBy: 'ask-why', value: '', stack: true, options: reasons })}
+    ${chipChoices({ labelledBy: 'ask-why', value: '', options: reasons })}
     <p class="k-small kid-ask__error" role="status" data-ask-error>${online ? '' : 'Connect to the internet to ask.'}</p>
     <div class="sheet__actions">${button({ label: `Send to ${name}`, variant: 'primary', size: 'L', block: true, disabled: true, describedBy: 'ask-why', attrs: { 'data-send': '' } })}</div>`
+}
+
+/** The same centred jar in every state, so it never jumps size (visual critique 49). */
+function stateJar(seconds: number, cap: number): string {
+  return `<div class="kid-ask__jar" data-fill>${kidJar({ balance: seconds / 60, cap, size: 'results', seconds })}</div>`
 }
 
 function waitingMarkup(app: App, r: TimeRequest): string {
   const m = app.store.model()
   const sent = clockTime(r.createdAt, m.timeZone)
+  const name = capitalize(m.parentName)
   return `
     <div class="kid-ask__state">
-      <div class="kid-ask__jar">${jar({ balance: m.balanceSeconds / 60, cap: m.settings.dailyMaxMinutes, size: 'compact' })}</div>
-      <p class="k-body">Sent at ${esc(sent)}. Asks run out after 10 minutes.</p>
+      ${stateJar(m.balanceSeconds, m.settings.dailyMaxMinutes)}
+      <p class="kid-ask__line">You asked for ${esc(minutesText(r.minutes))} at ${esc(sent)}.</p>
+      <p class="k-small ink-2">If ${esc(name)} doesn’t answer in 10 minutes, ask in person.</p>
       ${app.demo ? `<p class="k-small ink-2">${esc(app.demo.tip)}</p>` : ''}
     </div>
     <div class="sheet__actions">${button({ label: 'Cancel request', variant: 'secondary', size: 'L', block: true, attrs: { 'data-cancel': '' } })}</div>`
 }
 
-function endMarkup(line: string, practice: boolean): string {
+function endMarkup(line: string, practice: boolean, jarMarkup = ''): string {
   const actions = practice
-    ? button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } }) + button({ label: 'Close', variant: 'secondary', size: 'L', block: true, attrs: { 'data-sheet-close': '' } })
+    ? button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } }) + button({ label: 'Close', variant: 'gray', size: 'L', block: true, attrs: { 'data-sheet-close': '' } })
     : button({ label: 'Keep playing', variant: 'primary', size: 'L', block: true, attrs: { 'data-sheet-close': '' } })
-  return `<p class="k-body kid-ask__line" role="status">${esc(line)}</p><div class="btn-stack sheet__actions">${actions}</div>`
+  return `<div class="kid-ask__state">${jarMarkup}<p class="kid-ask__line" role="status">${esc(line)}</p></div><div class="btn-stack sheet__actions">${actions}</div>`
 }
 
 interface Flow {
@@ -67,10 +75,7 @@ function showApproved(flow: Flow, r: TimeRequest): void {
   const m = flow.app.store.model()
   const granted = r.grantedMinutes ?? r.minutes
   const name = capitalize(m.parentName)
-  flow.sheet.setContent(
-    `<div class="kid-ask__state"><div class="kid-ask__fill" data-fill>${jar({ balance: flow.balanceAtSend / 60, cap: m.settings.dailyMaxMinutes, size: 'results', seconds: flow.balanceAtSend })}</div></div>${endMarkup(`${name} gave you ${minutesText(granted)}.`, false)}`,
-    `${name} said yes`,
-  )
+  flow.sheet.setContent(endMarkup(`Now you have ${minutesText(Math.floor(m.balanceSeconds / 60))} in your jar.`, false, stateJar(flow.balanceAtSend, m.settings.dailyMaxMinutes)), `${name} gave you ${minutesText(granted)}`)
   sound.play('approved')
   const fillEl = flow.sheet.body.querySelector<HTMLElement>('[data-fill]')
   if (fillEl) void animateJar(fillEl, { from: Math.floor(flow.balanceAtSend / 60), to: Math.floor(m.balanceSeconds / 60), cap: m.settings.dailyMaxMinutes, onTick: (i) => sound.tick(i) })
@@ -85,8 +90,8 @@ function settle(flow: Flow): boolean {
   flow.watching = null
   window.clearTimeout(flow.expiryTimer)
   if (r.status === 'approved') showApproved(flow, r)
-  else if (r.status === 'denied') flow.sheet.setContent(endMarkup(`${name} said not this time. You can still practise to add minutes.`, true), 'Not this time')
-  else if (r.status === 'expired') flow.sheet.setContent(endMarkup('No answer yet. Try asking in person.', true), 'No answer yet')
+  else if (r.status === 'denied') flow.sheet.setContent(endMarkup(`${name} said not this time. You can still practice to add minutes.`, true), 'Not this time')
+  else if (r.status === 'expired') flow.sheet.setContent(endMarkup(`${name} didn’t answer in time. Try asking in person.`, true), 'No answer yet')
   else flow.sheet.setContent(endMarkup('You cancelled this ask.', true), 'Ask cancelled')
   wireEnd(flow)
   return true

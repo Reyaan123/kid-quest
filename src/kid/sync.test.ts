@@ -387,3 +387,38 @@ describe('contract: tokens, batches and pairing', () => {
     expect(store.isRemoteChange({ ...kidState({ locked: true }).child })).toBe(true)
   })
 })
+
+describe('lost session and throttling (round-1 engineering 2, rate limits)', () => {
+  it('keeps a finished set queued and calls onAuthLost once when the session is refused', async () => {
+    const onAuthLost = vi.fn()
+    const { store } = setup(
+      { kid_state: () => ok(kidState()), award_quest: () => fail('Something went wrong: permission denied for function award_quest') },
+      new MemoryStorage(),
+      { onAuthLost, queueWaitMs: 50 },
+    )
+    await store.refresh()
+    const outcome = await store.completeQuest(quest)
+    expect(outcome.rejected).toBe(false)
+    expect(store.model().pendingQuests).toBe(1)
+    expect(store.status().online).not.toBe(false)
+    expect(store.status().authLost).toBe(true)
+    expect(onAuthLost).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a throttled spend batch and retries it with the same id', async () => {
+    let throttled = true
+    const { store, calls } = setup({
+      kid_state: () => ok(kidState({ balance_seconds: 600 })),
+      spend_time: () => (throttled ? fail('rate_limited', 'rate_limited') : ok(540)),
+    })
+    await store.refresh()
+    store.spend(60)
+    await store.flush()
+    throttled = false
+    await store.flush()
+    const batches = spendCalls(calls).map((c) => c.args.p_batch)
+    expect(batches).toHaveLength(2)
+    expect(batches[0]).toBe(batches[1])
+    expect(store.status().pendingSpend).toBe(0)
+  })
+})

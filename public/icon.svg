@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#15181C"/>
-  <g transform="translate(256 256) scale(13) translate(-12 -12)">
-    <defs><clipPath id="mj-body"><rect x="4" y="6" width="16" height="16" rx="4"/></clipPath></defs>
-    <rect x="4" y="13" width="16" height="9" fill="#F0A92A" clip-path="url(#mj-body)"/>
-    <line x1="4" y1="13" x2="20" y2="13" stroke="#C98400" stroke-width="1.5" clip-path="url(#mj-body)"/>
-    <rect x="4" y="6" width="16" height="16" rx="4" fill="none" stroke="#FFFFFF" stroke-width="2"/>
-    <rect x="6" y="2" width="12" height="3" rx="1" fill="#FFFFFF"/>
-  </g>
+  <title>Minute Jar</title>
+  <defs>
+    <linearGradient id="mj-arc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB340"/>
+      <stop offset="1" stop-color="#FF9500"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <circle cx="256" cy="256" r="148" fill="none" stroke="#FF9500" stroke-opacity="0.18" stroke-width="72"/>
+  <circle cx="256" cy="256" r="148" fill="none" stroke="url(#mj-arc)" stroke-width="72" stroke-linecap="round"
+          pathLength="100" stroke-dasharray="70 100" transform="rotate(-90 256 256)"/>
 </svg>

@@ -4,17 +4,12 @@
  *
  * Two real browsers against the live local backend: a kid device and a grown-up.
  *
- * KNOWN FAILURE (engineering critique round 1, finding 5): after "gave you 10 minutes" -> "Keep playing" the
- * Play hub keeps saying "Your jar is empty" for up to 30 s, because `rerender()` in src/kid/main.ts skips while a
- * sheet is open and nothing re-renders when the last sheet closes. The "unlocks within 1.5 s" test is a
- * `test.fixme` until the kid app fix lands (a `sheet:closed` event, or a re-render from the sheet's onClose).
- * Run it for real with  E2E_KID_FIX=1 npx playwright test tests/e2e/requests.spec.ts
- * and delete the switch below once it is green.
+ * Regression for engineering critique round 1, finding 5: after "gave you 10 minutes" -> "Keep playing" the Play
+ * hub must unlock at once. src/kid/main.ts re-renders the moment the last sheet leaves the page.
  */
 import { expect, test, type Page } from '@playwright/test'
 import { closeSetup, kidTab, setupPairedStudent } from './helpers'
 
-const enforceHubRefresh = process.env.E2E_KID_FIX === '1' ? test : test.fixme
 /** How long the hub may take after the sheet closes (the spec says "within 1 s"; the rest is browser slack). */
 const HUB_REFRESH_MS = 1_500
 
@@ -59,7 +54,7 @@ test.describe('Time requests (P4 / K8)', () => {
     }
   })
 
-  enforceHubRefresh('@core after "Keep playing" the Play hub unlocks at once (no stale "jar empty")', async ({ browser }, testInfo) => {
+  test('@core after "Keep playing" the Play hub unlocks at once (no stale "jar empty")', async ({ browser }, testInfo) => {
     const s = await setupPairedStudent(browser, testInfo)
     try {
       await askForTime(s.kid, 10)
@@ -85,7 +80,7 @@ test.describe('Time requests (P4 / K8)', () => {
       await askForTime(s.kid, 5)
       const card = await requestCard(s.parent, s.student)
       await card.getByRole('button', { name: /^no$/i }).click()
-      await expect(s.parent.getByText(/not this time/i).first()).toBeVisible()
+      await expect(s.parent.getByText(/you said no|not this time/i).first()).toBeVisible()
 
       const sheet = s.kid.getByRole('dialog')
       await expect(sheet.getByText(/said not this time/i)).toBeVisible({ timeout: 20_000 })

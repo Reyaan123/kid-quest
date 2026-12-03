@@ -1,31 +1,71 @@
-/** Video player (K6, DESIGN 15.8): lite facade until tapped, youtube-nocookie, spends only while PLAYING. */
+/**
+ * Video player (K6, DESIGN 15.8, child critique top-5 #1). The child can't leave to youtube.com:
+ * - youtube-nocookie with controls=0, disablekb, fs=0, rel=0, modestbranding, no annotations;
+ * - the iframe is inert and covered by our own shield, so YouTube's title, channel, "Watch later",
+ *   "Share", logo and end-screen links can never be tapped or focused;
+ * - our own play / pause and seek controls;
+ * - on pause and at the end our own cover hides YouTube's suggestion grid; the end cover offers
+ *   "Watch again" and the grown-up's other videos. Nothing ever opens a new window.
+ * Time is spent only while the video is PLAYING (funShell).
+ */
 import { isEmbedBlockedError, thumbnailUrl } from '../logic/youtube'
 import type { Video } from '../logic/types'
 import { esc, find, html } from '../shared/dom'
-import { CirclePlay, icon, TriangleAlert, WifiOff } from '../shared/icons'
+import { icon, Pause, Play, RotateCw, TriangleAlert, WifiOff } from '../shared/icons'
 import { sound } from '../shared/sound'
 import { emptyState, list, listRow } from '../shared/ui'
 import type { App, Cleanup } from './app'
+import { report } from './errors'
 import { mountFunShell } from './funShell'
-import { loadYouTubeApi, PLAYING, type YTPlayer } from './youtube'
+import { playableVideos } from './play'
+import { BUFFERING, ENDED, loadYouTubeApi, PAUSED, PLAYING, type YTPlayer } from './youtube'
 
 const MORE = 8
+const PROGRESS_MS = 500
+/** If playback hasn't started this long after the player is ready, ask for a tap (iOS autoplay rules). */
+const AUTOPLAY_GRACE_MS = 2500
 
-function facade(v: Video): string {
-  return `
-    <button type="button" class="kid-facade" data-facade aria-label="Play ${esc(v.title)}">
-      <img src="${esc(thumbnailUrl(v.id))}" alt="" width="640" height="360" decoding="async" />
-      <span class="kid-facade__play">${icon(CirclePlay, { size: 36 })}</span>
-    </button>`
+const PLAYER_VARS = {
+  autoplay: 1,
+  controls: 0,
+  disablekb: 1,
+  fs: 0,
+  rel: 0,
+  modestbranding: 1,
+  iv_load_policy: 3,
+  playsinline: 1,
+  cc_load_policy: 0,
+} as const
+
+type CoverKind = 'start' | 'paused' | 'ended' | 'loading'
+
+const timeText = (s: number): string => {
+  const t = Math.max(0, Math.floor(Number.isFinite(s) ? s : 0))
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
 }
 
-function moreVideos(app: App, current: Video): string {
-  const others = app.store.model().videos.filter((v) => v.id !== current.id).slice(0, MORE)
+function coverMarkup(kind: CoverKind, v: Video): string {
+  const thumb = `<img class="kid-cover__img" src="${esc(thumbnailUrl(v.id))}" alt="" width="640" height="360" decoding="async" />`
+  if (kind === 'loading') return `${thumb}<span class="kid-cover__spinner" aria-hidden="true"></span>`
+  if (kind === 'ended') {
+    return `${thumb}<div class="kid-cover__end">
+      <p class="kid-cover__title">That’s the end</p>
+      <div class="kid-cover__actions">
+        <button type="button" class="btn btn--primary btn--m" data-again>${icon(RotateCw, { size: 20 })}<span class="btn__label">Watch again</span></button>
+        <button type="button" class="btn btn--gray btn--m" data-more-jump><span class="btn__label">More videos</span></button>
+      </div>
+    </div>`
+  }
+  const label = kind === 'paused' ? 'Keep watching' : 'Play'
+  return `${thumb}<button type="button" class="kid-cover__play" data-cover-play aria-label="${label} ${esc(v.title)}">${icon(Play, { size: 36 })}</button>`
+}
+
+function moreVideos(others: readonly Video[]): string {
   if (others.length === 0) return ''
   const rows = others.map((v) =>
-    listRow({ title: v.title, lead: `<img class="kid-more__thumb" src="${esc(thumbnailUrl(v.id))}" alt="" loading="lazy" width="96" height="54" />`, action: true, attrs: { 'data-more': v.id } }),
+    listRow({ title: v.title, lead: `<img class="kid-more__thumb" src="${esc(thumbnailUrl(v.id))}" alt="" loading="lazy" width="96" height="54" />`, action: true, chevron: true, attrs: { 'data-more': v.id } }),
   )
-  return `<section class="section kid-more" aria-labelledby="more-h"><h2 class="k-h2 section-header" id="more-h">More videos</h2>${list(rows)}</section>`
+  return `<section class="section kid-more" id="more-videos" aria-labelledby="more-h"><h2 class="k-h2 section-header" id="more-h">More videos</h2>${list(rows)}</section>`
 }
 
 const PROBLEMS = {
@@ -38,6 +78,8 @@ export function renderPlayer(app: App, video: Video): Cleanup {
   let playing = false
   let player: YTPlayer | null = null
   let disposed = false
+  let progressTimer = 0
+  let graceTimer = 0
   const setPlaying = (on: boolean) => {
     playing = on
     sound.setVideoPlaying(on)
@@ -49,71 +91,200 @@ export function renderPlayer(app: App, video: Video): Cleanup {
     isActive: () => playing,
     onSuspend: () => {
       setPlaying(false)
-      player?.pauseVideo()
+      try {
+        player?.pauseVideo()
+      } catch (err) {
+        report('player-pause', err)
+      }
     },
   })
-  const stage = html(`<div class="kid-stage"><div class="kid-stage__frame" data-stage>${facade(video)}</div><p class="k-small ink-2 kid-stage__note" role="status" data-note></p></div>`)
+  const m = app.store.model()
+  const others = playableVideos(m.videos, m.settings.difficulty).filter((v) => v.id !== video.id).slice(0, MORE)
+  const stage = html(`
+    <div class="kid-stage">
+      <div class="kid-stage__frame" data-stage>
+        <div class="kid-stage__player" data-host inert></div>
+        <div class="kid-stage__shield" data-shield aria-hidden="true"></div>
+        <div class="kid-cover" data-cover>${coverMarkup('loading', video)}</div>
+      </div>
+      <div class="kid-controls" data-controls hidden>
+        <button type="button" class="kid-controls__play" data-toggle aria-label="Pause">${icon(Pause, { size: 24 })}</button>
+        <span class="kid-controls__time tnum" data-time aria-hidden="true">0:00</span>
+        <input class="kid-controls__seek" type="range" min="0" max="100" step="1" value="0" data-seek aria-label="Position in the video" />
+        <span class="kid-controls__time tnum" data-duration aria-hidden="true">0:00</span>
+      </div>
+      <h1 class="kid-stage__title" tabindex="-1">${esc(video.title)}</h1>
+      <p class="k-small ink-2 kid-stage__note" role="status" data-note></p>
+    </div>`)
   shell.body.append(stage)
-  shell.body.insertAdjacentHTML('beforeend', moreVideos(app, video))
-  const slot = find(stage, '[data-stage]')
+  shell.body.insertAdjacentHTML('beforeend', moreVideos(others))
+  const frame = find(stage, '[data-stage]')
+  const host = find(stage, '[data-host]')
+  const cover = find(stage, '[data-cover]')
+  const controls = find(stage, '[data-controls]')
+  const toggle = find<HTMLButtonElement>(stage, '[data-toggle]')
+  const seek = find<HTMLInputElement>(stage, '[data-seek]')
+  const timeEl = find(stage, '[data-time]')
+  const durationEl = find(stage, '[data-duration]')
   const note = find(stage, '[data-note]')
+
+  const showCover = (kind: CoverKind | null) => {
+    cover.hidden = kind === null
+    if (kind) cover.innerHTML = coverMarkup(kind, video)
+    frame.dataset.cover = kind ?? ''
+  }
+
+  const paintToggle = () => {
+    toggle.innerHTML = icon(playing ? Pause : Play, { size: 24 })
+    toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play')
+  }
 
   const problem = (kind: keyof typeof PROBLEMS) => {
     setPlaying(false)
+    window.clearInterval(progressTimer)
+    window.clearTimeout(graceTimer)
     const p = PROBLEMS[kind]
-    slot.classList.add('is-problem')
-    slot.innerHTML = emptyState({ icon: p.icon, title: p.title, line: p.line })
+    frame.classList.add('is-problem')
+    frame.innerHTML = emptyState({ icon: p.icon, title: p.title, line: p.line })
+    controls.hidden = true
     note.textContent = ''
+  }
+
+  const paintProgress = () => {
+    if (!player) return
+    try {
+      const at = player.getCurrentTime()
+      const total = player.getDuration()
+      if (total > 0) {
+        seek.max = String(Math.floor(total))
+        durationEl.textContent = timeText(total)
+      }
+      if (document.activeElement !== seek) seek.value = String(Math.floor(at))
+      timeEl.textContent = timeText(at)
+      seek.setAttribute('aria-valuetext', `${timeText(at)} of ${timeText(total)}`)
+    } catch (err) {
+      report('player-progress', err)
+      window.clearInterval(progressTimer)
+    }
+  }
+
+  const play = () => {
+    if (!player || !app.store.model().playState.canPlay) return
+    try {
+      player.playVideo()
+    } catch (err) {
+      report('player-play', err)
+    }
+  }
+  const pause = () => {
+    try {
+      player?.pauseVideo()
+    } catch (err) {
+      report('player-pause', err)
+    }
+  }
+
+  const onState = (state: number) => {
+    note.textContent = ''
+    setPlaying(state === PLAYING && app.store.model().playState.canPlay)
+    paintToggle()
+    if (state === PLAYING) {
+      window.clearTimeout(graceTimer)
+      showCover(null)
+      controls.hidden = false
+    } else if (state === PAUSED) showCover('paused')
+    else if (state === ENDED) showCover('ended')
+    else if (state === BUFFERING && cover.hidden === false && frame.dataset.cover === 'start') showCover('loading')
   }
 
   const start = () => {
     if (!navigator.onLine) return problem('offline')
     note.textContent = 'Loading video…'
-    const host = document.createElement('div')
-    host.className = 'kid-stage__player'
+    const slot = document.createElement('div')
+    host.replaceChildren(slot)
     loadYouTubeApi()
       .then((YT) => {
         if (disposed) return
-        slot.replaceChildren(host)
-        player = new YT.Player(host, {
+        player = new YT.Player(slot, {
           host: 'https://www.youtube-nocookie.com',
           videoId: video.id,
           width: '100%',
           height: '100%',
-          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, fs: 0, iv_load_policy: 3 },
+          playerVars: { ...PLAYER_VARS, origin: window.location.origin },
           events: {
             onReady: () => {
+              if (disposed) return
               note.textContent = ''
-              player?.playVideo()
+              try {
+                const iframe = player?.getIframe()
+                iframe?.setAttribute('tabindex', '-1')
+                iframe?.setAttribute('title', video.title)
+              } catch (err) {
+                report('player-iframe', err)
+              }
+              play()
+              progressTimer = window.setInterval(paintProgress, PROGRESS_MS)
+              // iOS may refuse to start without a fresh tap: offer our own play button.
+              graceTimer = window.setTimeout(() => {
+                if (!playing && !disposed) showCover('start')
+              }, AUTOPLAY_GRACE_MS)
             },
-            onStateChange: (e) => {
-              note.textContent = ''
-              setPlaying(e.data === PLAYING && app.store.model().playState.canPlay)
-            },
+            onStateChange: (e) => onState(e.data),
             onError: (e) => problem(isEmbedBlockedError(e.data) ? 'blocked' : 'error'),
           },
         })
       })
-      .catch(() => problem(navigator.onLine ? 'error' : 'offline'))
+      .catch((err: unknown) => {
+        report('player-load', err)
+        problem(navigator.onLine ? 'error' : 'offline')
+      })
   }
 
-  slot.querySelector('[data-facade]')?.addEventListener('click', start, { once: true })
+  const onStageClick = (e: Event) => {
+    const t = e.target as HTMLElement
+    if (t.closest('[data-again]')) {
+      try {
+        player?.seekTo(0, true)
+      } catch (err) {
+        report('player-seek', err)
+      }
+      return play()
+    }
+    if (t.closest('[data-more-jump]')) return document.getElementById('more-videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (t.closest('[data-cover-play]')) return play()
+    if (t.closest('[data-shield]') || t.closest('[data-toggle]')) return playing ? pause() : play()
+  }
+  const onSeek = () => {
+    try {
+      player?.seekTo(Number(seek.value), true)
+    } catch (err) {
+      report('player-seek', err)
+    }
+  }
+  stage.addEventListener('click', onStageClick)
+  seek.addEventListener('change', onSeek)
   const onMore = (e: Event) => {
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-more]')?.dataset.more
-    const next = app.store.model().videos.find((v) => v.id === id)
+    const next = others.find((v) => v.id === id)
     if (next) app.go({ name: 'player', video: next })
   }
   shell.body.addEventListener('click', onMore)
+  // The tile tap that opened this screen is the "first tap": start loading straight away (child critique 24).
+  start()
 
   return () => {
     disposed = true
+    window.clearInterval(progressTimer)
+    window.clearTimeout(graceTimer)
     setPlaying(false)
+    stage.removeEventListener('click', onStageClick)
+    seek.removeEventListener('change', onSeek)
     shell.body.removeEventListener('click', onMore)
     shell.stop()
     try {
       player?.destroy()
-    } catch {
-      /* already gone */
+    } catch (err) {
+      report('player-destroy', err)
     }
   }
 }

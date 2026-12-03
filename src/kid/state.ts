@@ -2,7 +2,7 @@
  * The child device's copy of `kid_state` (API 4.1), kept in the server's snake_case shape so the same
  * sanitizer reads fresh server data and the localStorage cache. Pure: no DOM, no storage.
  */
-import { sanitizeLessons } from '../logic/lessons'
+import { sanitizeLessons } from '../logic/lessonSanitize'
 import { clampInt, cleanText, isRecord } from '../logic/sanitize'
 import { isTimeZone, sanitizeSchedule, type Schedule } from '../logic/schedule'
 import { sanitizeSettings, sanitizeVideos } from '../logic/store'

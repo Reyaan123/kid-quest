@@ -37,8 +37,19 @@ export const uniqueStudentName = (): string => `Kid${randomBytes(2).toString('he
 // ---------------------------------------------------------------- contexts
 
 /** A fresh isolated browser context with the project's device emulation (separate storage = separate "device"). */
+/**
+ * A time zone where it is daytime right now. New children get a default bedtime, so a run at 2 am local
+ * time would land every kid screen on "It's bedtime". Both apps take the family's zone from the browser
+ * at sign-up, so giving every context the same daytime zone keeps the flows on their normal screens.
+ */
+const ZONES = ['Pacific/Kiritimati', 'Pacific/Auckland', 'Asia/Tokyo', 'Asia/Shanghai', 'Asia/Kolkata', 'Asia/Dubai', 'Europe/Moscow', 'Europe/Berlin', 'Europe/London', 'Atlantic/Azores', 'America/Sao_Paulo', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu']
+export const DAYTIME_ZONE: string = (() => {
+  const hourIn = (zone: string) => Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
+  return ZONES.find((z) => hourIn(z) >= 10 && hourIn(z) <= 15) ?? ZONES.find((z) => hourIn(z) >= 9 && hourIn(z) <= 17) ?? 'UTC'
+})()
+
 export async function newDeviceContext(browser: Browser, testInfo: TestInfo, extra: Record<string, unknown> = {}): Promise<BrowserContext> {
-  const context = await browser.newContext({ ...testInfo.project.use, ...extra })
+  const context = await browser.newContext({ timezoneId: DAYTIME_ZONE, ...testInfo.project.use, ...extra })
   // Web fonts / YouTube are external and irrelevant here: block them so runs are fast and offline-safe.
   await context.route(/fonts\.(googleapis|gstatic)\.com|youtube\.com|ytimg\.com/, (route) => route.abort())
   return context
@@ -83,8 +94,9 @@ export async function parentSignIn(page: Page, email: string, password: string):
 }
 
 /**
- * Adds a child. A new parent goes through onboarding steps 1-2; later children use Family ->
- * "Add a child". Either way the page ends on "Link {name}'s device" / the child's Devices page.
+ * Adds a child. A new parent goes through onboarding steps 1-3 (who, the deal, videos); later
+ * children use Family -> "Add a child". Either way the page ends on "Link {name}'s device" / the
+ * child's Devices page.
  */
 export async function addStudent(page: Page, nickname: string): Promise<void> {
   const onboarding = page.getByRole('heading', { name: /who.s going to use minute jar/i })
@@ -96,6 +108,9 @@ export async function addStudent(page: Page, nickname: string): Promise<void> {
     const hours = page.getByRole('switch', { name: /turn on play hours/i })
     if ((await hours.getAttribute('aria-checked')) === 'true') await hours.click()
     await expect(hours).toHaveAttribute('aria-checked', 'false')
+    await page.getByRole('button', { name: /^continue$/i }).click()
+    // Step 3: band videos are already ticked; keep them.
+    await expect(page.getByRole('heading', { name: new RegExp(`pick videos ${nickname} can watch`, 'i') })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: /^continue$/i }).click()
     await expect(page.getByRole('heading', { name: new RegExp(`link ${nickname}.s device`, 'i') })).toBeVisible({ timeout: 15_000 })
     return
@@ -125,14 +140,20 @@ export async function openPairingSheet(page: Page): Promise<string> {
   return `${match[1]}${match[2]}`
 }
 
-/** After the kid device links: the parent sees "Linked: ..." and goes to Today. */
+/**
+ * After the kid device links: the parent sees "Linked: ...". In onboarding, "Continue" leads to
+ * the lock-down step ("Keep {name} inside Minute Jar") and "I've done this" finishes on Today.
+ */
 export async function finishLinking(page: Page): Promise<void> {
   await expect(page.getByText(/^linked:/i).first()).toBeVisible({ timeout: 20_000 })
   const dialog = page.getByRole('dialog')
   if (await dialog.count()) await expect(dialog).toHaveCount(0, { timeout: 10_000 })
-  const go = page.getByRole('button', { name: /^go to today$/i })
-  if (await go.count()) await go.click()
-  else await page.goto('/parent/#today')
+  const next = page.getByRole('button', { name: /^continue$/i })
+  if (await next.count()) {
+    await next.click()
+    await expect(page.getByRole('heading', { name: /inside minute jar/i })).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: /^i.ve done this$/i }).click()
+  } else await page.goto('/parent/#today')
   await expect(page.getByRole('heading', { name: /^today$/i })).toBeVisible({ timeout: 15_000 })
 }
 
@@ -319,9 +340,30 @@ export interface A11yFinding {
   readonly target: string
 }
 
+/**
+ * Waits until the screen holds still: no toast on screen (they fade out on a timer, and axe would measure a
+ * half-transparent one) and no finite animation or transition still running (so contrast is measured on final
+ * colours). Infinite animations (spinners) are ignored. Every wait is bounded, so a stuck animation cannot hang a scan.
+ */
+export async function settleScreen(page: Page): Promise<void> {
+  await page.waitForFunction(() => !document.querySelector('.toast-region .toast'), undefined, { timeout: 10_000 }).catch(() => undefined)
+  await page
+    .waitForFunction(
+      () =>
+        document.getAnimations().every((a) => {
+          if (a.playState !== 'running') return true
+          return a.effect?.getComputedTiming().iterations === Infinity
+        }),
+      undefined,
+      { timeout: 4_000 },
+    )
+    .catch(() => undefined)
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+}
+
 /** Runs axe on the current screen. Callers decide what to do with serious/critical vs. moderate/minor. */
 export async function scanScreen(page: Page, screen: string): Promise<A11yFinding[]> {
-  await page.waitForTimeout(700) // let entry animations settle so contrast is measured on final colours
+  await settleScreen(page)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze()
   return violations.map((v) => ({
     screen,
