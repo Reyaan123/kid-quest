@@ -1,6 +1,9 @@
 # Builds the landing page, student app and parent app, then publishes them to GitHub Pages.
 # Supabase values are public by design (URL + anon key) and come from repository variables;
 # when they are not set the apps run in on-device / demo mode.
+#
+# Deploy is gated: unit tests, edge-function tests, the production build and the bundle budget must all pass.
+# (pgTAP and the browser e2e / axe suites need Docker and run in integration.yml.)
 name: Deploy to GitHub Pages
 
 on:
@@ -20,6 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,11 +31,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - name: Unit tests
+        run: npm test
+      - name: Edge-function tests
+        run: npm run test:functions
+      - name: Build (tsc + vite)
+        run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - name: Bundle budget (150 KB gzip per page)
+        run: npm run budget
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

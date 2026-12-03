@@ -124,6 +124,8 @@ All require a paired device (`not_paired` otherwise).
 
 Call on app start, on focus, on every realtime change, and every 60 s. As a side effect it touches `devices.last_seen`, ends a pause that has run out (logging `pause_ended`) and expires stale requests.
 
+**Rate limit (hardening 2):** at most 120 calls per device per minute (fixed window). The 121st raises `rate_limited` until the minute is up. The app's own pulls (focus, realtime signal, 60 s tick) stay far below this; treat `rate_limited` here like a transport failure (keep the cache, retry on the next tick), never as "not paired" and never as "offline for good".
+
 ```json
 {
   "child": {
@@ -184,6 +186,8 @@ Practice is allowed in every block except bedtime (before/after window, paused a
 
 Returns the new balance in seconds. Send a batch about every 30 s while a video plays or a game is active, and on pause/exit. `p_batch` is a client-generated uuid; a repeated one is ignored (the current balance comes back). At most 120 seconds are taken per call; the jar floors at 0. `p_batch` null is `invalid_input`.
 
+**Rate limit (hardening 2):** at most 120 calls per device per minute. Past that the call raises **`rate_limited` and records nothing**, so the batch must be kept and retried later with the same `p_batch` id (a normal replay of a long offline queue is far below the limit; send the queue oldest first, at most a few batches per second). `rate_limited` from `spend_time` is therefore a *retryable* error, unlike `rate_limited` from `start_quest` / `award_quest`.
+
 - `p_kind`: `video` or `game` (or null). `p_ref`: for `video` an 11-character video id that is currently in the child's `videos`; for `game` `pairs` or `toggle`. Any other combination is ignored: the time is **still spent**, it just does not appear in the activity feed.
 - Spending is never refused. Blocking play (bedtime, pause, window) is the device's job using `play_state`.
 - Play sessions: if the latest `play` event for the same `ref` ended less than 120 s ago, it is extended (`ended_at = now`, `data.seconds += spent`); otherwise a new event starts at `now - spent`. `p_seconds <= 0` creates nothing.
@@ -206,7 +210,7 @@ Cancels the device's own **pending** request. Anything else (other child's, alre
 
 ### 4.7 `pair_device`, `unpair_self` (unchanged)
 
-`pair_device(p_code text, p_label text default 'Tablet') -> uuid | null`: the child id on success, **`null`** for a wrong or expired code (not an error), `rate_limited` after 10 failures an hour. A successful pairing logs `device_linked`. `unpair_self() -> void` removes the device (logs `device_unlinked`).
+`pair_device(p_code text, p_label text default 'Tablet') -> uuid | null`: the child id on success, **`null`** for a wrong or expired code (not an error), `rate_limited` after 10 failures an hour. A successful pairing logs `device_linked`. A child can hold at most **6 devices**: pairing a 7th raises **`too_many_devices`** (the code is not consumed). Pairing a device that is already linked to a *different* family removes it from the old one first, so the old family gets a `device_unlinked` event. `unpair_self() -> void` removes the device (logs `device_unlinked`).
 
 ---
 
@@ -246,7 +250,7 @@ Rows (one JSON object each, newest first, at most 500, `p_days` clamped to 1..12
 
 ### 5.3 `activity_feed(p_child uuid default null, p_day date default null) -> json`
 
-Returns a JSON **array** of events for one child (or all own children when `p_child` is null) on one family-local calendar day (default today), newest first, at most 300. Expires stale requests first. Item shape:
+Returns a JSON **array** of events for one child (or all own children when `p_child` is null) on one family-local calendar day (default today), newest first, at most 300. A day outside 2000-01-01..2100-01-01 (including `-infinity` / `infinity`) returns `[]` immediately (hardening 2). Expires stale requests first. Item shape:
 
 ```json
 {"id": 545, "child_id": "b4b38ee4-...", "nickname": "Maya",
@@ -265,7 +269,7 @@ Returns a JSON **array** of events for one child (or all own children when `p_ch
 
 ### 5.4 `weekly_summary(p_child uuid, p_week_start date) -> json`
 
-`p_week_start` must be a Monday (`invalid_input` otherwise, also when null). Weeks run Monday 00:00 to Monday 00:00 in the family time zone.
+`p_week_start` must be a Monday between 2000-01-03 and 2100-01-01 (`invalid_input` otherwise, also when null, `-infinity`, `infinity` or an absurd year; hardening 2: `-infinity` used to pin a database connection for the whole statement timeout). The top-3 videos break ties by video id in binary (`C` collation) order, which equals JavaScript's default string comparison for ids. Weeks run Monday 00:00 to Monday 00:00 in the family time zone.
 
 ```json
 {
@@ -309,7 +313,7 @@ Returns `{"status": "approved", "granted_minutes": 10, "balance_seconds": 600}` 
 - `p_approve` null: `invalid_input`.
 - Unknown id **or a request of another family**: `not_found` (the two are deliberately indistinguishable).
 - A request that is no longer pending (decided, cancelled, expired, including expired a moment ago): **`not_pending` with `error.details` = the current status** (`approved denied expired cancelled`). The UI shows "This request expired" (or "already answered" for approved/denied) and refreshes. Nothing is granted.
-- Logs a `decision` event. Approved minutes do not count against the daily earning cap.
+- Logs a `decision` event. Approved minutes do not count against the daily earning cap. When the jar clamps at 24 h, the event's `minutes_granted` is the number of minutes that really went in (rounded), not the number approved; the return value and `time_requests.granted_minutes` still show the approved amount (hardening 2).
 
 ### 5.7 `set_pause(p_child uuid, p_mode text) -> json`
 
@@ -317,7 +321,7 @@ Returns `{"status": "approved", "granted_minutes": 10, "balance_seconds": 600}` 
 
 ### 5.8 `add_bonus(p_child uuid, p_minutes int) -> int`
 
-Unchanged except that it now logs a `bonus` event (actor parent). 1..120 minutes (`invalid_input`), returns the new balance in seconds. Bonus minutes do not count against the earning cap.
+Unchanged except that it now logs a `bonus` event (actor parent). 1..120 minutes (`invalid_input`), returns the new balance in seconds. Bonus minutes do not count against the earning cap. The `bonus` event's `minutes` is what actually fitted when the jar clamps at 24 h (hardening 2).
 
 ### 5.9 Existing RPCs (unchanged)
 
@@ -472,9 +476,12 @@ All are raised as `P0001` with `message = code` unless noted.
 | `daily_limit` | `request_time` | Already asked 5 times today (K8.3 limit copy). |
 | `not_found` | `decide_request`, `cancel_request` | No such request (or not yours / not pending for `cancel_request`). |
 | `not_pending` | `decide_request` | The request was already answered, cancelled or expired. `error.details` = current status. |
-| `invalid_timezone` | profile insert/update | Not an IANA zone Postgres knows. |
+| `invalid_timezone` | profile insert/update | Not an IANA zone Postgres knows. Since hardening 2 also the `posix/...` and `right/...` aliases and `Factory`, which Postgres accepts but `Intl.DateTimeFormat` rejects. |
 | `invalid_quest`, `quest_expired`, `too_fast`, `not_assigned` | `award_quest`, `start_quest` | Unchanged. |
-| `rate_limited` | `start_quest`, `award_quest`, `pair_device`, `join_class` | Unchanged. |
+| `rate_limited` | `start_quest`, `award_quest`, `pair_device`, `join_class` | Unchanged. **New (hardening 2):** also `kid_state` and `spend_time` (120 calls per device per minute). From `spend_time` it means "nothing recorded, retry the same batch later". |
+| `too_many_children` | insert into `children` | An owner may have 12 children. "You've reached the limit of 12 children." |
+| `too_many_classes` | insert into `classes` | A teacher may have 20 classes. |
+| `too_many_devices` | `pair_device`, device (re)assignment | A child may have 6 linked devices. "Unlink a device first." |
 | `try_again` | `create_pairing_code` | Unchanged. |
 | `device_accounts_cannot_upgrade` | auth sign-up on a device session | Unchanged. |
 
@@ -504,11 +511,16 @@ Security and correctness decisions made while implementing the spec:
 8. **Lazy expiry** means `decide_request` on an expired request raises `not_pending` (detail `expired`) rather than returning a status; the database change that marks it expired is part of the failed statement and is rolled back, the next read (any RPC listed in 3.5) writes it.
 9. **`sanitizeSettings` / `valid_settings`**: `settings.subjects` is optional, 1..4 distinct values from `math spelling reading patterns`, missing = all four. `src/logic/store.ts` `sanitizeSettings` must keep unknown/absent `subjects` as "all four" and drop invalid values. (Not edited by the backend track.)
 
+10. **Hardening round 2** (`supabase/migrations/20261204000000_hardening2.sql`, tests `08_hardening2.sql`): date inputs of `weekly_summary`, `activity_feed` and `streak_days_at` are bounded; caps of 12 children per owner, 20 classes per teacher, 6 devices per child; `consume_rate` only accepts the buckets `delete-account`, `ingest-material`, `search-materials`, `generate-lesson` (anything else is `invalid_input`); per-device rate limit on `kid_state` and `spend_time` (120 per minute); event ledger records the minutes that actually fitted at the 24 h clamp; re-pairing to another family logs `device_unlinked` for the old one; `purge_expired()` (hourly via pg_cron when the extension exists) does the retention sweeps that used to run inside hot RPCs. Internals: `kid_state` and `spend_time` now delegate to `kid_state_core` / `spend_time_core` (not callable by clients; same signatures and results as before).
+
 What the clients must do:
 
 - **Parent app**: on sign-up, immediately `update profiles set timezone = <Intl zone>` (and again in onboarding step 2). Create a child with `videos` = 8 library videos for the band. Save rules + schedule + word list with plain `update children`. Use `set_pause`, `decide_request`, `add_bonus`; never try to write the jar.
 - **Kid app**: send `p_detail` with every `award_quest` (strip `<` `>`; on `invalid_input` retry once without detail). Send `p_kind`/`p_ref` with every `spend_time` batch. Enforce `play_state` locally (the server never blocks spending). Enforce the schedule offline from the cached `schedule` + `family.timezone`. Treat `pending_request` / `last_request` with `expires_at <= server time` as expired.
 - Both: refetch on realtime signals, focus, and every 60 s.
+- **Kid app (hardening 2)**: treat `rate_limited` from `spend_time` as retryable (keep the batch, same id, retry later); treat it from `kid_state` as a transport failure. Today `PERMANENT_CODES` in `src/shared/backend.ts` lists `rate_limited` as permanent for every call, so a throttled `spend_time` would be dropped.
+- **Parent app (hardening 2)**: friendly copy for `too_many_children`, `too_many_classes`, `too_many_devices` (add them to `PERMANENT_CODES` / `FRIENDLY`). `consume_rate` callers must use one of the four bucket names.
+- **Demo adapter (hardening 2), to keep parity**: the same bounds (`weekly_summary` week range, `activity_feed` day range), the 12 / 20 / 6 caps, the `consume_rate` bucket allow-list, the `valid timezone` rejection of `posix/` / `right/` / `Factory`, ledger `minutes` / `minutes_granted` = what fitted, and the 120 per minute limit on `kid_state` / `spend_time` (optional in the demo).
 
 ---
 
@@ -531,7 +543,7 @@ The demo must behave exactly like the database. Implement with `src/logic/**` pu
 
 ## 13. Local development and testing
 
-- `npx supabase start` (Docker), `npx supabase db reset` (applies every migration), `npx supabase test db` (all pgTAP files; `07_family.sql` is this contract's test, 336 assertions; 562 across all files). The local auth rate limits for anonymous sign-ins and sign-ups are raised to 300 per hour in `supabase/config.jsonc` (local only, applied on `supabase stop` / `start`), so end-to-end runs that create one anonymous device per run do not hit the limit.
+- `npx supabase start` (Docker), `npx supabase db reset` (applies every migration), `npx supabase test db` (all pgTAP files; `07_family.sql` is this contract's test, 336 assertions; `08_hardening2.sql` covers the round-2 hardening, 67 assertions; 629 across all files). The local auth rate limits for anonymous sign-ins and sign-ups are raised to 300 per hour in `supabase/config.jsonc` (local only, applied on `supabase stop` / `start`), so end-to-end runs that create one anonymous device per run do not hit the limit.
 - Edge functions are served by the local stack at `http://127.0.0.1:54321/functions/v1/<name>`; a **new** function directory needs `supabase stop` then `start` before it is served.
 - Manual poking: sign up a throwaway parent with `supabase.auth.signUp`, insert a child, call `create_pairing_code`, then sign a second client in with `signInAnonymously()` and `pair_device`. The same flow, as a script, is what the backend track used for the smoke test (parent + device + both realtime channels).
 - Tests can steer local time without a fake clock: the schedule logic reads the family time zone, so a test sets `profiles.timezone` to a whole-hour `Etc/GMT±n` zone in which "now" is the wanted local hour, and `play_state_at(child, instant)` (an internal function for tests and tools, not callable by clients) evaluates fixed instants.

@@ -31,7 +31,8 @@ export default defineConfig({
     actionTimeout: 10_000,
   },
   projects: [
-    { name: 'iphone-webkit', use: { ...devices['iPhone 15'] } },
+    // WebKit is the slow engine (axe, realtime, 4-digit PIN taps): give assertions and actions more headroom.
+    { name: 'iphone-webkit', use: { ...devices['iPhone 15'], actionTimeout: 20_000 }, expect: { timeout: 20_000 } },
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {

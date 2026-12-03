@@ -47,6 +47,7 @@ spend_batches, rate_events, ai_usage, ai_global_usage                        -- 
 time_requests(id uuid, child_id, minutes in (5,10,15), reason (5 fixed values),
               status pending|approved|denied|expired|cancelled, granted_minutes, created_at,
               expires_at (+10 min), decided_at, decided_by)  -- one pending per child (partial unique index)
+device_rate(user_id → auth.users, bucket, window_start, n)  -- per-device fixed-window counters behind the kid_state / spend_time rate limit (RPC only)
 activity_events(id bigserial, child_id, at, ended_at, kind, actor child|parent|system, actor_id, data jsonb ≤1500 bytes)
               -- kinds: practice play bonus request decision pause resume pause_ended rules words device_linked device_unlinked
 ```
@@ -99,6 +100,10 @@ Full argument/return/error detail with examples is in **`docs/overhaul/API.md`**
 | `class_roster(p_class)` | class teacher | nicknames of members |
 | `consume_ai_call`, `consume_rate`, `replace_material_chunks`, `match_material_chunks` | as before | unchanged |
 
+Limits (hardening 2, `20261204000000_hardening2.sql`): 12 children per owner (`too_many_children`), 20 classes per teacher (`too_many_classes`), 6 devices per child (`too_many_devices`), enforced by `before insert` triggers under an advisory lock; word list ≤30 words, videos ≤60 (CHECK constraints); `kid_state` and `spend_time` allow 120 calls per device per minute (`rate_limited`); date arguments of `weekly_summary`, `activity_feed`, `streak_days_at` are bounded so no request can scan an unbounded range (a week is at most 14 days of data, insights 28); `consume_rate` only knows its four bucket names. `purge_expired()` (hourly via pg_cron when available, otherwise the same deletes run inline in the hot RPCs) is the retention sweep.
+
+Threat model of the economy (finding 13): the server decides **when** time may be earned (quest token, 3 s per question floor, daily cap on the family-local day, bedtime) but it does not know the answers: questions are generated on the device, so `award_quest` trusts the reported score (checked only for self-consistency with `p_detail`). A child with developer tools can therefore claim a pass for any set, up to the daily cap, every day. This is accepted for the target audience (a parent hands the device over, the cap bounds the damage, the parent sees every set with per-question detail in the activity feed). Hard server-side grading would need the answer key or a seed stored with the token; it is not planned.
+
 Triggers: `children_audit` (rules / words / direct pause changes → `activity_events`), `devices_after_delete` (`device_unlinked`), `profiles_validate_tz`, `children_updated_at`, `block_device_upgrade`.
 
 Realtime publication `supabase_realtime`: `children`, `time_requests`, `activity_events`, `devices`. The parent app subscribes to all four (devices: INSERT and DELETE only); the kid app subscribes to its `children` row and its `time_requests`. Both re-pull their read model on change, on focus and every 60 s. Subscriptions are signals only (DELETE payloads carry just the key; expiry is lazy and never pushed).
@@ -113,6 +118,35 @@ Realtime publication `supabase_realtime`: `children`, `time_requests`, `activity
 ## Client backend module (`src/shared/backend.ts`, `src/shared/api/*`)
 
 One small typed wrapper around `@supabase/supabase-js` used by both apps; UI code receives a `ParentApi` / `KidApi` (live or demo) and never imports supabase-js. `isConfigured()` is false when env vars are missing. Errors are returned as `{ ok: false, error: string, code }` with friendly text; never thrown into UI code.
+
+## Service worker and updates (`public/sw.js`, `public/sw-register.js`, `scripts/build/swPlugin.mjs`)
+
+One worker and one scope (the site root) serve both apps. The Vite plugin lists every emitted file (HTML shells for `/`, `/kid/` and `/parent/`, hashed js/css, fonts, icons, manifests), hashes them into a **build id** and writes it, the list and a build timestamp into `dist/sw.js`, plus `dist/version.json` (`{build, builtAt, kill}`).
+
+- **Install**: fetch the whole list (bypassing the HTTP cache) into `minutejar-<builtAt>-<build>`; one failed file fails the install and removes the half-filled cache, so the previous worker keeps serving. The first offline launch therefore works.
+- **Navigations**: network first with a 3 s timeout, then the cached page, then the app shell of the right app (`/kid/` → kid, `/parent/` → parent, else landing).
+- **Assets**: stale-while-revalidate; hashed `/assets/*` files are content-addressed and are served straight from cache.
+- **Never handled** (go to the network untouched): cross-origin (Supabase, YouTube, CDNs), non-GET, `Range`, any request with an `Authorization` header, `/rest|auth|realtime|functions|storage|graphql/v1/` paths, `sw.js` and `version.json`.
+- **Update path**: a new worker installs, skips waiting, claims clients, keeps the previous build's cache for one generation (pages still open need their lazy chunks) and posts `{type: 'mj:sw-activated', build}`. `sw-register.js` turns that into `window.minuteJarSw.updateReady` and a `mj:sw-update` event, and re-checks on focus, on reconnect and hourly. The app reloads at an idle moment of its choice (`minuteJarSw.applyUpdate()`), never mid-video or mid-set.
+- **Kill switch**: deploy with `SW_KILL=1` (or put `"kill": true` in `version.json`): every installed worker unregisters itself, deletes all `minutejar-*` caches and asks the pages to reload once. A broken deploy cannot brick an installed app: precache failures leave the old worker in charge, navigations are network first, and a fixed `sw.js` replaces a bad one on the next online visit.
+- Tests: `tests/e2e/sw.spec.ts` (offline first launch, update, prune, failed install, kill switch, no-cache rules, slow network).
+
+### Wiring the worker into the apps (app engineers)
+
+The kid app already registers `../sw.js` itself (`registerServiceWorker` in `src/kid/main.ts`). The grown-ups app does not, so an installed "MJ Parents" cannot cold-start offline. To wire both apps to the same helper (it registers, re-checks on focus / reconnect / hourly and raises `mj:sw-update`):
+
+1. `kid/index.html` and `parent/index.html`, before `</head>`: `<script src="../sw-register.js" defer></script>` (then delete `registerServiceWorker()` from `src/kid/main.ts`; registering the same URL twice is harmless but redundant).
+2. `parent/index.html`: `<link rel="manifest" href="../manifest-parent.webmanifest" />` (the file exists: name "MJ Parents", `scope` and `start_url` `./parent/`). A parent-specific `apple-touch-icon` still needs artwork; `icon-180.png` is the fallback.
+3. In each app's idle hook (the kid app: the Learn screen with no sheet open; the parent app: any route change): `if (window.minuteJarSw?.updateReady) window.minuteJarSw.applyUpdate()`. Add `declare global { interface Window { minuteJarSw?: { updateReady: boolean; check(): Promise<void>; applyUpdate(): void } } }` where it is used.
+
+### Pending: lazy-loading the backends (bundle budget)
+
+`/kid/` is 168 KB and `/parent/` 157 KB gzipped against the 150 KB budget because `src/shared/backend.ts` statically imports both `@supabase/supabase-js` (58 KB) and `./demo` (20 KB), and `src/kid/state.ts` pulls the question generator (25 KB) in just to call `sanitizeLessons`. `supabase()` is synchronous and returns the client, so it cannot lazy-load without an API change, which the backend track deliberately did not make. The change needed:
+
+- `backend.ts`: add `export async function initBackend(config = readConfig()): Promise<void>` that does `await import('./demo')` (demo mode) or `await import('@supabase/supabase-js')` (live mode) once and stores the module-level client factory; keep `supabase()`, `rpc()`, `attempt()`, `callFunction()`, `isConfigured()`, `isDemo()`, `demoInfo()` synchronous with the same signatures (they return null / a not-connected error before `initBackend` resolves). `demoInfo()` and `demoFamily()` need the demo module, so they move behind the same init.
+- `src/kid/main.ts` and `src/parent/main.ts`: `await initBackend()` before mounting (it is one network round trip for a chunk that the service worker precaches).
+- `src/logic/lessons.ts`: move `sanitizeQuestion` / `sanitizeLessons` (lines 146-190) into `src/logic/lessonSanitize.ts` and import that from `src/kid/state.ts` and `src/logic/store.ts`, so the generator and name lists stay out of the kid boot.
+- Expected result (critique measurement): `/kid/` about 124 KB live / 85 KB demo, `/parent/` about 137 / 99.
 
 ## Env and deployment
 

@@ -2,9 +2,14 @@
  * Thin typed wrapper around Supabase used by both apps (see docs/ARCHITECTURE.md).
  * UI code never sees thrown errors: every call returns Result<T>.
  */
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Question, Settings, Video } from '../logic/types'
-import { demoClient, demoFamily, resetDemo, useDemoChild } from './demo'
+type DemoModule = typeof import('./demo')
+type CreateClient = typeof import('@supabase/supabase-js').createClient
+
+/** Loaded by initBackend(): the demo backend or the supabase-js factory (kept out of the first download). */
+let demoMod: DemoModule | null = null
+let createClientFn: CreateClient | null = null
 
 /**
  * `code` is set when the server answered with one of the contract's coded errors; `details` carries the extra
@@ -188,6 +193,24 @@ export interface DemoInfo {
   readonly useChild: (childId: string) => Promise<boolean>
 }
 
+/**
+ * Load the backend the page needs (the in-browser demo or supabase-js) before the app mounts.
+ * Both apps `await initBackend()` first; until it resolves, supabase() returns null and demoInfo() null.
+ */
+export async function initBackend(config: BackendConfig = readConfig()): Promise<void> {
+  if (isDemo(config)) {
+    demoMod ??= await import('./demo')
+    return
+  }
+  if (hasBackend(config) && !createClientFn) createClientFn = (await import('@supabase/supabase-js')).createClient
+}
+
+/** True once initBackend() has loaded what this page needs. */
+export function backendReady(config: BackendConfig = readConfig()): boolean {
+  if (isDemo(config)) return demoMod !== null
+  return !hasBackend(config) || createClientFn !== null
+}
+
 export const DEMO_TIP = 'Demo tip: open the parent app in another tab to answer.'
 
 function exitDemo(config: BackendConfig): void {
@@ -209,9 +232,10 @@ const demoApp = (): 'grownup' | 'kid' => (authStorageKey() === 'kidquest.auth.gr
 
 /** Demo details for the strip, or null when the real backend is in use. */
 export function demoInfo(config: BackendConfig = readConfig()): DemoInfo | null {
-  if (!isDemo(config)) return null
+  if (!isDemo(config) || !demoMod) return null
+  const demo = demoMod
   const app = demoApp() === 'grownup' ? 'parent' : 'kid'
-  const family = demoFamily()
+  const family = demo.demoFamily()
   const child = family.children.find((c) => c.id === family.kidChildId) ?? null
   const text = app === 'parent'
     ? 'Demo · Sample family, saved only in this browser'
@@ -226,9 +250,9 @@ export function demoInfo(config: BackendConfig = readConfig()): DemoInfo | null 
     childName: child?.nickname ?? null,
     tip: DEMO_TIP,
     canExit: hasBackend(config),
-    reset: () => resetDemo(),
+    reset: () => demo.resetDemo(),
     exit: () => exitDemo(config),
-    useChild: (childId) => useDemoChild(childId),
+    useChild: (childId) => demo.useDemoChild(childId),
   }
 }
 
@@ -241,9 +265,9 @@ export function authStorageKey(pathname: string = typeof location === 'undefined
 
 /** The shared Supabase client: the in-browser demo client in demo mode (see isDemo), else the real one. */
 export function supabase(config: BackendConfig = readConfig()): SupabaseClient | null {
-  if (isDemo(config)) return demoClient(demoApp())
-  if (!hasBackend(config)) return null
-  client ??= createClient(config.url as string, config.anonKey as string, {
+  if (isDemo(config)) return demoMod ? demoMod.demoClient(demoApp()) : null
+  if (!hasBackend(config) || !createClientFn) return null
+  client ??= createClientFn(config.url as string, config.anonKey as string, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: authStorageKey() },
   })
   return client

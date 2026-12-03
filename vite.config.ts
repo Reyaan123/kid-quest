@@ -1,10 +1,12 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
+import { swPrecachePlugin } from './scripts/build/swPlugin.mjs'
 
 const root = import.meta.dirname
 
 export default defineConfig({
   base: './',
+  plugins: [swPrecachePlugin()],
   build: {
     rollupOptions: {
       input: {

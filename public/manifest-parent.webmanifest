@@ -1,0 +1,17 @@
+{
+  "name": "Minute Jar for grown-ups",
+  "short_name": "MJ Parents",
+  "description": "See today's jar, answer requests for more time and set the rules.",
+  "id": "./parent/",
+  "start_url": "./parent/",
+  "scope": "./parent/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F2F2F7",
+  "theme_color": "#F2F2F7",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

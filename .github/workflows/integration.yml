@@ -1,0 +1,59 @@
+# Docker-backed checks: the database tests (pgTAP) and the browser suites (flows, service worker, axe).
+# Non-blocking: it does not gate the Pages deploy (they need a local Supabase stack, which is the slow and
+# occasionally flaky part), but a red run here means a real regression, so look at it before merging.
+name: Integration (database + browser)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Start the local Supabase stack
+        run: npx supabase start -x studio,imgproxy,vector,logflare,mailpit
+
+      - name: Database tests (pgTAP)
+        run: npx supabase test db
+
+      - name: Point the apps at the local stack
+        run: |
+          npx supabase status -o json > status.json
+          node -e "const s=require('./status.json'); require('fs').writeFileSync('.env.local', 'VITE_SUPABASE_URL='+s.API_URL+'\nVITE_SUPABASE_ANON_KEY='+s.ANON_KEY+'\n')"
+
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: End-to-end flows and service worker tests
+        run: npm run e2e
+
+      - name: Accessibility (axe)
+        run: npm run a11y
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

@@ -25,7 +25,8 @@ Config: `playwright.config.ts`. Projects: `iphone-webkit` (primary, iPhone 15 on
 | `npm run e2e:iphone` | same, iPhone/WebKit only |
 | `npx playwright test --grep @core` | only the core flows |
 | `npx playwright test --grep @negative` | only the negative cases |
-| `npm run a11y` | the axe tour on both projects |
+| `npm run a11y` | the axe tour on both projects (one test per screen, run in order; a serious/critical finding fails only its screen) |
+| `npx playwright test tests/e2e/sw.spec.ts --project=desktop-chromium` | the service worker suite (also part of `npm run e2e`; Chromium only) |
 
 Flows (`tests/e2e/flows.spec.ts`):
 
@@ -56,3 +57,12 @@ Specs and helpers select by accessible role, name, label or visible text, never 
 ## Bundle budget
 
 `scripts/bench/budget.mjs` reads each `dist/**/index.html`, collects the scripts, stylesheets and module preloads it references, follows static `import` chains through shared chunks, gzips each file (level 9) and fails when a page's JS+CSS total exceeds 150 KB (`BUDGET_KB`). Sizes are shown in KiB (1024 bytes).
+
+Also in `npm run e2e`:
+
+5. `tests/e2e/sw.spec.ts` runs the real `public/sw.js` against a tiny generated site: offline first launch, update takeover and pruning, a failed install never activating, the kill switch, nothing sensitive cached, the 3 s navigation timeout.
+6. `tests/e2e/requests.spec.ts` (P4 / K8): ask, approve, deny, two grown-up tabs racing. The "Play hub unlocks at once after Keep playing" test is a `test.fixme` until the kid app fix lands; run it with `E2E_KID_FIX=1`.
+
+## CI
+
+`.github/workflows/pages.yml` deploys only when unit tests, edge-function tests, the production build and `npm run budget` pass. `.github/workflows/integration.yml` (non-blocking) starts the local Supabase stack on ubuntu and runs pgTAP, the e2e suites and the axe tour.

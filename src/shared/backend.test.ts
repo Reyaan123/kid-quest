@@ -1,9 +1,22 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fakeDb = { rpc: vi.fn() }
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => fakeDb }))
 
-import { attempt, codeOf, demoInfo, friendlyError, isConfigured, isDemo, rpc, supabase } from './backend'
+import { attempt, backendReady, codeOf, demoInfo, friendlyError, initBackend, isConfigured, isDemo, rpc, supabase } from './backend'
+
+// The apps await initBackend() before mounting; load both backends once for these tests.
+beforeAll(async () => {
+  await initBackend({})
+  await initBackend({ url: 'http://localhost:54321', anonKey: 'anon' })
+})
+
+describe('initBackend', () => {
+  it('reports ready once the needed backend is loaded', () => {
+    expect(backendReady({})).toBe(true)
+    expect(backendReady({ url: 'http://localhost:54321', anonKey: 'anon' })).toBe(true)
+  })
+})
 
 describe('codeOf', () => {
   it('finds coded business errors in raw and friendly text', () => {

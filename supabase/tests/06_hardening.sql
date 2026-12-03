@@ -138,11 +138,11 @@ select is((select count(*)::int from information_schema.role_table_grants
           0, 'L6: authenticated has no truncate/trigger/references on public tables');
 
 -- M4: rate buckets and the global AI cap
-select is(public.consume_rate('t', 2, interval '1 hour'), true, 'M4: first event is allowed');
-select is(public.consume_rate('t', 2, interval '1 hour'), true, 'M4: second event is allowed');
-select is(public.consume_rate('t', 2, interval '1 hour'), false, 'M4: third event is refused');
-select is(public.consume_rate('other', 2, interval '1 hour'), true, 'M4: buckets are independent');
-select throws_ok($$select public.consume_rate('t', 0, interval '1 hour')$$, 'P0001', 'invalid_input', 'M4: limit must be positive');
+select is(public.consume_rate('ingest-material', 2, interval '1 hour'), true, 'M4: first event is allowed');
+select is(public.consume_rate('ingest-material', 2, interval '1 hour'), true, 'M4: second event is allowed');
+select is(public.consume_rate('ingest-material', 2, interval '1 hour'), false, 'M4: third event is refused');
+select is(public.consume_rate('search-materials', 2, interval '1 hour'), true, 'M4: buckets are independent');
+select throws_ok($$select public.consume_rate('ingest-material', 0, interval '1 hour')$$, 'P0001', 'invalid_input', 'M4: limit must be positive');
 select throws_ok($$select * from public.rate_events$$, '42501', null, 'M4: rate_events is closed to clients');
 
 select is(public.consume_ai_call(5, 2), true, 'M4: AI call 1 within the global cap');
