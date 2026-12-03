@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { html } from '../dom'
 import { button, setBusy } from './button'
 import { bindChipToggles, bindRadioGroup, bindSwitch, chipToggles, segmented, switchRow } from './controls'
-import { bindCodeInput, bindStepper, bindTextareaCounter, stepper, textareaField } from './forms'
+import { bindCodeInput, bindDeferredErrors, bindStepper, bindTextareaCounter, stepper, textareaField, textField } from './forms'
 import { jar } from './jar'
 import { animateJar, jarChip, updateJarChip } from './jarMotion'
 import { answerChoices, bindChoices, markAnswer, showFeedback } from './quiz'
@@ -256,5 +256,20 @@ describe('request card behaviour', () => {
     await vi.runAllTimersAsync()
     await done
     expect(card.isConnected).toBe(false)
+  })
+})
+
+describe('deferred errors', () => {
+  it('hides an error until the field is left, then keeps it after a re-render', async () => {
+    const form = mount(`<form>${textField({ id: 'em', label: 'Email', error: 'Enter a full email.' })}</form>`)
+    bindDeferredErrors(form)
+    const field = form.querySelector('.field') as HTMLElement
+    expect(form.hasAttribute('data-defer-errors')).toBe(true)
+    expect(field.hasAttribute('data-touched')).toBe(false)
+    field.querySelector('input')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    expect(field.hasAttribute('data-touched')).toBe(true)
+    form.innerHTML = textField({ id: 'em', label: 'Email', error: 'Enter a full email.' })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(form.querySelector('.field')?.hasAttribute('data-touched')).toBe(true)
   })
 })

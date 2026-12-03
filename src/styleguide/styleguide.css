@@ -15,8 +15,10 @@
   align-items: center;
   gap: var(--s-3) var(--s-6);
   padding: max(var(--s-3), var(--safe-top)) max(var(--gutter), var(--safe-right)) var(--s-3) max(var(--gutter), var(--safe-left));
-  background: var(--bg);
-  border-bottom: var(--b-1);
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 var(--hairline) 0 var(--line);
 }
 
 .sg-top__brand {
@@ -40,7 +42,7 @@
 }
 
 .sg-top__control .segmented {
-  min-width: 200px;
+  min-width: 220px;
 }
 
 .sg-body {
@@ -88,7 +90,7 @@
   padding: var(--s-1) 0;
   color: var(--ink-2);
   text-decoration: none;
-  font: var(--p-small);
+  font: var(--ios-subheadline);
 }
 
 .sg-toc a:hover {
@@ -97,7 +99,6 @@
 
 .sg-section {
   padding-top: var(--s-8);
-  border-top: var(--b-1);
   scroll-margin-top: var(--s-10);
 }
 
@@ -107,14 +108,13 @@
 }
 
 .sg-section > h2 {
-  font: var(--p-title);
-  letter-spacing: var(--tracking-tight);
+  font: var(--ios-large-title);
 }
 
 .sg-section > .sg-lede {
   margin-top: var(--s-2);
   color: var(--ink-2);
-  font: var(--p-body);
+  font: var(--ios-body);
 }
 
 .sg-sub {
@@ -122,7 +122,7 @@
 }
 
 .sg-sub > h3 {
-  font: var(--p-h3);
+  font: var(--ios-title3);
   margin-bottom: var(--s-3);
 }
 
@@ -159,8 +159,8 @@
 
 .sg-demo figcaption,
 .sg-caption {
-  font: var(--p-label);
-  color: var(--ink-3);
+  font: var(--ios-footnote);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -175,8 +175,8 @@
 .sg-swatch__chip {
   width: var(--s-8);
   height: var(--s-8);
-  border-radius: var(--r-sm);
-  border: var(--b-1);
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
   flex-shrink: 0;
 }
 
@@ -191,15 +191,19 @@
 }
 
 .sg-swatch__hex {
-  font: var(--p-small);
+  font: var(--ios-footnote);
   font-family: var(--font-mono);
   color: var(--ink-2);
+}
+
+.sg-swatch .t-small {
+  font: var(--ios-footnote);
 }
 
 /* Contrast table */
 .sg-table {
   width: 100%;
-  font: var(--p-small);
+  font: var(--ios-subheadline);
   font-variant-numeric: tabular-nums;
 }
 
@@ -212,7 +216,7 @@
 }
 
 .sg-table th {
-  font: var(--p-label);
+  font: var(--ios-footnote);
   color: var(--ink-2);
 }
 
@@ -227,7 +231,7 @@
   height: var(--s-7);
   padding: 0 var(--s-2);
   border-radius: var(--r-sm);
-  border: var(--b-1);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
   font: var(--p-small-strong);
 }
 
@@ -265,7 +269,6 @@
   width: var(--s-10);
   height: var(--s-9);
   background: var(--surface);
-  border: var(--b-2);
 }
 
 .sg-elev {
@@ -278,7 +281,7 @@
 /* Frames that hold fixed-position components (tab bars) inline */
 .sg-frame {
   position: relative;
-  border: var(--b-1);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
   border-radius: var(--r-lg);
   background: var(--bg);
   overflow: hidden;
@@ -326,7 +329,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: var(--p-small);
+  font: var(--ios-footnote);
   color: var(--ink-2);
   min-height: var(--s-7);
 }
@@ -344,12 +347,22 @@
 
 .sg-prompt {
   font: var(--k-prompt);
-  letter-spacing: var(--tracking-tight);
-  margin-bottom: var(--s-6);
+  margin-bottom: var(--s-4);
 }
 
 [data-kid-preview] {
-  --tabbar-h: 64px;
+  --tabbar-h: 60px;
+}
+
+.sg-frame .nav-inline {
+  display: none;
+}
+
+/* Swatches: two or three columns from 768 px so the token list is not one long column. */
+@media (min-width: 768px) {
+  .sg-grid--swatch {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .sg-demo__stage--col > .btn:not(.btn--block),

@@ -1,6 +1,7 @@
 /**
- * DESIGN 13.17 The time jar (signature component), the jar chip and the logo glyph.
- * Geometry is defined once in 160 x 200 units and scaled by width (aspect 4:5).
+ * The time jar (signature component), the jar chip glyph and the logo glyph.
+ * Design v2 draws the jar as an activity ring (see jarSvg); the v1 vessel geometry below
+ * (BODY, innerWallX, scaleMarks) is kept for compatibility only.
  */
 import { esc } from '../dom'
 import { attrs, cx, uid } from './attrs'
@@ -63,42 +64,38 @@ export function scaleMarks(cap: number): number[] {
   return ys
 }
 
-function fillY(level: number): number {
-  return BOTTOM - level * BODY.h
+/** Ring geometry (100 x 100 viewBox). Stroke is thicker on the small sizes so it reads at 28 px. */
+const RING_STROKE: Record<JarSize, number> = { home: 12, results: 10, compact: 16 }
+
+export function ringRadius(stroke: number): number {
+  return 50 - stroke / 2
 }
 
-/** The jar SVG. Fill and edge carry data-jar-fill / data-jar-edge so animateJar can drive them. */
+/** stroke-dasharray for a level on a pathLength="100" circle. */
+export function ringDash(level: number): string {
+  const l = Math.min(1, Math.max(0, level)) * 100
+  return `${l.toFixed(2)} 100`
+}
+
+/**
+ * The jar, drawn as an activity ring: an amber arc that fills clockwise from 12 o'clock as minutes
+ * are saved, on a soft amber track. The arc carries data-jar-fill so animateJar can drive it.
+ * (v1 drew a vessel; innerWallX / scaleMarks remain for that geometry but are no longer drawn.)
+ */
 export function jarSvg(o: JarOptions): string {
   const size = o.size ?? 'home'
-  const compact = size === 'compact'
-  const stroke = compact ? 8 : 3
+  const stroke = RING_STROKE[size]
+  const r = ringRadius(stroke)
   const level = o.level ?? jarLevel(o.balance, o.cap)
-  const clip = uid('jar-clip')
-  const y = fillY(level)
-  const lid = compact
-    ? `<rect x="28" y="2" width="104" height="16" rx="5" fill="var(--ink)"/>`
-    : `<rect x="28" y="0" width="104" height="18" rx="5" fill="var(--ink)"/>`
-  const marks = compact
-    ? ''
-    : scaleMarks(o.cap)
-        .map((my) => {
-          const x2 = innerWallX(my)
-          return `<line x1="${(x2 - 10).toFixed(2)}" y1="${my.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${my.toFixed(2)}" stroke="var(--line-strong)" stroke-width="1.5"/>`
-        })
-        .join('')
-  const body = `x="${BODY.x}" y="${BODY.y}" width="${BODY.w}" height="${BODY.h}" rx="${BODY.r}"`
+  const grad = uid('jar-grad')
   const show = level > 0 ? '' : ' visibility="hidden"'
   return (
-    `<svg class="jar__svg" viewBox="0 0 160 200" role="img" aria-label="${esc(jarLabel(o.balance, o.cap, o.withCap))}">` +
-    `<defs><clipPath id="${clip}"><rect ${body}/></clipPath></defs>` +
-    `<rect ${body} fill="var(--surface)"/>` +
-    `<g clip-path="url(#${clip})">` +
-    `<rect data-jar-fill x="0" y="${y.toFixed(2)}" width="160" height="${(BOTTOM - y + 4).toFixed(2)}" fill="var(--jar)"${show}/>` +
-    `<line data-jar-edge x1="0" y1="${y.toFixed(2)}" x2="160" y2="${y.toFixed(2)}" stroke="var(--jar-edge)" stroke-width="${compact ? 6 : 2}"${show}/>` +
-    `</g>` +
-    marks +
-    `<rect ${body} fill="none" stroke="var(--ink)" stroke-width="${stroke}"/>` +
-    lid +
+    `<svg class="jar__svg" viewBox="0 0 100 100" role="img" aria-label="${esc(jarLabel(o.balance, o.cap, o.withCap))}">` +
+    `<defs><linearGradient id="${grad}" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" style="stop-color:var(--jar-light)"/><stop offset="1" style="stop-color:var(--jar)"/></linearGradient></defs>` +
+    `<circle class="jar__track" cx="50" cy="50" r="${r}" fill="none" stroke="var(--jar-track)" stroke-width="${stroke}"/>` +
+    `<circle data-jar-fill class="jar__arc" cx="50" cy="50" r="${r}" fill="none" stroke="url(#${grad})" stroke-width="${stroke}" ` +
+    `stroke-linecap="round" pathLength="100" stroke-dasharray="${ringDash(level)}" transform="rotate(-90 50 50)"${show}/>` +
     `</svg>`
   )
 }
@@ -118,7 +115,11 @@ export interface JarBlockOptions extends JarOptions {
   seconds?: number
 }
 
-/** Jar + overflow tag + readout, wrapped in .jar. */
+/**
+ * Ring + readout + overflow tag, wrapped in .jar.
+ * beside (home): ring left, big number + "minutes" right. below (results): number centred inside
+ * the ring. none (compact): ring only.
+ */
 export function jar(o: JarBlockOptions): string {
   const size = o.size ?? 'home'
   const extra = jarOverflow(o.balance, o.cap)
@@ -129,31 +130,30 @@ export function jar(o: JarBlockOptions): string {
     readoutKind === 'none'
       ? ''
       : `<div class="jar__readout" aria-hidden="true"><span class="jar__number" data-jar-number>${esc(jarNumber(secs))}</span><span class="jar__unit">minutes</span></div>`
-  return `<div${attrs({ class: cx('jar', `jar--${size}`, `jar--readout-${readoutKind}`) })}><div class="jar__figure">${tag}${jarSvg(o)}</div>${readout}</div>`
+  const inside = readoutKind === 'below' ? readout : ''
+  const beside = readoutKind === 'beside' ? `<div class="jar__side">${readout}${tag}</div>` : ''
+  const under = readoutKind === 'beside' ? '' : tag
+  return `<div${attrs({ class: cx('jar', `jar--${size}`, `jar--readout-${readoutKind}`) })}><div class="jar__figure">${jarSvg(o)}${inside}</div>${beside}${under}</div>`
 }
 
-/** Logo glyph (24 grid, DESIGN 1.3) at a given level; used by the wordmark and the jar chip. */
-export function jarGlyph(level = 0.5625, size = 24): string {
-  const clip = uid('mj-body')
-  const y = 22 - Math.min(1, Math.max(0, level)) * 16
+/** Logo glyph (24 grid): the ring at a given level; used by the wordmark and the jar chip. */
+export function jarGlyph(level = 0.7, size = 24): string {
+  const l = Math.min(1, Math.max(0, level))
   const fill =
-    level > 0
-      ? `<rect data-glyph-fill x="4" y="${y.toFixed(2)}" width="16" height="${(22 - y).toFixed(2)}" fill="var(--jar)" clip-path="url(#${clip})"/>` +
-        `<line data-glyph-edge x1="4" y1="${y.toFixed(2)}" x2="20" y2="${y.toFixed(2)}" stroke="var(--jar-edge)" stroke-width="1.5" clip-path="url(#${clip})"/>`
+    l > 0
+      ? `<circle data-glyph-fill cx="12" cy="12" r="8.5" fill="none" stroke="var(--jar)" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="${ringDash(l)}" transform="rotate(-90 12 12)"/>`
       : ''
   return (
     `<svg class="jar-glyph" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false">` +
-    `<defs><clipPath id="${clip}"><rect x="4" y="6" width="16" height="16" rx="4"/></clipPath></defs>` +
-    `${fill}<rect x="4" y="6" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>` +
-    `<rect x="6" y="2" width="12" height="3" rx="1" fill="currentColor"/></svg>`
+    `<circle cx="12" cy="12" r="8.5" fill="none" stroke="var(--jar-track)" stroke-width="3.5"/>${fill}</svg>`
   )
 }
 
-/** Wordmark: glyph + "Minute Jar" (800, -0.01em). Glyph height = cap height x 1.3. */
+/** Wordmark: ring glyph + "Minute Jar" (700, -0.01em). */
 export function wordmark(opts: { size?: number; href?: string } = {}): string {
   const glyph = opts.size ?? 24
   const text = `<span class="wordmark__text" style="--wordmark-size:${(glyph / 1.3 / 0.7 / 16).toFixed(3)}rem">Minute Jar</span>`
-  const inner = `${jarGlyph(0.5625, glyph)}${text}`
+  const inner = `${jarGlyph(0.7, glyph)}${text}`
   return opts.href !== undefined
     ? `<a${attrs({ class: 'wordmark', href: opts.href })}>${inner}</a>`
     : `<span class="wordmark">${inner}</span>`

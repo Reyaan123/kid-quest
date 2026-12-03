@@ -1,17 +1,24 @@
-/* DESIGN 13.6 Chip, 13.10 Stat, 13.11 Progress, 13.16 Monogram, 13.24 Streak, 13.25 badge, 13.27 Code */
+/* Chips, badge, status, monogram, stats, progress, streak, code display, wordmark (Design v2). */
 
+/* Static chip: a small capsule. */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
   height: var(--chip-h);
   padding: 0 var(--chip-px);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-full);
   font: var(--chip-font);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  background: var(--sunken);
+  background: var(--fill);
   color: var(--ink-2);
+}
+
+.chip > .icon {
+  width: 14px;
+  height: 14px;
+  margin-left: -2px;
 }
 
 .chip--minutes {
@@ -29,16 +36,16 @@
   color: var(--danger);
 }
 
-/* Count badge (tab bar): 18 px danger circle, white count */
+/* Count badge (tab bar): iOS red badge, white count */
 .badge {
   display: inline-grid;
   place-items: center;
   min-width: var(--badge);
   height: var(--badge);
-  padding: 0 var(--s-1);
+  padding: 0 5px;
   border-radius: var(--r-full);
-  background: var(--danger);
-  color: var(--on-status);
+  background: var(--danger-fill);
+  color: #ffffff;
   font: var(--t-badge);
   font-variant-numeric: tabular-nums;
 }
@@ -47,7 +54,7 @@
 .status {
   display: inline-flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 6px;
   font: var(--small-font);
   color: var(--ink-2);
 }
@@ -57,19 +64,19 @@
   width: var(--dot);
   height: var(--dot);
   border-radius: var(--r-full);
-  background: var(--line-strong);
+  background: var(--ink-4);
   flex-shrink: 0;
 }
 
 .status--online::before {
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 .status--practising::before {
-  background: var(--primary);
+  background: var(--primary-fill);
 }
 
-/* Monogram */
+/* Monogram (Contacts style, solid identity colour) */
 .monogram {
   --size: 40px;
   display: inline-grid;
@@ -79,9 +86,9 @@
   border-radius: var(--r-full);
   background: var(--avatar, var(--avatar-blue));
   color: var(--on-avatar);
-  font-family: var(--font-sans);
-  font-weight: 700;
-  font-size: calc(var(--size) * 0.45);
+  font-family: var(--font-rounded);
+  font-weight: 600;
+  font-size: calc(var(--size) * 0.44);
   line-height: 1;
   flex-shrink: 0;
   -webkit-user-select: none;
@@ -117,69 +124,72 @@
   --avatar: var(--avatar-red);
 }
 
-/* Stats */
+/* Stats (Fitness summary style): footnote label, rounded tabular value that never wraps,
+   optional smaller unit ("40" + "/ 60 min"). */
 .stat {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
 .stat__label {
-  font: var(--p-label);
-  color: var(--ink-3);
+  font: var(--ios-footnote);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stat__value {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
   font: var(--p-stat);
-  letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   white-space: nowrap;
 }
 
+.stat__unit {
+  font: var(--ios-subheadline);
+  font-weight: 600;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .stat__sub {
-  font: var(--p-small);
+  font: var(--ios-footnote);
   color: var(--ink-2);
 }
 
 .stat-row {
-  display: flex;
-  align-items: stretch;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--s-4);
   width: 100%;
   container-type: inline-size;
 }
 
-.stat-row > .stat {
-  flex: 1 1 0;
-}
-
-/* Narrow rows (three stats inside a phone panel): values drop to the h3 size so they never wrap. */
-@container (max-width: 420px) {
+/* Narrow rows (three stats inside a phone card): values step down so they never wrap. */
+@container (max-width: 380px) {
   .stat-row .stat__value {
-    font: var(--p-h3);
+    font: var(--p-stat-sm);
     font-variant-numeric: tabular-nums;
   }
-  .stat-row > .stat {
-    padding: 0 var(--s-3);
+  .stat-row .stat__unit {
+    font: var(--ios-footnote);
+    font-weight: 600;
   }
-}
-
-.stat-row > .stat {
-  padding: 0 var(--s-4);
-}
-
-.stat-row > .stat:first-child {
-  padding-left: 0;
-}
-
-.stat-row > .stat + .stat {
-  border-left: var(--b-1);
 }
 
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-6) var(--s-4);
+  gap: var(--s-5) var(--s-4);
 }
 
 @media (min-width: 768px) {
@@ -188,29 +198,28 @@
   }
 }
 
-/* Progress bar */
+/* Progress bar (UIProgressView). Neutral by default; earned minutes in amber. */
 .bar {
   position: relative;
   height: var(--bar-h);
-  border-radius: var(--r-sm);
-  background: var(--sunken);
+  border-radius: var(--r-full);
+  background: var(--fill);
   overflow: hidden;
 }
 
 .bar__fill {
   height: 100%;
   width: var(--value, 0%);
-  background: var(--primary);
-  border-radius: var(--r-sm) 0 0 var(--r-sm);
+  background: var(--bar-color, var(--data));
+  border-radius: var(--r-full);
   transition: width var(--d-base) var(--ease-out);
 }
 
 .bar--earned .bar__fill {
   background: var(--jar);
-  box-shadow: inset -1px 0 0 var(--jar-edge);
 }
 
-/* Progress segments (practice) */
+/* Progress segments (practice, onboarding) */
 .segments {
   display: flex;
   gap: var(--s-1);
@@ -219,9 +228,9 @@
 .segments__seg {
   position: relative;
   flex: 1 1 0;
-  height: var(--s-2);
-  border-radius: var(--s-1);
-  background: var(--sunken);
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--fill);
   overflow: hidden;
 }
 
@@ -231,19 +240,26 @@
   inset: 0;
   width: 0;
   background: var(--seg-fill, transparent);
+  border-radius: inherit;
   transition: width var(--d-base) var(--ease-out);
 }
 
+/* Current: the same treatment everywhere (ink), distinct from done. */
 .segments__seg--current {
-  background: var(--line-strong);
+  --seg-fill: var(--ink);
+}
+
+.segments__seg--current::after {
+  width: 100%;
 }
 
 .segments__seg--right {
-  --seg-fill: var(--success);
+  --seg-fill: var(--success-fill);
 }
 
+/* A miss is neutral gray, never red. */
 .segments__seg--wrong {
-  --seg-fill: var(--danger);
+  --seg-fill: var(--ink-4);
 }
 
 :is(.segments__seg--right, .segments__seg--wrong)::after {
@@ -251,7 +267,7 @@
 }
 
 .segments__seg--done-primary {
-  --seg-fill: var(--primary);
+  --seg-fill: var(--primary-fill);
 }
 
 .segments__seg--done-primary::after {
@@ -279,13 +295,13 @@
 }
 
 .ring__value {
-  stroke: var(--primary);
+  stroke: var(--primary-fill);
   stroke-linecap: round;
   stroke-dasharray: 100;
   stroke-dashoffset: calc(100 - var(--progress, 0) * 100);
 }
 
-/* Streak row (child) */
+/* Streak row */
 .streak {
   display: flex;
   gap: var(--s-2);
@@ -295,7 +311,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--s-1);
+  gap: 6px;
 }
 
 .streak__dot {
@@ -304,9 +320,16 @@
   width: var(--streak-dot);
   height: var(--streak-dot);
   border-radius: var(--r-full);
-  border: 1px solid var(--line-strong);
-  color: var(--on-status);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fill-2);
+  color: #ffffff;
   transition: background-color var(--d-base) var(--ease-out);
+}
+
+.streak__dot > .icon {
+  stroke-width: 3;
+  width: 14px;
+  height: 14px;
 }
 
 .streak--b1 .streak__dot {
@@ -315,29 +338,37 @@
 }
 
 .streak__dot--done {
-  background: var(--success);
-  border-color: var(--success);
+  background: var(--success-fill);
+  box-shadow: none;
 }
 
 .streak__dot--today {
-  border: 2px solid var(--primary);
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--primary-fill);
 }
 
 .streak__dot--missed {
-  background: var(--sunken);
-  border-color: var(--sunken);
+  background: var(--fill-2);
+  box-shadow: none;
 }
 
 .streak__dot--off {
-  border: 1px dashed var(--line);
+  background: transparent;
+  box-shadow: none;
+  border: 1.5px dashed var(--fill-2);
 }
 
 .streak__label {
-  font: var(--p-label);
-  color: var(--ink-3);
+  font: var(--ios-footnote);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
-/* Code display (13.27) */
+:root[data-app='kid'] .streak__label {
+  font: var(--k-chip);
+}
+
+/* Code display: the code on a plain cell, no frame. */
 .code-display {
   display: flex;
   flex-direction: column;
@@ -345,14 +376,13 @@
   gap: var(--s-3);
   padding: var(--s-6) var(--s-4);
   background: var(--surface);
-  border: var(--b-1);
   border-radius: var(--r-lg);
 }
 
 .code-display__code {
   font: var(--t-code-display);
-  letter-spacing: 0.18em;
-  margin-right: -0.18em;
+  letter-spacing: 0.16em;
+  margin-right: -0.16em;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   white-space: nowrap;
@@ -362,19 +392,19 @@
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  font: var(--p-small);
+  font: var(--ios-subheadline);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
-/* Logo and wordmark */
+/* Wordmark: ring glyph + name */
 .wordmark {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-family: var(--font-sans);
-  font-weight: 800;
-  letter-spacing: var(--tracking-tight);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--ink);
   text-decoration: none;
   white-space: nowrap;

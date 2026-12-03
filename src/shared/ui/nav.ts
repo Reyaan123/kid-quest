@@ -83,3 +83,65 @@ export function setActiveTab(nav: HTMLElement, id: string): void {
     else a.removeAttribute('aria-current')
   }
 }
+
+/** Large titles that collapse into the inline title bar (the first matching h1 on the page). */
+export const LARGE_TITLE_SELECTOR = '.page-header__title, h1.t-title, h1.k-title'
+
+let largeTitleInstalled = false
+
+/**
+ * iOS large-title behaviour for any screen: once the page's large title scrolls under the top
+ * edge, a translucent inline bar fades in with the same title (centred, 17 px semibold). The bar is
+ * aria-hidden because the real h1 stays in the document. Installed once by initUi().
+ */
+export function installLargeTitleBar(doc: Document = document): () => void {
+  if (largeTitleInstalled || typeof window === 'undefined' || !doc.body) return () => undefined
+  largeTitleInstalled = true
+  const bar = doc.createElement('div')
+  bar.className = 'nav-inline'
+  bar.setAttribute('aria-hidden', 'true')
+  const label = doc.createElement('span')
+  label.className = 'nav-inline__title'
+  bar.append(label)
+  doc.body.append(bar)
+  let queued = false
+  const update = () => {
+    queued = false
+    const strip = doc.querySelector<HTMLElement>('.demo-strip')
+    const stripBottom = strip ? Math.max(0, strip.getBoundingClientRect().bottom) : 0
+    bar.style.setProperty('--nav-inline-top', `${stripBottom}px`)
+    bar.style.setProperty('--nav-inline-safe', strip ? '0px' : 'var(--safe-top)')
+    const title = [...doc.querySelectorAll<HTMLElement>(LARGE_TITLE_SELECTOR)].find(
+      (el) => !el.closest('.sheet-layer, [hidden]') && el.getClientRects().length > 0,
+    )
+    if (!title) {
+      delete bar.dataset.shown
+      return
+    }
+    const text = title.textContent?.trim() ?? ''
+    if (label.textContent !== text) label.textContent = text
+    const barBottom = bar.getBoundingClientRect().bottom
+    const shown = title.getBoundingClientRect().bottom <= barBottom
+    if (shown) bar.dataset.shown = ''
+    else delete bar.dataset.shown
+  }
+  const schedule = () => {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(update)
+  }
+  window.addEventListener('scroll', schedule, { passive: true })
+  window.addEventListener('resize', schedule)
+  window.addEventListener('hashchange', schedule)
+  const observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(schedule) : null
+  observer?.observe(doc.body, { childList: true, subtree: true })
+  schedule()
+  return () => {
+    window.removeEventListener('scroll', schedule)
+    window.removeEventListener('resize', schedule)
+    window.removeEventListener('hashchange', schedule)
+    observer?.disconnect()
+    bar.remove()
+    largeTitleInstalled = false
+  }
+}

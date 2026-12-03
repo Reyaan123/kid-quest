@@ -44,18 +44,32 @@ export interface StatOptions {
   /** null/undefined = no data: renders an em dash with aria-label "No data" (never a fake 0). */
   value: string | number | null | undefined
   sub?: string
+  /** Smaller unit after the number ("/ 60 min"). Strings like "40 / 60 min" split on their own. */
+  unit?: string
+}
+
+const NUMBER_LEAD = /^([−-]?\d[\d.,:]*%?)\s+((?:\/|of\b|min\b|minutes?\b|sets?\b|days?\b|right\b|passed\b).*)$/
+
+/** "40 / 60 min" -> ["40", "/ 60 min"]; anything else stays whole. */
+export function splitStatValue(value: string | number, unit?: string): [string, string] {
+  const text = String(value)
+  if (unit) return [text, unit]
+  const m = NUMBER_LEAD.exec(text)
+  return m ? [m[1] ?? text, m[2] ?? ''] : [text, '']
 }
 
 export function stat(o: StatOptions): string {
   const missing = o.value === null || o.value === undefined || o.value === ''
+  const [num, unit] = missing ? ['', ''] : splitStatValue(o.value as string | number, o.unit)
+  const unitHtml = unit ? `<span class="stat__unit">${esc(unit)}</span>` : ''
   const value = missing
     ? `<span class="stat__value"><span aria-hidden="true">—</span><span class="visually-hidden">No data</span></span>`
-    : `<span class="stat__value">${esc(o.value as string | number)}</span>`
+    : `<span class="stat__value"><span class="stat__num">${esc(num)}</span>${unitHtml}</span>`
   const sub = o.sub ? `<span class="stat__sub">${esc(o.sub)}</span>` : ''
   return `<div class="stat"><span class="stat__label">${esc(o.label)}</span>${value}${sub}</div>`
 }
 
-/** Equal columns separated by 1 px rules. */
+/** Equal columns with a gap (no rules); values never wrap. */
 export function statRow(stats: StatOptions[]): string {
   return `<div class="stat-row">${stats.map(stat).join('')}</div>`
 }
@@ -98,10 +112,10 @@ export function progressSegments(states: SegmentState[], current: number): strin
   return `<div class="segments" role="img" aria-label="Question ${esc(current)} of ${esc(states.length)}">${segs}</div>`
 }
 
-/** Onboarding steps: done/current segments in primary. */
+/** Onboarding steps: finished steps in primary, the current step in the shared current style. */
 export function stepSegments(total: number, current: number): string {
   const segs = Array.from({ length: total }, (_, i) =>
-    `<span class="${cx('segments__seg', i < current && 'segments__seg--done-primary')}"></span>`,
+    `<span class="${cx('segments__seg', i < current - 1 && 'segments__seg--done-primary', i === current - 1 && 'segments__seg--current')}"></span>`,
   ).join('')
   return `<div class="segments" role="img" aria-label="Step ${esc(current)} of ${esc(total)}">${segs}</div>`
 }

@@ -33,7 +33,7 @@ export function requestActions(minutes: number): Array<{ label: string; give: nu
   return out
 }
 
-/** DESIGN 13.21 request approval card. Buttons carry data-give="0|5|n". */
+/** Request approval card (v2: a plain cell; No = gray, Give 5 = tinted, Give n = filled). Buttons carry data-give="0|5|n". */
 export function requestCard(o: RequestCardOptions): string {
   const title = `${o.childName} asks for ${o.minutes} more minutes`
   const reason = o.reason ? `<p class="request__reason">“${esc(o.reason)}”</p>` : ''
@@ -41,7 +41,7 @@ export function requestCard(o: RequestCardOptions): string {
     .map((a) =>
       button({
         label: a.label,
-        variant: a.primary ? 'primary' : 'secondary',
+        variant: a.primary ? 'primary' : a.give === 0 ? 'gray' : 'secondary',
         size: 'M',
         className: a.primary ? 'request__give' : undefined,
         attrs: { 'data-give': a.give },

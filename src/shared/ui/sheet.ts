@@ -15,6 +15,8 @@ export interface SheetOptions {
   closeLabel?: string
   /** Element that gets focus back on close. Defaults to the focused or last pressed control. */
   opener?: HTMLElement
+  /** Extra class on the sheet ('sheet--confirm' gives the centred iOS alert layout). */
+  className?: string
 }
 
 export interface SheetController {
@@ -42,12 +44,12 @@ export function focusableIn(root: HTMLElement): HTMLElement[] {
 function sheetMarkup(o: SheetOptions, titleId: string): string {
   const dismissible = o.dismissible !== false
   const close = dismissible
-    ? `<button${attrs({ type: 'button', class: 'icon-btn sheet__close', 'data-sheet-close': true, 'aria-label': o.closeLabel ?? 'Close' })}>${icon(X, { size: 20 })}</button>`
+    ? `<button${attrs({ type: 'button', class: 'icon-btn icon-btn--secondary sheet__close', 'data-sheet-close': true, 'aria-label': o.closeLabel ?? 'Close' })}>${icon(X, { size: 20 })}</button>`
     : ''
   return (
     `<div class="sheet-layer">` +
     `<div class="sheet-scrim" data-sheet-scrim></div>` +
-    `<div class="${cx('sheet', o.wide && 'sheet--wide')}" role="dialog" aria-modal="true" aria-labelledby="${esc(titleId)}">` +
+    `<div class="${cx('sheet', o.wide && 'sheet--wide', o.className)}" role="dialog" aria-modal="true" aria-labelledby="${esc(titleId)}">` +
     `<div class="sheet__grabber" aria-hidden="true"></div>` +
     `<div class="sheet__head"><h2 class="sheet__title" id="${esc(titleId)}" tabindex="-1">${esc(o.title)}</h2>${close}</div>` +
     `<div class="sheet__body">${o.body}</div>` +
@@ -196,20 +198,31 @@ export interface ConfirmOptions {
   confirmLabel: string
   cancelLabel?: string
   destructive?: boolean
+  /**
+   * Which answer is the filled button on top. 'cancel' makes staying the primary
+   * (e.g. a child leaving a practice set: "Keep going" filled, "Leave" plain below).
+   */
+  primary?: 'confirm' | 'cancel'
 }
 
-/** Confirm sheet: action on top (stacked on phone), cancel below. Resolves true on confirm. */
+/** Confirm sheet (iOS alert layout): centred question and line, action on top, gray Cancel below. Resolves true on confirm. */
 export function confirmSheet(o: ConfirmOptions): Promise<boolean> {
   return new Promise((resolve) => {
     let result = false
-    const actions =
-      `<div class="btn-stack btn-stack--row sheet__actions">` +
-      button({ label: o.confirmLabel, variant: o.destructive ? 'danger' : 'primary', size: 'L', block: 'phone', attrs: { 'data-confirm': '' } }) +
-      button({ label: o.cancelLabel ?? 'Cancel', variant: 'secondary', size: 'L', block: 'phone', attrs: { 'data-sheet-close': '' } }) +
-      `</div>`
+    const stay = o.primary === 'cancel'
+    const confirmBtn = button({
+      label: o.confirmLabel,
+      variant: stay ? (o.destructive ? 'danger-quiet' : 'gray') : o.destructive ? 'danger' : 'primary',
+      size: 'L',
+      block: 'phone',
+      attrs: { 'data-confirm': '' },
+    })
+    const cancelBtn = button({ label: o.cancelLabel ?? 'Cancel', variant: stay ? 'primary' : 'gray', size: 'L', block: 'phone', attrs: { 'data-sheet-close': '' } })
+    const actions = `<div class="btn-stack btn-stack--row sheet__actions">${stay ? cancelBtn + confirmBtn : confirmBtn + cancelBtn}</div>`
     const ctl = openSheet({
       title: o.title,
       body: `<p class="sheet__line">${esc(o.line)}</p>${actions}`,
+      className: 'sheet--confirm',
       onClose: () => resolve(result),
     })
     ctl.body.querySelector('[data-confirm]')?.addEventListener('click', () => {

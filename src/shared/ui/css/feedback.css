@@ -1,10 +1,10 @@
-/* DESIGN 13.12 Toast, 13.13 Banner + demo strip, 13.14 Empty state, 13.15 Skeleton */
+/* Toast (pill HUD), banners, demo strip, empty state, skeleton (Design v2). */
 
 .toast-region {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(var(--toast-offset, var(--tabbar-h)) + var(--safe-bottom) + var(--s-4));
+  bottom: calc(var(--toast-offset, var(--tabbar-h)) + var(--safe-bottom) + var(--s-3));
   z-index: var(--z-toast);
   display: flex;
   justify-content: center;
@@ -16,21 +16,22 @@
   --toast-offset: 0px;
 }
 
+/* Pill HUD: dark capsule, centred, one line where it fits. */
 .toast {
   display: flex;
   align-items: center;
-  gap: var(--s-4);
+  gap: var(--s-3);
   width: max-content;
   max-width: min(var(--toast-max), 100%);
-  min-height: var(--target);
-  padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-md);
+  min-height: 44px;
+  padding: 10px var(--s-5);
+  border-radius: 22px;
   background: var(--toast-bg);
   color: var(--toast-ink);
   font: var(--t-toast);
   box-shadow: var(--e-1);
   pointer-events: auto;
-  animation: mj-toast-in var(--d-base) var(--ease-out) both;
+  animation: mj-toast-in var(--d-sheet) var(--ease-spring) both;
 }
 
 .toast[data-leaving] {
@@ -44,10 +45,8 @@
 .toast__action {
   position: relative;
   flex-shrink: 0;
-  font-weight: 700;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
+  font-weight: 600;
+  color: var(--toast-action);
   margin-right: calc(var(--s-1) * -1);
   padding: 0 var(--s-1);
 }
@@ -55,7 +54,7 @@
 .toast__action::after {
   content: '';
   position: absolute;
-  inset: calc((var(--target) - 1.375rem) / -2) calc(var(--s-2) * -1);
+  inset: -12px calc(var(--s-2) * -1);
 }
 
 .toast__action:focus-visible {
@@ -65,13 +64,14 @@
 @keyframes mj-toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px) scale(0.96);
   }
 }
 
 @keyframes mj-toast-out {
   to {
     opacity: 0;
+    transform: scale(0.96);
   }
 }
 
@@ -81,21 +81,31 @@
       opacity: 0;
     }
   }
+  @keyframes mj-toast-out {
+    to {
+      opacity: 0;
+    }
+  }
 }
 
-/* Banners: full-width strip under the page header (not floating) */
+/* Banners: an inset cell under the header. Offline is a status; error is an alert. */
 .banner {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: var(--s-3);
   min-height: var(--target);
   padding: var(--s-2) var(--s-4);
-  border-radius: var(--r-sm);
-  font: var(--p-small);
+  border-radius: var(--r-md);
+  font: var(--ios-subheadline);
+}
+
+.banner > .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .banner--offline {
-  background: var(--sunken);
+  background: var(--surface);
   color: var(--ink-2);
 }
 
@@ -118,57 +128,69 @@
 
 .banner .btn--quiet {
   --btn-px: var(--s-2);
-  font: var(--p-small-strong);
+  font: var(--ios-subheadline);
+  font-weight: 600;
+  margin-right: calc(var(--s-2) * -1);
 }
 
-/* Demo strip: fixed at top below the safe area, pushes content down */
+/* Demo strip: a quiet bar on top. Each action is a full 44 px target. */
 .demo-strip {
   position: sticky;
   top: 0;
   z-index: var(--z-demo);
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-1);
   min-height: calc(var(--demo-h) + var(--safe-top));
-  padding: var(--safe-top) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
+  padding: var(--safe-top) max(calc(var(--gutter) - var(--s-2)), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
   background: var(--demo-bg);
   color: var(--demo-ink);
-  font: var(--p-label);
+  font: var(--ios-footnote);
   white-space: nowrap;
-  overflow: hidden;
 }
 
 .demo-strip__text {
   flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .demo-strip__action {
   position: relative;
-  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -4px;
+  padding: 0 var(--s-2);
+  color: var(--ink);
   font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
+  font-weight: 600;
+  border-radius: var(--r-sm);
 }
 
-.demo-strip__action::after {
-  content: '';
-  position: absolute;
-  inset: calc((var(--target) - 1.125rem) / -2) calc(var(--s-1) * -1);
+.demo-strip__action:active {
+  opacity: 0.5;
 }
 
 .demo-strip__action:focus-visible {
-  outline-color: var(--demo-ink);
+  outline-offset: -4px;
 }
 
-/* Empty state: left aligned, square + title + one line + optional secondary button */
+/* Empty state (ContentUnavailableView): centred glyph, title, one line, optional button. */
 .empty {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--s-3);
-  padding: var(--s-4) 0;
+  padding: var(--s-7) var(--s-4);
+  text-align: center;
+}
+
+.empty > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .empty__square {
@@ -176,9 +198,13 @@
   place-items: center;
   width: var(--empty-square);
   height: var(--empty-square);
-  border-radius: var(--r-md);
-  background: var(--sunken);
-  color: var(--ink-2);
+  color: var(--ink-4);
+}
+
+.empty__square > .icon {
+  width: 44px;
+  height: 44px;
+  stroke-width: 1.5;
 }
 
 .empty__title {
@@ -187,26 +213,36 @@
 }
 
 .empty__line {
-  font: var(--body-font);
+  font: var(--ios-subheadline);
   color: var(--ink-2);
   margin-top: var(--s-1);
+  max-width: 34ch;
 }
 
-/* Skeleton: static blocks the size of real content, shown after 150 ms */
+:root[data-app='kid'] .empty__line {
+  font: var(--k-body);
+}
+
+.empty .btn {
+  margin-top: var(--s-2);
+}
+
+/* Skeleton: static fills the size of real content, shown after 150 ms */
 .skeleton {
   display: block;
-  background: var(--sunken);
+  background: var(--fill);
   border-radius: var(--r-sm);
 }
 
 .skeleton--line {
   height: var(--skeleton-line);
   width: var(--w, 80%);
-  margin: calc((1.5rem - var(--skeleton-line)) / 2) 0;
+  margin: calc((1.375rem - var(--skeleton-line)) / 2) 0;
+  border-radius: var(--r-full);
 }
 
 .skeleton--stat {
-  height: 1.875rem;
+  height: 1.75rem;
   width: var(--w, 4ch);
 }
 
@@ -233,9 +269,10 @@
 }
 
 :root[data-app='kid'] .banner .btn--quiet {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 :root[data-app='kid'] .demo-strip {
   font: var(--k-chip);
+  font-weight: 400;
 }

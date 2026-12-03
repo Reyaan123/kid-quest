@@ -334,7 +334,7 @@ table {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-4);
-  min-height: calc(var(--nav-bar-h) + 2.5625rem);
+  min-height: calc(var(--s-5) + 2.5625rem);
   padding-top: var(--s-2);
   margin-bottom: var(--s-4);
 }

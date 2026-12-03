@@ -1,4 +1,6 @@
-/* DESIGN 13.7 Sheet and dialog */
+/* Sheets (Design v2): iOS bottom sheet with a grabber, 16 px top corners, grouped background
+   (cells inside are --surface), a bold leading title and the gray circular close button.
+   Centred dialog from 768 px. */
 
 :root.sheet-open,
 :root.sheet-open body {
@@ -18,7 +20,7 @@
   position: absolute;
   inset: 0;
   background: var(--overlay);
-  animation: mj-fade var(--d-fast) var(--ease-out) both;
+  animation: mj-fade var(--d-base) var(--ease-std) both;
 }
 
 .sheet {
@@ -26,38 +28,50 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-height: 90dvh;
-  background: var(--surface);
+  max-height: calc(100dvh - var(--safe-top) - var(--s-3));
+  background: var(--sheet-bg);
   color: var(--ink);
-  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   box-shadow: var(--e-1);
-  animation: mj-sheet-up var(--d-sheet) var(--ease-out) both;
+  animation: mj-sheet-up var(--d-sheet) var(--ease-spring) both;
   overscroll-behavior: contain;
+}
+
+/* Cells inside a dark sheet are one step lighter (iOS elevated grouped). */
+@media (prefers-color-scheme: dark) {
+  :root[data-app='parent']:not([data-theme='light']) .sheet {
+    --surface: #2c2c2e;
+    --sunken: #3a3a3c;
+  }
+}
+:root[data-theme='dark'] .sheet {
+  --surface: #2c2c2e;
+  --sunken: #3a3a3c;
 }
 
 .sheet__grabber {
   position: absolute;
-  top: var(--s-2);
+  top: 5px;
   left: 50%;
   width: var(--grabber-w);
   height: var(--grabber-h);
   translate: -50% 0;
   border-radius: var(--r-full);
-  background: var(--line);
+  background: var(--ink-4);
 }
 
 .sheet__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  padding: var(--s-6) var(--s-5) 0;
+  padding: var(--s-5) var(--s-2) 0 var(--s-5);
+  min-height: calc(var(--s-5) + var(--icon-btn));
 }
 
 .sheet__title {
-  font: var(--p-h2);
-  padding-top: calc((var(--icon-btn) - 1.625rem) / 2);
-  margin-top: calc((var(--icon-btn) - 1.625rem) / -2);
+  font: var(--ios-title3);
+  font-weight: 700;
 }
 
 :root[data-app='kid'] .sheet__title {
@@ -65,14 +79,14 @@
 }
 
 .sheet__close {
-  margin: calc(var(--s-3) * -1) calc(var(--s-3) * -1) 0 0;
+  flex-shrink: 0;
 }
 
 .sheet__body {
   flex: 1 1 auto;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: var(--s-4) var(--s-5) calc(var(--s-6) + var(--safe-bottom));
+  padding: var(--s-3) var(--s-5) calc(var(--s-6) + var(--safe-bottom));
 }
 
 .sheet__body > * + * {
@@ -88,8 +102,49 @@
   margin-top: var(--s-6);
 }
 
+/* Confirm: centred question and consequence (iOS alert), full-width stacked actions. */
+.sheet--confirm .sheet__head {
+  justify-content: center;
+  padding: var(--s-7) var(--s-6) 0;
+  min-height: 0;
+  text-align: center;
+}
+
+.sheet--confirm .sheet__title {
+  font: var(--ios-headline);
+  font-size: 1.1875rem;
+  line-height: 1.5rem;
+}
+
+:root[data-app='kid'] .sheet--confirm .sheet__title {
+  font: var(--k-h2);
+}
+
+.sheet--confirm .sheet__close {
+  display: none;
+}
+
+.sheet--confirm .sheet__body {
+  padding-top: var(--s-2);
+  text-align: center;
+}
+
+.sheet--confirm .sheet__line {
+  margin-inline: auto;
+  max-width: 36ch;
+  font: var(--ios-subheadline);
+}
+
+:root[data-app='kid'] .sheet--confirm .sheet__line {
+  font: var(--k-body);
+}
+
+.sheet--confirm .btn-stack {
+  gap: var(--s-2);
+}
+
 .sheet-layer[data-leaving] .sheet-scrim {
-  animation: mj-fade-out var(--d-fast) var(--ease-in) both;
+  animation: mj-fade-out var(--d-sheet-out) var(--ease-in) both;
 }
 
 .sheet-layer[data-leaving] .sheet {
@@ -117,14 +172,14 @@
 @keyframes mj-dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(1.06);
   }
 }
 
 @keyframes mj-dialog-out {
   to {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(0.96);
   }
 }
 
@@ -136,12 +191,18 @@
 
   .sheet {
     width: min(var(--sheet-w), 100%);
-    border-radius: var(--r-lg);
+    max-height: 86dvh;
+    border-radius: var(--r-sheet);
     animation-name: mj-dialog-in;
+    animation-duration: var(--d-base);
   }
 
   .sheet--wide {
     width: min(var(--sheet-w-wide), 100%);
+  }
+
+  .sheet--confirm {
+    width: min(360px, 100%);
   }
 
   .sheet__grabber {
@@ -149,7 +210,7 @@
   }
 
   .sheet__head {
-    padding-top: var(--s-5);
+    padding-top: var(--s-3);
   }
 
   .sheet__body {

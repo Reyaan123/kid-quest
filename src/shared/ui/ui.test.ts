@@ -3,11 +3,11 @@ import { Check, Clock, icon, strokeFor } from '../icons'
 import { attrs, cx, num } from './attrs'
 import { button, iconButton } from './button'
 import { chipChoices, chipToggles, nextIndex, segmented, switchRow } from './controls'
-import { chip, codeDisplay, groupCode, initial, monogram, percent, progressBar, progressSegments, stat, streakLabel, streakRow } from './display'
+import { chip, codeDisplay, groupCode, initial, monogram, percent, progressBar, progressSegments, splitStatValue, stat, stepSegments, streakLabel, streakRow } from './display'
 import { counterText, codeField, selectField, stepValue, stepper, textField, textareaField } from './forms'
-import { innerWallX, jar, jarGlyph, jarLabel, jarLevel, jarNumber, jarOverflow, jarSvg, scaleMarks, wordmark } from './jar'
+import { innerWallX, jar, jarGlyph, jarLabel, jarLevel, jarNumber, jarOverflow, jarSvg, ringDash, scaleMarks, wordmark } from './jar'
 import { chipLabel, clock, cubicBezier, easeOut, jarChip, tickTimes } from './jarMotion'
-import { list, listRow, pageHeader, panel, sectionHeader } from './list'
+import { list, listRow, pageHeader, panel, sectionFooter, sectionHeader } from './list'
 import { badgeLabel, sidebar, tabBar } from './nav'
 import { answerChoices, choiceLayout, correctHeadline, correctLead, wrongHeadline } from './quiz'
 import { expiresText, requestActions, requestCard } from './request'
@@ -282,5 +282,32 @@ describe('navigation', () => {
     const out = tabBar([{ id: 'play', label: 'Play', href: '#play', icon: Clock, minutes: 24 }], 'learn', 'kid')
     expect(out).toContain('Play · 24 min')
     expect(out).toContain('tab--minutes')
+  })
+})
+
+describe('design v2 helpers', () => {
+  it('draws the jar as a ring whose arc length is the level', () => {
+    expect(ringDash(0.5)).toBe('50.00 100')
+    expect(ringDash(2)).toBe('100.00 100')
+    const svg = jarSvg({ balance: 30, cap: 60 })
+    expect(svg).toContain('pathLength="100"')
+    expect(svg).toContain('stroke-dasharray="50.00 100"')
+    expect(jar({ balance: 34, cap: 60, size: 'results' })).toMatch(/jar__figure"><svg[\s\S]*jar__readout/)
+  })
+  it('splits stat values into number and unit so they never wrap', () => {
+    expect(splitStatValue('40 / 60 min')).toEqual(['40', '/ 60 min'])
+    expect(splitStatValue('36 min')).toEqual(['36', 'min'])
+    expect(splitStatValue('2 h 15 min')).toEqual(['2 h 15 min', ''])
+    expect(splitStatValue(87, '%')).toEqual(['87', '%'])
+    expect(stat({ label: 'Earned', value: '40 / 60 min' })).toContain('<span class="stat__unit">/ 60 min</span>')
+  })
+  it('marks the current onboarding step apart from finished ones', () => {
+    const out = stepSegments(3, 2)
+    expect(out.match(/segments__seg--done-primary/g)).toHaveLength(1)
+    expect(out).toContain('segments__seg--current')
+  })
+  it('puts the row separator on the text part and adds group footers', () => {
+    expect(listRow({ title: 'Maya', href: '#x' })).toContain('class="list-row__main"')
+    expect(sectionFooter('Help')).toBe('<span class="section-footer">Help</span>')
   })
 })

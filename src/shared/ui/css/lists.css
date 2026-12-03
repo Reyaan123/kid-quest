@@ -1,10 +1,12 @@
-/* DESIGN 13.8 List row, 13.9 Section header, panels (6: border, no shadow) */
+/* Inset-grouped lists, cells, section headers and footers (Design v2, iOS Settings / Screen Time).
+   A .panel is a grouped cell container: white on the gray grouped background, no border, no shadow. */
 
 .panel {
   background: var(--surface);
-  border: var(--b-1);
   border-radius: var(--r-lg);
   padding: var(--s-4);
+  overflow: hidden;
+  overflow: clip;
 }
 
 @media (min-width: 1024px) {
@@ -18,9 +20,9 @@
   padding-bottom: 0;
 }
 
+/* Minutes-toned panel: same cell as any other (amber lives only on the minutes inside it). */
 .panel--jar {
-  background: var(--jar-tint);
-  border: 1px solid var(--jar-edge);
+  background: var(--surface);
 }
 
 .section {
@@ -31,12 +33,13 @@
   margin-top: 0;
 }
 
+/* Bold section title above a group (Health / Fitness "Highlights"). */
 .section-header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s-4);
-  margin-bottom: var(--s-3);
+  margin-bottom: var(--s-2);
 }
 
 .section-header__title {
@@ -46,17 +49,33 @@
 
 .section-header .btn--quiet {
   --btn-h: var(--target);
-  margin-block: calc((var(--target) - 1.5rem) / -2);
+  margin-block: calc((var(--target) - 1.375rem) / -2);
+  font: var(--ios-body);
 }
 
+/* Grouped-list header (Settings): footnote, secondary, sentence case, aligned with cell text. */
 .section-label {
   display: block;
-  font: var(--p-label);
+  font: var(--ios-footnote);
   color: var(--ink-2);
-  margin-bottom: var(--s-2);
+  padding-inline: var(--s-4);
+  margin-bottom: 7px;
 }
 
-/* Lists sit on --bg or inside a panel; dividers between rows, not after the last. */
+/* Grouped-list footer: help text under a group. */
+.section-footer {
+  display: block;
+  font: var(--ios-footnote);
+  color: var(--ink-2);
+  padding: 7px var(--s-4) 0;
+}
+
+:root[data-app='kid'] :is(.section-label, .section-footer) {
+  font: var(--k-small);
+}
+
+/* Lists. Standing alone on the grouped background a list becomes an inset-grouped container;
+   inside a panel it is just rows. Separators are hairlines inset to the text. */
 .list {
   list-style: none;
   padding: 0;
@@ -64,55 +83,101 @@
 }
 
 .list > li {
+  position: relative;
   max-width: none;
 }
 
-.list > li + li {
-  border-top: var(--b-1);
+.list:not(.panel .list):not(.sheet .list--plain) {
+  background: var(--surface);
+  border-radius: var(--r-md);
+  padding-inline: var(--s-4);
+  overflow: hidden;
+  overflow: clip;
+}
+
+.list--plain {
+  background: transparent !important;
+  padding-inline: 0 !important;
+}
+
+/* Separator: rows built with listRow() draw it on .list-row__main (inset past the lead);
+   hand-built rows fall back to a separator at the row's leading edge. */
+.list > li + li > .list-row:not(:has(.list-row__main))::after,
+.list > li + li > :not(.list-row) {
+  box-shadow: inset 0 var(--hairline) 0 var(--line);
+}
+
+.list > li + li > .list-row:not(:has(.list-row__main))::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--row-bleed) * -1) auto 0;
+  height: 1px;
+  pointer-events: none;
+}
+
+.list > li + li > .list-row > .list-row__main {
+  box-shadow: inset 0 var(--hairline) 0 var(--line);
 }
 
 .list-row {
-  --row-bleed: var(--gutter);
+  --row-bleed: var(--s-4);
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--s-3);
   width: 100%;
   min-height: var(--row-min);
-  padding: var(--s-3) 0;
+  padding: var(--row-py) 0;
   color: var(--ink);
   text-decoration: none;
   text-align: left;
   isolation: isolate;
 }
 
-.panel .list-row {
-  --row-bleed: var(--s-4);
+/* listRow() rows: the main part spans text + trail and carries the separator. */
+.list-row:has(> .list-row__main) {
+  padding-block: 0;
+  align-items: stretch;
 }
 
-/* Pressed: --sunken bleeding to the screen (or panel) margins. */
+.list-row:has(> .list-row__main) > .list-row__lead {
+  align-self: center;
+}
+
+.list-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--row-min);
+  padding: var(--row-py) var(--row-bleed) var(--row-py) 0;
+  margin-right: calc(var(--row-bleed) * -1);
+}
+
+/* Pressed: the iOS cell highlight across the whole cell width. */
 .list-row--action::before {
   content: '';
   position: absolute;
   inset: 0 calc(var(--row-bleed) * -1);
   background: transparent;
   z-index: -1;
-  transition: background-color var(--d-fast) var(--ease-std);
+  transition: background-color var(--d-base) var(--ease-std);
 }
 
 .list-row--action:active::before {
-  background: var(--sunken);
+  background: var(--pressed);
+  transition: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .list-row--action:hover::before {
-    background: var(--sunken);
+    background: var(--fill);
   }
 }
 
 .list-row--action:focus-visible {
   outline-offset: -2px;
-  border-radius: var(--r-sm);
 }
 
 .list-row--selected::before {
@@ -127,12 +192,13 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  color: var(--ink-2);
+  color: var(--primary);
 }
 
 .list-row__text {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -141,45 +207,76 @@
   font: var(--row-title);
   color: var(--ink);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .list-row__sub {
-  font: var(--row-sub);
+  font: var(--ios-subheadline);
   color: var(--ink-2);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+:root[data-app='kid'] .list-row__sub {
+  font: var(--row-sub);
 }
 
 .list-row__trail {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--s-2);
   flex-shrink: 0;
+  max-width: 55%;
+  min-width: 0;
   color: var(--ink-2);
-  font: var(--row-sub);
+  font: var(--ios-body);
   font-variant-numeric: tabular-nums;
 }
 
 .list-row__trail > .icon--chevron {
-  color: var(--ink-3);
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+  color: var(--ink-4);
+  margin-right: -2px;
+}
+
+:root[data-app='kid'] .list-row__trail > .icon--chevron {
+  width: 18px;
+  height: 18px;
 }
 
 .list-row__value {
-  font: var(--p-body);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: var(--ios-body);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-/* Subject / icon squares */
+:root[data-app='kid'] .list-row__value {
+  font: var(--k-body);
+}
+
+/* Icon squircles (Settings style). Neutral is gray; subjects are filled with a white glyph. */
 .square {
   --sq: 44px;
   display: grid;
   place-items: center;
   width: var(--sq);
   height: var(--sq);
-  border-radius: var(--r-md);
-  background: var(--sunken);
+  border-radius: calc(var(--sq) * 0.24);
+  background: var(--fill);
   color: var(--ink-2);
   flex-shrink: 0;
+}
+
+.square > .icon {
+  width: calc(var(--sq) * 0.56);
+  height: calc(var(--sq) * 0.56);
 }
 
 .square--40 {
@@ -192,52 +289,28 @@
   --sq: 56px;
 }
 
+/* Parent rows use the 29 pt Settings size. */
+:root[data-app='parent'] .list-row__lead > .square:not(.square--48):not(.square--56) {
+  --sq: 30px;
+}
+
 .square--math {
-  background: var(--math-tint);
-  color: var(--math);
+  background: var(--math-fill);
+  color: #ffffff;
 }
 .square--words {
-  background: var(--words-tint);
-  color: var(--words);
+  background: var(--words-fill);
+  color: #ffffff;
 }
 .square--reading {
-  background: var(--reading-tint);
-  color: var(--reading);
+  background: var(--reading-fill);
+  color: #ffffff;
 }
 .square--logic {
-  background: var(--logic-tint);
-  color: var(--logic);
-}
-
-/* Page header (in content, no app bar) */
-.page-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s-4);
-  margin-bottom: var(--s-6);
-}
-
-.page-header__title {
-  font: var(--p-title);
-  letter-spacing: var(--tracking-tight);
-}
-
-:root[data-app='kid'] .page-header__title {
-  font: var(--k-title);
-  letter-spacing: var(--tracking-tight);
-}
-
-.page-header__meta {
-  font: var(--small-font);
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
+  background: var(--logic-fill);
+  color: #ffffff;
 }
 
 .list-row > .switch-row {
   flex: 1 1 auto;
-}
-
-:root[data-app='kid'] .section-label {
-  font: var(--k-chip);
 }

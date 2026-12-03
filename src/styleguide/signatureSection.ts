@@ -12,12 +12,12 @@ function jars(): string {
     'The time jar',
     grid(
       [
-        demo('home · 120 x 150 (160 x 200 on tablet), readout beside', `<div data-sg-jar>${jar({ balance: 24, cap: 60, withCap: true })}</div>` + button({ label: 'Add 10 min', attrs: { 'data-sg': 'fill' } }), true),
-        demo('results · 160 x 200, readout below', jar({ balance: 34, cap: 60, size: 'results' }), true),
-        demo('empty · scale marks only', jar({ balance: 0, cap: 60 }), true),
-        demo('over the cap · overflow tag above the lid', jar({ balance: 75, cap: 60 }), true),
+        demo('home · 112 pt ring (144 on tablet), readout beside', `<div data-sg-jar>${jar({ balance: 24, cap: 60, withCap: true })}</div>` + button({ label: 'Add 10 min', attrs: { 'data-sg': 'fill' } }), true),
+        demo('results · 176 pt ring, number inside', jar({ balance: 34, cap: 60, size: 'results' }), true),
+        demo('empty · track only', jar({ balance: 0, cap: 60 }), true),
+        demo('over the cap · full ring + extra chip', jar({ balance: 75, cap: 60 }), true),
         demo('under a minute · seconds', jar({ balance: 0.7, cap: 60, seconds: 42 }), true),
-        demo('compact · 40 x 50 (Today)', `<div class="row" style="--row-gap:var(--s-3)">${jar({ balance: 24, cap: 60, size: 'compact' })}<span class="t-stat-lg">24 min</span><span class="t-small ink-2">in the jar</span></div>`, true),
+        demo('compact · 40 pt ring (Today)', `<div class="row" style="--row-gap:var(--s-3)">${jar({ balance: 24, cap: 60, size: 'compact' })}<span class="t-stat-lg">24 min</span><span class="t-small ink-2">in the jar</span></div>`, true),
       ],
       true,
     ),
@@ -28,8 +28,8 @@ function chips(): string {
   return sub(
     'Jar chip',
     grid([
-      demo('countdown · mono, tabular', jarChip(24 * 60, 60)),
-      demo('60 s and under · amber edge, announced once', jarChip(48, 60)),
+      demo('countdown · rounded, tabular', jarChip(24 * 60, 60)),
+      demo('60 s and under · amber, announced once', jarChip(48, 60)),
       demo('live (tap to start a 70 s countdown)', `<span data-sg-chip>${jarChip(70, 60)}</span>` + button({ label: 'Start', size: 'S', attrs: { 'data-sg': 'countdown' } })),
     ]),
   )
@@ -64,8 +64,8 @@ function requests(): string {
     'Request approval card',
     grid(
       [
-        demo('asks for 10 · 1 : 1 : 1.3 (tap to answer)', `<div data-sg-requests>${requestCard({ ...REQUEST, id: 'a', minutes: 10 })}</div>`, true),
-        demo('asks for 5 · 1 : 1.3', requestCard({ ...REQUEST, id: 'b', minutes: 5, childName: 'Theo', avatar: 'teal', reason: "It's the weekend" }), true),
+        demo('asks for 10 · No gray, Give 5 tinted, Give 10 filled', `<div data-sg-requests>${requestCard({ ...REQUEST, id: 'a', minutes: 10 })}</div>`, true),
+        demo('asks for 5', requestCard({ ...REQUEST, id: 'b', minutes: 5, childName: 'Theo', avatar: 'teal', reason: "It's the weekend" }), true),
       ],
       true,
     ),
@@ -74,7 +74,7 @@ function requests(): string {
 
 function misc(): string {
   const week = ['done', 'done', 'done', 'missed', 'today', 'future', 'future'] as const
-  const bedtime = `<div class="sg-night" style="--focus:var(--night-focus)"><div class="stack" style="--stack-gap:var(--s-3)"><span style="color:var(--jar)">${icon(Moon, { size: 40 })}</span><p class="k-title" style="color:var(--night-ink)">It’s bedtime</p><p class="k-body" style="color:var(--night-ink-2)">Minute Jar opens again at 7:00 am.</p></div></div>`
+  const bedtime = `<div class="sg-night" style="--focus:var(--night-focus)"><div class="stack" style="--stack-gap:var(--s-3)"><span style="color:var(--night-ink-2)">${icon(Moon, { size: 40 })}</span><p class="k-title" style="color:var(--night-ink)">It’s bedtime</p><p class="k-body" style="color:var(--night-ink-2)">Minute Jar opens again at 7:00 am.</p></div></div>`
   return sub(
     'Streak, codes, bedtime',
     grid(
@@ -141,7 +141,7 @@ function bindQuiz(root: HTMLElement): void {
 export const signatureSection: SectionDef = {
   id: 'signature',
   title: 'Signature components',
-  lede: 'The jar, the question and the parent’s decision are the loud things on screen.',
+  lede: 'The jar is an activity ring in minutes amber. The question and the parent’s decision are the other loud things on screen.',
   render: () => jars() + chips() + quiz() + requests() + misc() + overlays() + sounds(),
   bind: (root) => {
     bindQuiz(root)
@@ -196,7 +196,7 @@ export const signatureSection: SectionDef = {
       const ctl = openSheet({
         title: 'Your jar is empty',
         dismissible: false,
-        body: `<p class="sheet__line">Practice to add more minutes.</p><div class="btn-stack sheet__actions">${button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-sg': 'end' } })}${button({ label: 'Ask for more time', size: 'L', block: true, attrs: { 'data-sg': 'end' } })}</div>`,
+        body: `<p class="sheet__line">Practice to add more minutes.</p><div class="btn-stack sheet__actions">${button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-sg': 'end' } })}${button({ label: 'Ask for more time', variant: 'gray', size: 'L', block: true, attrs: { 'data-sg': 'end' } })}</div>`,
       })
       ctl.body.addEventListener('click', (e) => {
         if ((e.target as HTMLElement).closest('[data-sg="end"]')) void ctl.close()

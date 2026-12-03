@@ -1,4 +1,4 @@
-/* DESIGN 13.25 Tab bars, 12.2 parent sidebar, sticky bars */
+/* Tab bar, iPad-style sidebar, bottom action bar and top bar (Design v2: translucent materials). */
 
 .tabbar {
   position: fixed;
@@ -9,8 +9,18 @@
   display: flex;
   height: calc(var(--tabbar-h) + var(--safe-bottom));
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
-  background: var(--surface);
-  border-top: var(--b-1);
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 calc(var(--hairline) * -1) 0 var(--line);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tabbar,
+  .sticky-bar,
+  .top-bar {
+    background: var(--material-solid);
+  }
 }
 
 .tab {
@@ -20,8 +30,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--s-1);
+  justify-content: flex-start;
+  gap: 2px;
+  padding-top: 6px;
   color: var(--ink-3);
   text-decoration: none;
   transition: color var(--d-fast) var(--ease-std);
@@ -31,12 +42,20 @@
   position: relative;
   display: grid;
   place-items: center;
+  height: 26px;
+}
+
+.tab__icon > .icon {
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.85;
 }
 
 .tab__icon > .badge {
   position: absolute;
-  top: calc(var(--s-1) * -1);
-  left: calc(100% - var(--s-2));
+  top: -3px;
+  left: calc(100% - 9px);
+  box-shadow: 0 0 0 2px var(--material-solid);
 }
 
 .tab__label {
@@ -52,36 +71,44 @@
   color: var(--primary);
 }
 
+.tab[aria-current='page'] .tab__icon > .icon {
+  stroke-width: 2.25;
+}
+
+.tab:active {
+  opacity: 0.6;
+}
+
 .tab:focus-visible {
   outline-offset: -4px;
   border-radius: var(--r-md);
 }
 
-/* Child: two items, icon 28 + k-chip label, active = 3 px bar on top (not a pill) */
+/* Child: two big items, 28 px glyphs, 15 px labels. Active = accent tint (no bar). */
 .tabbar--kid .tab {
-  gap: var(--s-1);
+  gap: 3px;
+  padding-top: 7px;
+}
+
+.tabbar--kid .tab__icon {
+  height: 30px;
+}
+
+.tabbar--kid .tab__icon > .icon {
+  width: 28px;
+  height: 28px;
 }
 
 .tabbar--kid .tab__label {
   font: var(--k-chip);
-}
-
-.tabbar--kid .tab[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 50%;
-  width: var(--s-9);
-  height: var(--active-bar);
-  translate: -50% 0;
-  background: var(--primary);
+  font-size: 0.875rem;
 }
 
 .tabbar--kid .tab--minutes:not([aria-current='page']) .tab__label {
   color: var(--jar-ink);
 }
 
-/* Desktop sidebar (>= 1024): 232 px, wordmark top, Settings at the bottom */
+/* Desktop sidebar (>= 1024): iPadOS sidebar, selected row filled with the accent */
 .side-nav {
   display: none;
   flex-direction: column;
@@ -107,8 +134,8 @@
     flex-direction: column;
     width: var(--sidebar-w);
     padding: max(var(--s-6), var(--safe-top)) var(--s-3) var(--s-6) max(var(--s-3), var(--safe-left));
-    background: var(--bg);
-    border-right: var(--b-1);
+    background: var(--surface);
+    box-shadow: var(--hairline) 0 0 var(--line);
   }
 
   .shell__main {
@@ -123,14 +150,14 @@
 .side-nav__items {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: 2px;
 }
 
 .side-nav__bottom {
   margin-top: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: 2px;
 }
 
 .side-nav__item {
@@ -140,12 +167,16 @@
   height: var(--nav-item-h);
   padding: 0 var(--s-3);
   border-radius: var(--r-md);
-  color: var(--ink-2);
-  font: var(--p-body-strong);
+  color: var(--ink);
+  font: var(--ios-body);
   text-decoration: none;
   transition:
     background-color var(--d-fast) var(--ease-std),
     color var(--d-fast) var(--ease-std);
+}
+
+.side-nav__item > .icon {
+  color: var(--primary);
 }
 
 .side-nav__label {
@@ -153,15 +184,19 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .side-nav__item:hover {
-    background: var(--sunken);
-    color: var(--ink);
+  .side-nav__item:not([aria-current='page']):hover {
+    background: var(--fill);
   }
 }
 
 .side-nav__item[aria-current='page'] {
-  background: var(--primary-tint);
-  color: var(--primary);
+  background: var(--primary-fill);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.side-nav__item[aria-current='page'] > .icon {
+  color: var(--on-primary);
 }
 
 /* Room for the fixed tab bar */
@@ -170,33 +205,73 @@
   padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom));
 }
 
-/* Sticky bottom bar (save bar, onboarding primary) */
+:root:has(.demo-strip) .shell__main {
+  min-height: calc(100dvh - var(--demo-h) - var(--safe-top));
+}
+
+/* Bottom action bar (save bar, publish bar, onboarding primary): pinned above the tab bar,
+   one row, translucent material. It never floats mid-screen: it is fixed, and the page gets
+   matching bottom padding. */
 .sticky-bar {
-  position: sticky;
+  position: fixed;
+  left: 0;
+  right: 0;
   bottom: calc(var(--tabbar-h) + var(--safe-bottom));
   z-index: var(--z-sticky);
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--s-3);
-  margin: var(--s-6) calc(var(--gutter) * -1) 0;
-  padding: var(--s-3) var(--gutter);
-  background: var(--surface);
-  border-top: var(--b-1);
-  box-shadow: var(--e-1);
+  min-height: 64px;
+  margin: 0;
+  padding: var(--s-2) max(var(--gutter), var(--safe-right)) var(--s-2) max(var(--gutter), var(--safe-left));
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 calc(var(--hairline) * -1) 0 var(--line);
+}
+
+/* One row, always (the doubled class outranks single-class app overrides). */
+.sticky-bar.sticky-bar {
+  flex-wrap: nowrap;
+}
+
+.sticky-bar > .btn {
+  flex-shrink: 0;
+}
+
+.sticky-bar > .btn--quiet {
+  --btn-px: var(--s-2);
+  margin-left: auto;
 }
 
 .sticky-bar--bare {
   bottom: 0;
-  padding-bottom: calc(var(--s-3) + var(--safe-bottom));
+  padding-bottom: calc(var(--s-2) + var(--safe-bottom));
+}
+
+:root:has(.sticky-bar:not([hidden])) .shell__main,
+:root:has(.sticky-bar:not([hidden])) .page {
+  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 64px + var(--s-6));
+}
+
+@media (min-width: 1024px) {
+  :root[data-app='parent'] .sticky-bar {
+    left: var(--sidebar-w);
+  }
 }
 
 .sticky-bar__text {
   flex: 1 1 auto;
-  font: var(--p-small);
+  min-width: 0;
+  font: var(--ios-subheadline);
   color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Top bar (child practice / play: 56 px, safe-top padded) */
+/* Top bar (child practice / play): a 56 px material bar, safe-top padded. */
 .top-bar {
   position: sticky;
   top: 0;
@@ -206,16 +281,22 @@
   gap: var(--s-3);
   min-height: calc(var(--s-9) + var(--safe-top));
   padding: var(--safe-top) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
-  background: var(--bg);
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
 }
 
 .top-bar__title {
   flex: 1 1 auto;
   min-width: 0;
-  font: var(--k-row);
+  font: var(--ios-headline);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:root[data-app='kid'] .top-bar__title {
+  font: var(--k-row);
 }
 
 .top-bar > .icon-btn:first-child {

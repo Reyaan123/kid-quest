@@ -1,18 +1,20 @@
-/* DESIGN 13.18 Answer choice, 13.19 Quiz feedback bar */
+/* Answer choices and the feedback panel (Design v2). Choices are white cells on the grouped
+   background. A right answer is the hero (green ring + check); a wrong pick gets one gentle
+   signal (a red ring and its small mark). No red tints, no shaking. */
 
 .choices {
   display: grid;
   gap: var(--s-3);
 }
 
-.choices--grid,
-.choices--shapes {
+.choices--grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* Shapes: two square cells that use the width (up to 160 px each). */
 .choices--shapes {
-  justify-content: start;
-  grid-template-columns: repeat(2, var(--choice-grid-h));
+  grid-template-columns: repeat(2, minmax(0, 160px));
+  justify-content: center;
 }
 
 .choice {
@@ -23,16 +25,17 @@
   min-height: var(--choice-h);
   padding: var(--s-3) var(--s-5);
   background: var(--surface);
-  border: var(--b-choice);
-  border-radius: var(--r-lg);
+  border: 0;
+  border-radius: var(--r-xl);
+  box-shadow: inset 0 0 0 var(--choice-ring, 0px) var(--choice-ring-color, transparent);
   font: var(--k-choice);
   color: var(--ink);
   text-align: left;
   transition:
     background-color var(--d-base) var(--ease-std),
-    border-color var(--d-base) var(--ease-std),
+    box-shadow var(--d-base) var(--ease-out),
     opacity var(--d-base) var(--ease-std),
-    transform var(--d-fast) var(--ease-std);
+    transform var(--d-base) var(--ease-spring);
 }
 
 .choices--b1 .choice {
@@ -49,9 +52,15 @@
 
 .choices--shapes .choice {
   justify-content: center;
-  width: var(--choice-grid-h);
-  height: var(--choice-grid-h);
-  padding: 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  padding: var(--s-3);
+}
+
+.choices--shapes .choice > svg {
+  width: 72px;
+  height: 72px;
 }
 
 .choice__text {
@@ -65,27 +74,38 @@
 
 @media (hover: hover) and (pointer: fine) {
   .choice:not([aria-disabled='true']):hover {
-    background: var(--sunken);
+    background: color-mix(in srgb, var(--surface) 94%, var(--ink));
   }
 }
 
 .choice:focus-visible {
-  border-color: var(--primary);
+  outline-offset: 3px;
+  border-radius: var(--r-xl);
 }
 
 .choice:not([aria-disabled='true']):active {
-  transform: scale(0.98);
+  transform: scale(0.97);
+  background: var(--pressed);
+  transition:
+    transform var(--d-fast) var(--ease-out),
+    background-color 0s;
 }
 
-/* Trailing 24 px circle with a white glyph (right and wrong-picked only) */
+/* Trailing 24 px mark (right, and the wrong pick) */
 .choice__mark {
   display: none;
   place-items: center;
   width: var(--mark-circle);
   height: var(--mark-circle);
   border-radius: var(--r-full);
-  color: var(--on-status);
+  color: #ffffff;
   flex-shrink: 0;
+}
+
+.choice__mark > .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
 }
 
 .choices--grid .choice__mark,
@@ -96,38 +116,35 @@
 }
 
 .choice--right {
-  border-color: var(--success);
-  background: var(--success-tint);
-  animation: mj-pulse var(--d-pulse) var(--ease-std);
+  --choice-ring: 2.5px;
+  --choice-ring-color: var(--success-fill);
+  animation: mj-pulse var(--d-pulse) var(--ease-spring);
 }
 
 .choice--right .choice__mark {
   display: grid;
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 .choice--wrong {
-  border-color: var(--danger);
-  background: var(--danger-tint);
-  animation: mj-shake var(--d-shake) linear;
+  --choice-ring: 2px;
+  --choice-ring-color: var(--danger);
 }
 
 .choice--wrong .choice__mark {
   display: grid;
   background: var(--danger);
+  width: 20px;
+  height: 20px;
+}
+
+.choice--wrong .choice__mark > .icon {
+  width: 12px;
+  height: 12px;
 }
 
 .choice--dim {
-  opacity: 0.5;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .choice--right:hover {
-    background: var(--success-tint);
-  }
-  .choice--wrong:hover {
-    background: var(--danger-tint);
-  }
+  opacity: 0.45;
 }
 
 @keyframes mj-pulse {
@@ -136,24 +153,19 @@
   }
 }
 
+/* Kept for app code that still references it; the kit no longer shakes wrong answers. */
 @keyframes mj-shake {
   0%,
   100% {
     transform: translateX(0);
   }
-  12.5%,
-  62.5% {
-    transform: translateX(-6px);
-  }
-  37.5%,
-  87.5% {
-    transform: translateX(6px);
+  50% {
+    transform: translateX(-3px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .choice--right,
-  .choice--wrong {
+  .choice--right {
     animation: none;
   }
   .choice:active {
@@ -161,7 +173,7 @@
   }
 }
 
-/* Feedback bar: fixed to the bottom of the practice screen */
+/* Feedback panel: a floating material card at the bottom of the practice screen. */
 .feedback {
   position: fixed;
   left: 0;
@@ -171,15 +183,12 @@
 }
 
 .feedback__panel {
-  padding: var(--s-4) max(var(--gutter), var(--safe-right)) calc(var(--s-4) + var(--safe-bottom)) max(var(--gutter), var(--safe-left));
-  border-top: 2px solid var(--success);
-  background: var(--success-tint);
-  animation: mj-feedback-in var(--d-base) var(--ease-out) both;
-}
-
-.feedback--wrong .feedback__panel {
-  border-top-color: var(--danger);
-  background: var(--danger-tint);
+  margin: 0 auto;
+  padding: var(--s-5) max(var(--gutter), var(--safe-right)) calc(var(--s-4) + var(--safe-bottom)) max(var(--gutter), var(--safe-left));
+  background: var(--surface);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: var(--e-1);
+  animation: mj-feedback-in var(--d-sheet) var(--ease-spring) both;
 }
 
 .feedback__inner {
@@ -199,13 +208,24 @@
   width: var(--feedback-circle);
   height: var(--feedback-circle);
   border-radius: var(--r-full);
-  background: var(--success);
-  color: var(--on-status);
+  background: var(--success-fill);
+  color: #ffffff;
   flex-shrink: 0;
 }
 
+.feedback__circle > .icon {
+  stroke-width: 3;
+  width: 18px;
+  height: 18px;
+}
+
 .feedback--wrong .feedback__circle {
-  background: var(--danger);
+  background: var(--fill);
+  color: var(--ink-2);
+}
+
+.feedback--wrong .feedback__circle > .icon {
+  stroke-width: 2;
 }
 
 .feedback__headline {
@@ -216,7 +236,7 @@
 .feedback__explain {
   margin-top: var(--s-2);
   font: var(--k-body);
-  color: var(--ink);
+  color: var(--ink-2);
 }
 
 .feedback__next {
@@ -226,7 +246,7 @@
 @keyframes mj-feedback-in {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(24px);
   }
 }
 

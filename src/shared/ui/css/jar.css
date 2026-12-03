@@ -1,39 +1,40 @@
-/* DESIGN 13.17 The time jar + jar chip + logo glyph */
+/* The time jar (Design v2): an activity ring in minutes amber, the jar chip and the logo glyph. */
 
 .jar {
   display: flex;
   align-items: center;
-  gap: var(--s-6);
+  gap: var(--s-5);
 }
 
 .jar--readout-below {
   flex-direction: column;
-  gap: var(--s-4);
+  gap: var(--s-3);
 }
 
 .jar__figure {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
 }
 
 .jar__svg {
   display: block;
   width: var(--jar-w);
-  height: auto;
-  aspect-ratio: 4 / 5;
+  height: var(--jar-w);
   overflow: visible;
 }
 
+.jar__arc {
+  transition: stroke-dasharray var(--d-base) var(--ease-out);
+}
+
 .jar--home {
-  --jar-w: 120px;
+  --jar-w: 112px;
 }
 
 .jar--results {
-  --jar-w: 160px;
+  --jar-w: 176px;
 }
 
 .jar--compact {
@@ -43,11 +44,18 @@
 
 @media (min-width: 768px) {
   .jar--home {
-    --jar-w: 160px;
+    --jar-w: 144px;
   }
 }
 
-/* Overflow tag sits above the lid. */
+.jar__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
 .jar__extra {
   display: flex;
   justify-content: center;
@@ -56,60 +64,74 @@
 .jar__readout {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  min-width: 0;
 }
 
+/* Results: the number sits centred inside the ring. */
 .jar--readout-below .jar__readout {
-  flex-direction: row;
-  align-items: baseline;
-  gap: var(--s-2);
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 .jar__number {
   font: var(--k-jar);
-  letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+  white-space: nowrap;
+}
+
+.jar--readout-below .jar__number {
+  font: 700 3rem/1 var(--font-rounded);
 }
 
 .jar__unit {
-  font: var(--k-body);
-  font-weight: 700;
-  color: var(--ink-2);
+  font: var(--ios-subheadline);
+  font-weight: 600;
+  color: var(--jar-ink);
+  white-space: nowrap;
 }
 
-/* Jar chip: Play / video / game top bar */
+:root[data-app='kid'] .jar__unit {
+  font: var(--k-chip);
+  font-size: 1.0625rem;
+}
+
+/* Parent: the readout is quieter (a stat, not a hero). */
+:root[data-app='parent'] .jar__number {
+  font: var(--p-stat-lg);
+}
+
+/* Jar chip: a capsule with the ring glyph and the countdown (Play / video / game top bar). */
 .jar-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 6px;
   height: var(--jar-chip-h);
-  padding: 0 var(--s-3);
-  background: var(--surface);
-  border: var(--b-2);
-  border-radius: var(--r-md);
+  padding: 0 var(--s-3) 0 10px;
+  background: var(--fill);
+  border-radius: var(--r-full);
   color: var(--ink);
   white-space: nowrap;
+}
+
+.jar-chip .jar-glyph {
+  width: 20px;
+  height: 20px;
 }
 
 .jar-chip__clock {
   font: var(--k-clock);
   font-variant-numeric: tabular-nums;
-  min-width: 5ch;
-  text-align: right;
 }
 
 .jar-chip--low {
-  border: 2px solid var(--jar-edge);
-  padding: 0 calc(var(--s-3) - 1px);
+  background: var(--jar-tint);
   color: var(--jar-ink);
 }
 
 .jar-glyph {
   color: currentColor;
-}
-
-/* Glyph colours follow DESIGN 1.3: outline in ink, fill amber. */
-.jar-chip .jar-glyph {
-  color: var(--ink);
 }

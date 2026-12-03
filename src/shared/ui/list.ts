@@ -41,10 +41,11 @@ export function listRow(o: ListRowOptions): string {
   const lead = o.lead ? `<span class="list-row__lead">${o.lead}</span>` : ''
   const sub = o.sub ? `<span class="list-row__sub">${esc(o.sub)}</span>` : ''
   const value = o.value !== undefined ? `<span class="list-row__value">${esc(o.value)}</span>` : ''
-  const chev = chevron ? icon(ChevronRight, { size: 20, className: 'icon--chevron' }) : ''
+  const chev = chevron ? icon(ChevronRight, { size: 14, className: 'icon--chevron' }) : ''
   const trailInner = `${value}${o.trail ?? ''}${chev}`
   const trail = trailInner ? `<span class="list-row__trail">${trailInner}</span>` : ''
-  const body = `${lead}<span class="list-row__text"><span class="list-row__title">${esc(o.title)}</span>${sub}</span>${trail}`
+  // __main spans text + trail so the hairline separator starts at the text, as in iOS.
+  const body = `${lead}<span class="list-row__main"><span class="list-row__text"><span class="list-row__title">${esc(o.title)}</span>${sub}</span>${trail}</span>`
   const cls = cx('list-row', interactive && 'list-row--action', o.selected && 'list-row--selected', o.className)
   if (o.href !== undefined) return `<a${attrs({ class: cls, href: o.href, ...o.attrs })}>${body}</a>`
   if (o.action) return `<button${attrs({ type: 'button', class: cls, ...o.attrs })}>${body}</button>`
@@ -75,12 +76,17 @@ export function sectionHeader(o: SectionHeaderOptions): string {
   return `<div class="section-header"><${tag}${attrs({ class: 'section-header__title', id: o.id })}>${esc(o.title)}</${tag}>${link}</div>`
 }
 
-/** Small label variant ("Waiting for you"). Sentence case, never uppercase. */
+/** Grouped-list header ("Waiting for you"): footnote, secondary, sentence case, never uppercase. */
 export function sectionLabel(text: string, id?: string): string {
   return `<span${attrs({ class: 'section-label', id })}>${esc(text)}</span>`
 }
 
-/** Panel: surface, 1 px line border, r-lg, no shadow. `inner` is trusted markup. */
+/** Grouped-list footer: help text under a group. */
+export function sectionFooter(text: string, id?: string): string {
+  return `<span${attrs({ class: 'section-footer', id })}>${esc(text)}</span>`
+}
+
+/** Panel: an inset-grouped cell (surface on the grouped background), no border, no shadow. */
 export function panel(inner: string, opts: { tone?: 'default' | 'jar'; flush?: boolean; label?: string; tag?: 'section' | 'div' } = {}): string {
   const tag = opts.tag ?? 'div'
   const cls = cx('panel', opts.tone === 'jar' && 'panel--jar', opts.flush && 'panel--flush')

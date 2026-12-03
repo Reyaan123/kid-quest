@@ -1,5 +1,116 @@
 # Minute Jar: design system and screen specs (overhaul v2)
 
+## Design v2 (iOS-native)
+
+Decided 2026-12-02 after the owner's review on his iPhone ("the ui is still very bad. it looks very unprofessional") and the round-1 visual critique (`docs/overhaul/critique/round-1/visual.md`). **This section supersedes every older part of this document that conflicts with it**: the typeface (§4.1), the colour values (§5), borders and elevation (§6), the jar drawing (§1.3, §13.17), button, input and card styling (§13), and the status-colour uses the critique flagged. Behaviour, copy, layout logic and accessibility rules in the older sections still apply where they do not conflict.
+
+The direction: both apps look like a first-party Apple iOS 18 app (Screen Time, Fitness, Health, Settings). Nothing decorative; native type, the grouped palette, one accent, hairlines.
+
+### v2.1 Type
+
+- **Family:** the platform system font. `-apple-system, BlinkMacSystemFont, "SF Pro Text" / "SF Pro Display"` on Apple devices (never downloaded). **Inter** (variable, OFL, self-hosted in `public/fonts/`) is the fallback for Windows and Android. Atkinson Hyperlegible is removed. Both faces draw an open zero, which fixes the slashed-zero blocker (critique #1) on every number in both apps.
+- **SF Pro Rounded** (`ui-rounded`, Inter fallback) for big numerals (jar readout, stats) and the child app's titles and prompts, as in Fitness and Screen Time.
+- **Mono** (`ui-monospace` / SF Mono) only for pairing and class codes.
+- **Ramp** (tokens `--ios-*`, the old `--p-*` names map onto it):
+
+| Style | Size / line | Weight |
+|---|---|---|
+| Large Title | 34 / 41 | bold |
+| Title 1 | 28 / 34 | bold |
+| Title 2 | 22 / 28 | bold |
+| Title 3 | 20 / 25 | semibold |
+| Headline | 17 / 22 | semibold |
+| Body | 17 / 22 | regular |
+| Callout | 16 / 21 | regular |
+| Subheadline | 15 / 20 | regular |
+| Footnote | 13 / 18 | regular |
+| Caption | 12 / 16 | regular |
+
+- **Child app:** same ramp feel, two steps up: body 19/26, rows 19/24 semibold, titles 34/41 rounded, prompts 26/34 rounded, buttons 19 semibold at 56 px. Nothing under 15 px.
+- **Numbers:** `font-variant-numeric: tabular-nums` for every time, count and stat. Stat values never wrap.
+- **No all-caps labels.** Section headers are sentence case.
+
+### v2.2 Colour
+
+Light is the default for both apps. The parent app follows the OS into iOS dark only when Appearance is System (or forced Dark); the child app is always light. Every text pair is WCAG AA; `src/shared/ui/contrast.test.ts` enforces the list.
+
+| Role | Light | Dark |
+|---|---|---|
+| Grouped background `--bg` | `#F2F2F7` | `#000000` |
+| Cell `--surface` | `#FFFFFF` | `#1C1C1E` (inside sheets `#2C2C2E`) |
+| Separator `--line` (0.5 px) | `#C6C6C8` | `#38383A` |
+| Label `--ink` | `#000000` | `#FFFFFF` |
+| Secondary label `--ink-2` | `#636366` | `#A1A1A6` |
+| Tertiary text `--ink-3` | `#6C6C70` | `#98989F` |
+| Chevrons, disabled glyphs `--ink-4` | `#C4C4C6` | `#5A5A5F` |
+| Fills `--fill` / `--fill-2` | `rgba(118,118,128,.12 / .20)` | `.24 / .32` |
+| Accent `--primary` (text) / `--primary-fill` | `#5856D6` / `#5856D6` | `#8A88FF` / `#5E5CE6` |
+| Minutes `--jar` / `--jar-ink` / `--jar-tint` | `#FF9500` / `#A84B00` / `#FFF1DC` | `#FF9F0A` / `#FFB340` / `#3A2A10` |
+| Right `--success` / `--success-fill` | `#1F7A35` / `#34C759` | `#30D158` |
+| Wrong, destructive `--danger` / `--danger-fill` | `#D70015` | `#FF6961` / `#E5281E` |
+
+- **One accent: systemIndigo.** It is Screen Time's own colour, so the parent app reads as part of the platform's family tools. It is calmer and less generic than systemBlue, and unlike teal it passes AA as text on white (5.65:1) and carries white button text. It means "you can act here" and nothing else; data bars use the neutral `--data`.
+- **Minutes keep one colour:** systemOrange, always, for the ring, earned bars and minutes chips. Text uses the AA variant `--jar-ink`.
+- **Status colours** (green, red) appear only for right/wrong, success and destructive actions. Switches are iOS green.
+- **Content palette** `--play-teal | --play-pink | --play-slate | --play-purple` (with tints) for logic shapes, counting dots, toggle cells and game art. It never reuses right-green, wrong-red, action-indigo or minutes-orange (critique #24).
+- **Subjects** are identity colours drawn as Settings-style squircles with a white glyph: math blue `#0062CC`, words teal `#08707E`, reading pink `#C7245A`, logic purple `#8944AB`.
+- **Avatars** carry no status meaning: the `green` and `red` names now render slate `#4A5A6A` and coral `#B4532A`, `gold` renders brown `#8E6A3F` (critique #59).
+- **Gradients:** only inside the jar ring's fill.
+
+### v2.3 Shape, borders, elevation
+
+- **No borders or outlines anywhere.** No outlined buttons, no framed cards, no 2 px choice borders, no thick coloured frames. Containers are white cells on the gray grouped background; separation comes from that contrast.
+- **Separators** are 0.5 px hairlines, inset to the text.
+- **Radius:** inset-grouped lists 10; cards and filled buttons 12 (child buttons 14); child tiles and answer choices 16; sheets 16 (top corners); chips and small buttons are capsules.
+- **Elevation** only on what truly floats: sheets, toasts, the feedback card, the switch knob and the segmented thumb. Bars (tab bar, inline title bar, action bar, child top bar) are translucent material with `backdrop-filter: saturate(180%) blur(20px)`.
+
+### v2.4 Layout patterns
+
+- **Large-title header:** every screen opens with a 34 pt bold large title at the 16 pt inset. When it scrolls under the top edge, the kit fades in an inline 17 pt semibold title bar (installed by `initUi`; no app code).
+- **Inset-grouped lists:** 16 pt side inset (the page gutter), 10 pt corners, hairline separators inset to the text, chevrons on rows that navigate, 44 pt minimum rows in the parent app and 56 pt in the child app. Values sit trailing in secondary colour and truncate.
+- **Group headers** (`sectionLabel`): footnote 13, secondary, sentence case, aligned with the cell text. **Group footers** (`sectionFooter`): footnote help text under the group. Bold Title 3 section titles (`sectionHeader`) are for content groups such as Practice or Family, as in Health and Fitness.
+- **Tab bar:** translucent, 50 pt (child 60), line icons 25 pt (child 28), 11 pt labels, active = indigo with a slightly heavier stroke. No active bar or pill.
+- **Action bar** (save / publish): fixed above the tab bar, one row, 64 pt: text left (truncates), plain secondary action, filled primary on the right. It never floats mid-screen or wraps (critique #11, #12).
+- **Demo strip:** a quiet 36 pt bar; each action has a 44 pt hit box (critique #16).
+
+### v2.5 Components
+
+- **Buttons:** filled (primary), tinted (secondary: indigo on a 15 % indigo fill), gray (neutral), plain (quiet), destructive filled and destructive plain. L 50 / M 44 / S 32 capsule. Press dims; disabled filled buttons go gray.
+- **Inputs:** iOS filled fields (gray fill, no border, 10 pt corners), label above in footnote, accent focus ring. Errors are a red footnote plus a hairline red ring, shown only after blur or submit (`bindDeferredErrors`, critique: false red before interaction).
+- **Stepper:** UIStepper: value leading, one `[− | +]` pill trailing, so pills align in a column (critique #10).
+- **Segmented control:** UISegmentedControl, gray track, raised thumb (white; `#636366` in dark, never recessed, critique #9).
+- **Switch:** UISwitch, 51 x 31, green.
+- **Selection:** a stacked single choice is an iOS selection list with a trailing checkmark; inline chips are gray capsules that turn indigo-tinted; school days are seven circles. One selection style per sheet (critique #48).
+- **Sheets:** iOS bottom sheet with grabber, bold leading title and the gray circular close button; grouped background inside. Confirm sheets use the alert layout (centred question, filled action on top, gray Cancel), with `primary: 'cancel'` when staying is the right default (critique #27).
+- **Toast:** a dark pill HUD above the tab bar.
+- **Empty state:** centred glyph, title and line (ContentUnavailableView).
+- **Stats:** SF Rounded tabular values with a smaller unit ("40" + "/ 60 min"), never wrapping, no column rules (critique #3, #7).
+- **Progress segments:** right = green, miss = neutral gray, current = ink everywhere (critique #19, #58).
+- **Answer choices:** white cells. Right = green ring and check (the hero). The wrong pick gets one gentle signal: a red ring and its small mark. No red tint, no shake, and the feedback card is neutral with a lightbulb glyph (critique #19). Shape cells are square, two across, up to 160 pt (critique #23).
+- **Request card:** a plain white cell; "Give n" filled, "Give 5" tinted, "No" gray; below 400 px the filled answer takes the first row (critique #8, #44).
+
+### v2.6 The jar
+
+The jar is drawn as an **activity ring**, not a vessel: an amber arc on a soft amber track, filling clockwise from 12 o'clock as minutes are saved, round caps, a soft vertical gradient inside the arc only. It reads instantly at 176 pt (results, number centred inside), 112 pt (home, number beside), 40 pt (parent Today) and 20 pt (the jar chip), where the old rounded-rectangle jar read as a battery (critique #31). The same ring is the logo glyph. The readout stays "24 minutes"; the name Minute Jar and the copy keep the "saved up" idea. The component API (`jar`, `jarSvg`, `jarGlyph`, `jarChip`, `animateJar`, `data-jar-fill`, `data-jar-number`) is unchanged.
+
+### v2.7 Motion
+
+iOS spring-like easing `cubic-bezier(.2,.8,.2,1)` (`--ease-spring`, also `--ease-out`), 150-350 ms: sheets and toasts rise on the spring, the switch knob springs, buttons and cells dim on press. Reduced motion keeps the old rules (no transforms, opacity at most `--d-fast`, the jar jumps).
+
+### v2.8 What the screens must change to adopt v2
+
+The kit restyles everything it renders. App code still has to:
+
+1. Drop app-CSS borders and frames (`border: var(--b-1)` on cards, outlined tiles, `--b-choice` cells); use `panel()` / `list()` cells on `--bg`.
+2. Use `sectionLabel` + `list` / `panel({ flush: true })` + `sectionFooter` for settings-style screens; put steppers and switches at the trailing edge of rows.
+3. Build stats with `stat()` / `statRow()` (or pass `unit`), not hand-written spans.
+4. Wrap forms in `bindDeferredErrors()` and stop passing `error` for untouched empty fields.
+5. Use `confirmSheet({ primary: 'cancel' })` where staying is the safe default (child "Leave this set?").
+6. Use the `--play-*` palette for shapes, dots, toggle cells and moon/bedtime art instead of `--success`, `--primary` or `--jar`.
+7. Remove `.pp-savebar { flex-wrap: wrap }` and other overrides of kit layout.
+
+---
+
 Companion to `docs/overhaul/PRODUCT.md`. This document decides how everything looks, moves, sounds and reads. If PRODUCT and DESIGN disagree, DESIGN wins on looks and copy and PRODUCT wins on behaviour and data.
 
 Both app engineers build from the **same** tokens file (`src/shared/ui/tokens.css`) and the **same** components (`src/shared/ui/*.ts`). Nothing in either app defines its own colour, font size, radius, shadow or duration; if you need a value that isn't here, add it to this document's token tables first.

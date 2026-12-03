@@ -1,15 +1,14 @@
-/* DESIGN 13.21 Request approval card */
+/* Request approval card (Design v2): a plain grouped cell, like an iOS notification expanded.
+   Amber appears only on the minutes; the card itself has no frame or wash. */
 
 .request {
   display: grid;
   grid-template-rows: 1fr;
-  background: var(--jar-tint);
-  border: 1px solid var(--jar-edge);
+  background: var(--surface);
   border-radius: var(--r-lg);
   transition:
-    grid-template-rows var(--d-base) var(--ease-std),
-    opacity var(--d-base) var(--ease-std),
-    border-color var(--d-base) var(--ease-std);
+    grid-template-rows var(--d-base) var(--ease-out),
+    opacity var(--d-base) var(--ease-std);
 }
 
 .request__clip {
@@ -28,19 +27,19 @@
 }
 
 .request__title {
-  font: var(--p-h3);
+  font: var(--ios-headline);
   color: var(--ink);
 }
 
 .request__reason {
   margin-top: var(--s-2);
-  font: var(--p-body);
+  font: var(--ios-body);
   color: var(--ink);
 }
 
 .request__context {
   margin-top: var(--s-1);
-  font: var(--p-small);
+  font: var(--ios-subheadline);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -49,35 +48,40 @@
   display: flex;
   align-items: center;
   gap: var(--s-1);
-  margin-top: var(--s-1);
-  font: var(--p-small);
+  margin-top: 2px;
+  font: var(--ios-footnote);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
-.request__actions {
-  display: flex;
-  gap: var(--s-2);
-  margin-top: var(--s-3);
+.request__expiry > .icon {
+  width: 13px;
+  height: 13px;
 }
 
-/* Phone: 1 : 1 : 1.3 widths with tight padding; at 320 px labels may wrap rather than truncate. */
+.request__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+}
+
 .request__actions > .btn {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 var(--s-1);
-  white-space: normal;
-  text-align: center;
-}
-
-.request__actions > .btn > .btn__label {
-  overflow: visible;
-  text-overflow: clip;
-  line-height: 1.25;
+  padding: 0 var(--s-2);
 }
 
 .request__actions > .request__give {
-  flex-grow: 1.3;
+  flex-grow: 1.4;
+}
+
+/* Narrow phones: the answer they asked for gets its own full-width row on top. */
+@media (max-width: 399px) {
+  .request__actions > .request__give {
+    order: -1;
+    flex-basis: 100%;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -94,7 +98,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: var(--p-body-strong);
+  font: var(--ios-headline);
   color: var(--ink);
 }
 
@@ -106,8 +110,4 @@
 .request--leaving {
   grid-template-rows: 0fr;
   opacity: 0;
-}
-
-.request--leaving {
-  border-color: transparent;
 }

@@ -1,8 +1,10 @@
 /**
- * App scope and theme (DESIGN 5). The child app is light only; the parent app follows the OS
- * unless the person picks Light or Dark in Settings (stored per device in localStorage['mj.theme']).
+ * App scope and theme (Design v2). Both apps default to light. The child app is light only; the
+ * parent app goes iOS dark only when the OS is dark (System, the default) or the person picks Dark in
+ * Settings (stored per device in localStorage['mj.theme']).
  */
 import { isInactive } from './button'
+import { installLargeTitleBar } from './nav'
 import { ensureToastRegion } from './toast'
 
 export type AppKind = 'parent' | 'kid'
@@ -79,7 +81,10 @@ export function initUi(app: AppKind): void {
   root.dataset.app = app
   if (!root.lang) root.lang = 'en'
   installInactiveGuard()
-  if (document.body) ensureToastRegion()
+  if (document.body) {
+    ensureToastRegion()
+    installLargeTitleBar()
+  }
   if (app === 'parent') {
     applyTheme(readThemePref(), false)
     if (!schemeListener) {

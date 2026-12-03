@@ -1,4 +1,4 @@
-import { Check, icon, X } from '../icons'
+import { Check, icon, Lightbulb, X } from '../icons'
 import { esc } from '../dom'
 import { attrs, cx, uid } from './attrs'
 import { button } from './button'
@@ -141,7 +141,8 @@ export function showFeedback(region: HTMLElement, o: FeedbackOptions): HTMLButto
   const explain = !o.right && o.explanation ? `<p class="feedback__explain">${esc(o.explanation)}</p>` : ''
   region.innerHTML =
     `<div class="feedback__panel"><div class="feedback__inner">` +
-    `<div class="feedback__head"><span class="feedback__circle" aria-hidden="true">${icon(o.right ? Check : X, { size: 20 })}</span>` +
+    // Wrong answers get one gentle signal: a neutral hint glyph, no red (the picked choice carries it).
+    `<div class="feedback__head"><span class="feedback__circle" aria-hidden="true">${icon(o.right ? Check : Lightbulb, { size: 20 })}</span>` +
     `<p class="feedback__headline">${esc(o.headline)}</p></div>${explain}` +
     `<div class="feedback__next">${button({ label: o.nextLabel, variant: 'primary', size: 'L', block: true, attrs: { 'data-next': '' } })}</div>` +
     `</div></div>`

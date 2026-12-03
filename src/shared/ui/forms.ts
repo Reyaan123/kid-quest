@@ -256,3 +256,42 @@ export function bindStepper(root: HTMLElement, onChange: (value: number) => void
     cleanups.forEach((fn) => fn())
   }
 }
+
+/**
+ * Deferred errors: inside `form`, a field's error message and red ring stay hidden until the person
+ * leaves that field (blur) or submits the form, so nothing is red before anyone has typed.
+ * Re-rendered fields keep their touched state when they carry the same id. Returns a cleanup.
+ */
+export function bindDeferredErrors(form: HTMLElement): () => void {
+  form.setAttribute('data-defer-errors', '')
+  const touched = new Set<string>()
+  const mark = (field: Element | null) => {
+    if (!(field instanceof HTMLElement)) return
+    field.setAttribute('data-touched', '')
+    const id = field.querySelector('.input')?.id
+    if (id) touched.add(id)
+  }
+  const restore = () => {
+    for (const field of form.querySelectorAll<HTMLElement>('.field')) {
+      const id = field.querySelector('.input')?.id
+      if (id && touched.has(id)) field.setAttribute('data-touched', '')
+    }
+  }
+  const onBlur = (e: Event) => mark((e.target as Element | null)?.closest('.field') ?? null)
+  const onSubmit = () => form.querySelectorAll('.field').forEach(mark)
+  form.addEventListener('focusout', onBlur)
+  form.addEventListener('submit', onSubmit, true)
+  const observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(restore) : null
+  observer?.observe(form, { childList: true, subtree: true })
+  return () => {
+    form.removeAttribute('data-defer-errors')
+    form.removeEventListener('focusout', onBlur)
+    form.removeEventListener('submit', onSubmit, true)
+    observer?.disconnect()
+  }
+}
+
+/** Mark every field in `form` as touched (call when a non-submit button validates the form). */
+export function revealErrors(form: HTMLElement): void {
+  form.querySelectorAll('.field').forEach((f) => f.setAttribute('data-touched', ''))
+}

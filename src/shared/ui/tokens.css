@@ -133,6 +133,7 @@
   --jar-ink: #a84b00;
   --jar-tint: #fff1dc;
   --jar-track: rgba(255, 149, 0, 0.18);
+  --jar-light: #ffb340; /* top of the ring's soft fill gradient */
   --success: #1f7a35;
   --success-fill: #34c759;
   --success-tint: #e3f4e7;
@@ -269,7 +270,7 @@
   --code-input-h: 64px;
   --time-input-w: 112px;
   --textarea-min: 140px;
-  --stepper-value-w: 112px;
+  --stepper-value-w: 64px;
   --stepper-btn-w: 47px;
   --stepper-btn-h: 32px;
   --seg-pad: 2px;
@@ -394,6 +395,7 @@
     --jar-ink: #ffb340;
     --jar-tint: #3a2a10;
     --jar-track: rgba(255, 159, 10, 0.24);
+  --jar-light: #ffc76b;
     --success: #30d158;
     --success-fill: #30d158;
     --success-tint: #0f2e17;
@@ -446,6 +448,7 @@
   --jar-ink: #ffb340;
   --jar-tint: #3a2a10;
   --jar-track: rgba(255, 159, 10, 0.24);
+  --jar-light: #ffc76b;
   --success: #30d158;
   --success-fill: #30d158;
   --success-tint: #0f2e17;

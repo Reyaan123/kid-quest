@@ -4,7 +4,7 @@
  */
 import { esc } from '../dom'
 import { attrs } from './attrs'
-import { jarGlyph, jarLabel, jarLevel, jarNumber, minutesWord } from './jar'
+import { jarGlyph, jarLabel, jarLevel, jarNumber, minutesWord, ringDash } from './jar'
 
 export const JAR_MS = 900
 export const MAX_TICKS = 15
@@ -61,18 +61,11 @@ export interface AnimateJarOptions {
 }
 
 function setLevel(root: HTMLElement, level: number): void {
-  const y = 196 - level * 170
-  const fill = root.querySelector('[data-jar-fill]')
-  const edge = root.querySelector('[data-jar-edge]')
-  for (const el of [fill, edge]) {
-    if (!el) continue
-    if (level > 0) el.removeAttribute('visibility')
-    else el.setAttribute('visibility', 'hidden')
-  }
-  fill?.setAttribute('y', y.toFixed(2))
-  fill?.setAttribute('height', (200 - y).toFixed(2))
-  edge?.setAttribute('y1', y.toFixed(2))
-  edge?.setAttribute('y2', y.toFixed(2))
+  const arc = root.querySelector('[data-jar-fill]')
+  if (!arc) return
+  if (level > 0) arc.removeAttribute('visibility')
+  else arc.setAttribute('visibility', 'hidden')
+  arc.setAttribute('stroke-dasharray', ringDash(level))
 }
 
 /**
@@ -186,7 +179,7 @@ export function updateJarChip(chipEl: HTMLElement, seconds: number, cap: number)
     live.textContent = 'No minutes left'
   }
   if (seconds > 0) delete chipEl.dataset.announcedEmpty
-  // Redraw the 20 px glyph only when its visible level (1/16 steps) changes.
+  // Redraw the ring glyph only when its visible level (1/16 steps) changes.
   const level = jarLevel(seconds / 60, cap)
   const step = String(Math.round(level * 16))
   const glyph = chipEl.querySelector('svg.jar-glyph')

@@ -1,5 +1,5 @@
 /**
- * lucide wrapper (DESIGN.md 7). Import icon nodes from here (spec names) and render with `icon()`.
+ * lucide wrapper (DESIGN.md 7; v2: line icons read as SF Symbols, 1.75-2 px strokes). Import icon nodes from here (spec names) and render with `icon()`.
  * Only the nodes re-exported below end up in the bundle (lucide is side-effect free ESM).
  *
  *   import { icon, Clock } from '../shared/icons'
@@ -37,6 +37,7 @@ export {
   Info,
   LayoutGrid,
   Leaf,
+  Lightbulb,
   Link,
   List,
   ListChecks,
@@ -95,7 +96,10 @@ function renderNode(node: IconNode): string {
     .join('')
 }
 
-/** Stroke is 2 px, thinning to 1.75 at 28 px and up so large glyphs keep the same visual weight. */
+/**
+ * SF Symbols-like weight: 2 px up to 24 px, 1.75 at 28 px and up, so large glyphs keep the same
+ * visual weight as the text beside them.
+ */
 export function strokeFor(size: number): number {
   return size >= 28 ? 1.75 : 2
 }
