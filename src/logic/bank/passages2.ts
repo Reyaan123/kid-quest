@@ -34,7 +34,7 @@ export const PASSAGES_2: readonly Passage[] = [
     text: 'Bilal held his new library card with both hands. The librarian showed him the animal shelf, and he chose a book about owls and one about sharks. At the desk, she scanned the card and the machine gave a soft beep. “Two weeks,” she said. “Then bring them back.” Bilal slid the books into his bag and walked home slowly, grinning.',
     questions: [
       { skill: 'read.detail', prompt: 'How long can Bilal keep the books?', answer: 'Two weeks', wrong: ['One week', 'A month', 'Three days'], explain: 'The librarian said, “Two weeks.”' },
-      { skill: 'read.feel', prompt: 'How did Bilal feel on the walk home?', answer: 'Pleased', wrong: ['Bored', 'Worried', 'Cross'], explain: 'Bilal was grinning, so he felt pleased.' },
+      { skill: 'read.feel', prompt: 'How did Bilal feel on the walk home?', answer: 'Pleased', wrong: ['Bored', 'Worried', 'Angry'], explain: 'Bilal was grinning, so he felt pleased.' },
       { skill: 'read.main', prompt: 'What is this story mostly about?', answer: 'Bilal borrowing two library books', wrong: ['Bilal learning about owls', 'Bilal losing his library card', 'Bilal walking home slowly'], explain: 'He gets a card, chooses two books and takes them home.' },
     ],
   },
@@ -44,7 +44,7 @@ export const PASSAGES_2: readonly Passage[] = [
     questions: [
       { skill: 'read.detail', prompt: 'How long does the moon take to circle Earth?', answer: 'About a month', wrong: ['About a year', 'About a week', 'A full circle'], explain: 'The moon travels around Earth once in about a month.' },
       { skill: 'read.fact', prompt: 'Why does the moon shine?', answer: 'Sunlight bounces off it', wrong: ['It makes its own light', 'Sunlight warms it up', 'It is covered in ice'], explain: 'The text says sunlight bounces off its surface.' },
-      { skill: 'read.infer', prompt: 'Why does the moon’s shape seem to change?', answer: 'We see different amounts of its lit side', wrong: ['The moon itself gets smaller and bigger', 'It moves closer to the sun', 'It travels around Earth every month'], explain: 'We see more or less of the sunlit half as it moves.' },
+      { skill: 'read.infer', prompt: 'Why does the moon’s shape seem to change?', answer: 'We see different amounts of its lit side', wrong: ['The moon itself gets smaller and bigger', 'It moves closer to the sun', 'Clouds cover part of it'], explain: 'We see more or less of the sunlit half as it moves.' },
     ],
   },
   {
@@ -57,7 +57,7 @@ export const PASSAGES_2: readonly Passage[] = [
     ],
   },
   {
-    id: 'r2-maps', title: 'Reading a map', kind: 'nonfiction',
+    id: 'r2-maps', title: 'Maps', kind: 'nonfiction',
     text: 'A map is a drawing of a place as seen from above. Most maps have a key, which explains what each symbol means. A small tree might stand for a park, and a blue line might stand for a river. Many maps also show a compass rose, a small drawing that points to north. With the key and the compass rose, you can work out what is where and which way to go.',
     questions: [
       { skill: 'read.detail', prompt: 'What might a blue line stand for?', answer: 'A river', wrong: ['A park', 'A road', 'A path'], explain: 'The text says a blue line might stand for a river.' },
@@ -79,7 +79,7 @@ export const PASSAGES_2: readonly Passage[] = [
     text: 'Your heart is a muscle about the size of your fist. Each time it beats, it pushes blood through tubes that run all around your body. Blood carries oxygen from your lungs to every part of you. When you run, your muscles need more oxygen, so your heart beats faster. You can feel your pulse by pressing two fingers on your wrist or neck.',
     questions: [
       { skill: 'read.detail', prompt: 'How big is your heart?', answer: 'About as big as your fist', wrong: ['About as big as your head', 'About as big as a grape', 'Two fingers wide'], explain: 'The text says it is about the size of your fist.' },
-      { skill: 'read.fact', prompt: 'What does blood carry to every part of you?', answer: 'Oxygen', wrong: ['Pulse', 'Sugar', 'Water'], explain: 'Blood carries oxygen from your lungs to every part of you.' },
+      { skill: 'read.fact', prompt: 'What does blood carry from your lungs?', answer: 'Oxygen', wrong: ['Air bubbles', 'Your pulse', 'Food'], explain: 'The text says blood carries oxygen from your lungs to every part of you.' },
       { skill: 'read.infer', prompt: 'Why does your heart beat faster when you run?', answer: 'Your muscles need more oxygen', wrong: ['Your lungs get smaller', 'Your pulse moves to your wrist', 'Your heart needs to rest'], explain: 'When you run, your muscles need more oxygen.' },
     ],
   },
@@ -121,11 +121,11 @@ export const PASSAGES_2: readonly Passage[] = [
   },
   {
     id: 'r2-carrot', title: 'Carrot or weed', kind: 'story',
-    text: 'Jada and her gran spent Saturday morning weeding the vegetable patch. Gran showed her how to tell a carrot top from a weed: a carrot top is feathery and smells sweet when you rub it. Jada pulled out two handfuls of weeds, then pulled up a tiny carrot by mistake. She pushed it back into the soil and patted it down. “It might still grow,” said Gran.',
+    text: 'Jada and her grandma spent Saturday morning weeding the vegetable garden. Grandma showed her how to tell a carrot top from a weed: a carrot top is feathery and smells sweet when you rub it. Jada pulled out two handfuls of weeds, then pulled up a tiny carrot by mistake. She pushed it back into the soil and patted it down. “It might still grow,” said Grandma.',
     questions: [
       { skill: 'read.detail', prompt: 'What does a carrot top smell like when rubbed?', answer: 'Sweet', wrong: ['Sour', 'Minty', 'Smoky'], explain: 'The story says it smells sweet when you rub it.' },
-      { skill: 'read.sequence', prompt: 'What did Jada do right after pulling up the carrot?', answer: 'She pushed it back into the soil', wrong: ['She showed it to Gran', 'She threw it away with the weeds', 'She pulled out two handfuls of weeds'], explain: 'She pushed it back into the soil and patted it down.' },
-      { skill: 'read.infer', prompt: 'How did Gran feel about the mistake?', answer: 'She was not upset', wrong: ['She was very cross', 'She was proud of it', 'She was too tired'], explain: 'Gran said, “It might still grow,” so she was not upset.' },
+      { skill: 'read.sequence', prompt: 'What did Jada do right after pulling up the carrot?', answer: 'She pushed it back into the soil', wrong: ['She showed it to Grandma', 'She threw it away with the weeds', 'She pulled out two handfuls of weeds'], explain: 'She pushed it back into the soil and patted it down.' },
+      { skill: 'read.infer', prompt: 'How did Grandma feel about the mistake?', answer: 'She was not upset', wrong: ['She was very angry', 'She was proud of it', 'She was too tired'], explain: 'Grandma said, “It might still grow,” so she was not upset.' },
     ],
   },
   {

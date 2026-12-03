@@ -77,7 +77,7 @@ export const SKILL_HINTS: Readonly<Record<string, string>> = {
   'math.frac1': 'Cut a sandwich into halves, then fourths, and name the pieces.',
   'math.evenodd': 'Pair up spoons: if one is left over, the number is odd.',
   'math.word1': 'Make up a quick story at dinner: 12 peas, eat 5, how many left?',
-  'math.mult12': 'Practise one table a day out loud, like 7 × 1 up to 7 × 12.',
+  'math.mult12': 'Practice one table a day out loud, like 7 × 1 up to 7 × 12.',
   'math.mult2x1': 'Split it: 23 × 4 is 20 × 4 plus 3 × 4, so 80 + 12.',
   'math.div': 'Share 24 crackers between 4 plates and count each plate.',
   'math.fracequiv': 'Fold paper in half, then again: 1/2 covers the same as 2/4.',

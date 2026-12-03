@@ -6,7 +6,7 @@ import { MEANING_1 } from './meaning1'
 import { MEANING_2 } from './meaning2'
 import { MEANING_3 } from './meaning3'
 import { PASSAGES } from './reading'
-import { generatorsFor, makeSet, nextLevel, planSkills, recordAnswers, weakestSkill, type Band } from './select'
+import { generatorsFor, makeSet, nextLevel, planSkills, questionKey, recordAnswers, weakestSkill, type Band } from './select'
 import { SKILL_HINTS, SKILL_NAMES, skillName } from './skills'
 import { spokenMath } from './speech'
 import { SPELLING_1 } from './spelling1'
@@ -160,20 +160,26 @@ describe('sets', () => {
     for (const band of BANDS)
       for (const subject of ['math', 'spelling', 'patterns', 'reading'] as Subject[]) {
         const set = makeSet({ subject, band, count: 10, rng: seededRng(band), level: 2 })
-        const keys = set.map((q) => `${q.prompt}|${q.sentence ?? ''}|${q.answer}`)
+        // Two shape patterns with the same answer but different pictures are different questions.
+        const keys = set.map((q) => `${q.prompt}|${q.sentence ?? ''}|${q.answer}|${JSON.stringify(q.visual ?? null)}`)
         expect(new Set(keys).size, `${subject} ${band}`).toBe(keys.length)
       }
   })
-  test('a week of math sets rarely repeats a question', () => {
-    const rng = seededRng(77)
-    const seen = new Map<string, number>()
-    for (let set = 0; set < 21; set++)
-      for (const q of makeSet({ subject: 'math', band: 2, count: 5, rng, level: 2 })) {
-        const key = `${q.prompt}|${q.answer}|${JSON.stringify(q.visual ?? null)}`
-        seen.set(key, (seen.get(key) ?? 0) + 1)
-      }
-    const repeats = [...seen.values()].filter((n) => n > 1).length
-    expect(repeats / seen.size).toBeLessThan(0.1)
+  test('a week of math sets rarely repeats a question when the seen keys are passed on', () => {
+    // K–1 facts are a small space (there are only so many sums within 10), so check bands 2 and 3.
+    for (const band of [2, 3] as const) {
+      const rng = seededRng(77)
+      const counts = new Map<string, number>()
+      const seenKeys: string[] = []
+      for (let set = 0; set < 21; set++)
+        for (const q of makeSet({ subject: 'math', band, count: 5, rng, level: 2, seenKeys: seenKeys.slice(-150) })) {
+          const key = questionKey(q)
+          seenKeys.push(key)
+          counts.set(key, (counts.get(key) ?? 0) + 1)
+        }
+      const repeats = [...counts.values()].filter((n) => n > 1).length
+      expect(repeats / counts.size, `band ${band}`).toBeLessThan(0.05)
+    }
   })
   test('reading avoids recent passages while fresh ones remain', () => {
     const recent = PASSAGES[2].slice(0, 20).map((p) => p.id)

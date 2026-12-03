@@ -7,7 +7,7 @@ export const PASSAGES_1: readonly Passage[] = [
     text: 'Ana has a red hat. It is too big for her. The hat slips down over her eyes. Ana laughs and pushes it back up.',
     questions: [
       { skill: 'read.detail', prompt: 'Where did the hat slip?', answer: 'Over her eyes', wrong: ['Too big for her', 'Off her head', 'Down her back'], explain: 'The story says the hat slips down over her eyes.' },
-      { skill: 'read.feel', prompt: 'How did Ana feel?', answer: 'Happy', wrong: ['Sad', 'Scared', 'Cross'], explain: 'Ana laughed, so she felt happy.' },
+      { skill: 'read.feel', prompt: 'How did Ana feel?', answer: 'Happy', wrong: ['Sad', 'Scared', 'Angry'], explain: 'Ana laughed, so she felt happy.' },
     ],
   },
   {
@@ -36,7 +36,7 @@ export const PASSAGES_1: readonly Passage[] = [
   },
   {
     id: 'r1-rain', title: 'Rain on the glass', kind: 'story',
-    text: 'Dara looks out the window. Rain taps on the glass. She can not go out to play. So she gets a book and sits on the bed.',
+    text: 'Dara looks out the window. Rain taps on the glass. She cannot go out to play. So she gets a book and sits on the bed.',
     questions: [
       { skill: 'read.detail', prompt: 'What does Dara get?', answer: 'A book', wrong: ['A glass', 'A coat', 'A toy'], explain: 'The story says she gets a book.' },
       { skill: 'read.sequence', prompt: 'What does Dara do last?', answer: 'Sits on the bed', wrong: ['Looks out the window', 'Goes out to play', 'Gets a book'], explain: 'She gets a book and then sits on the bed.' },
@@ -54,31 +54,31 @@ export const PASSAGES_1: readonly Passage[] = [
     id: 'r1-tadpole', title: 'From egg to frog', kind: 'nonfiction',
     text: 'A frog starts as an egg in a pond. Then a tadpole hatches. The tadpole grows legs. At last it is a frog.',
     questions: [
-      { skill: 'read.detail', prompt: 'Where does a frog start?', answer: 'In a pond', wrong: ['As an egg', 'In the mud', 'On a log'], explain: 'The text says a frog starts as an egg in a pond.' },
+      { skill: 'read.detail', prompt: 'Where are the frog eggs?', answer: 'In a pond', wrong: ['In a tree', 'In a nest', 'On a log'], explain: 'The text says a frog starts as an egg in a pond.' },
       { skill: 'read.sequence', prompt: 'What comes after the egg?', answer: 'A tadpole', wrong: ['A frog', 'A pond', 'A baby bug'], explain: 'The tadpole hatches after the egg.' },
     ],
   },
   {
     id: 'r1-pip', title: 'Pip the fish', kind: 'story',
-    text: 'Femi has a pet fish named Pip. Each day, Femi gives Pip a pinch of food. Pip swims up to eat. Then Femi taps the glass and Pip swims off.',
+    text: 'Femi has a pet fish named Pip. Each day, Femi gives Pip a pinch of food. Pip swims up to eat. Then Femi waves and Pip swims off.',
     questions: [
-      { skill: 'read.detail', prompt: 'What does Femi give Pip?', answer: 'A pinch of food', wrong: ['A new bowl', 'A tap on the glass', 'A pinch of sand'], explain: 'The story says Femi gives Pip a pinch of food.' },
-      { skill: 'read.sequence', prompt: 'What happens after Pip eats?', answer: 'Femi taps the glass', wrong: ['Femi gives Pip food', 'Pip goes to sleep', 'Femi cleans the bowl'], explain: 'After Pip eats, Femi taps the glass.' },
+      { skill: 'read.detail', prompt: 'What does Femi give Pip?', answer: 'A pinch of food', wrong: ['A new bowl', 'A wave hello', 'A pinch of sand'], explain: 'The story says Femi gives Pip a pinch of food.' },
+      { skill: 'read.sequence', prompt: 'What does Pip do last?', answer: 'Swims off', wrong: ['Swims up to eat', 'Goes to sleep', 'Hides in a shell'], explain: 'Femi waves, and then Pip swims off.' },
     ],
   },
   {
     id: 'r1-lost-toy', title: 'The lost bear', kind: 'story',
-    text: 'Gita can not find her toy bear. She looks under the bed and in the box. Then Gran calls, “Look on the shelf.” Gita grins and hugs the bear.',
+    text: 'Gita cannot find her toy bear. She looks under the bed and in the box. Then Grandma calls, “Look on the shelf.” Gita grins and hugs the bear.',
     questions: [
-      { skill: 'read.detail', prompt: 'Where was the bear?', answer: 'On the shelf', wrong: ['Under the bed', 'In the box', 'On the chair'], explain: 'Gran said to look on the shelf.' },
-      { skill: 'read.feel', prompt: 'How did Gita feel at the end?', answer: 'Glad', wrong: ['Sad', 'Cross', 'Bored'], explain: 'Gita grinned and hugged the bear, so she was glad.' },
+      { skill: 'read.detail', prompt: 'Where was the bear?', answer: 'On the shelf', wrong: ['Under the bed', 'In the box', 'On the chair'], explain: 'Grandma said to look on the shelf.' },
+      { skill: 'read.feel', prompt: 'How did Gita feel at the end?', answer: 'Glad', wrong: ['Sad', 'Angry', 'Bored'], explain: 'Gita grinned and hugged the bear, so she was glad.' },
     ],
   },
   {
     id: 'r1-soup', title: 'Soup for lunch', kind: 'story',
     text: 'Hana and Dad make soup. Dad cuts the carrots. Hana stirs the pot. The soup smells good and they sit down to eat.',
     questions: [
-      { skill: 'read.detail', prompt: 'Who stirs the pot?', answer: 'Hana', wrong: ['Dad', 'Gran', 'Mom'], explain: 'The story says Hana stirs the pot.' },
+      { skill: 'read.detail', prompt: 'Who stirs the pot?', answer: 'Hana', wrong: ['Dad', 'Grandma', 'Mom'], explain: 'The story says Hana stirs the pot.' },
       { skill: 'read.sequence', prompt: 'What do they do last?', answer: 'Sit down to eat', wrong: ['Cut the carrots', 'Stir the pot', 'Make more soup'], explain: 'They sit down to eat at the end.' },
     ],
   },
@@ -86,15 +86,15 @@ export const PASSAGES_1: readonly Passage[] = [
     id: 'r1-sun', title: 'Day and night', kind: 'nonfiction',
     text: 'The sun is a star. It gives us light and heat. When our side of Earth faces the sun, it is day. When it turns away, it is night.',
     questions: [
-      { skill: 'read.detail', prompt: 'What does the sun give us?', answer: 'Light and heat', wrong: ['Rain and wind', 'Day and night', 'Light and cold'], explain: 'The text says the sun gives us light and heat.' },
-      { skill: 'read.sequence', prompt: 'What happens when Earth turns away?', answer: 'It is night', wrong: ['It is day', 'It gets hot', 'The sun is gone'], explain: 'When our side turns away from the sun, it is night.' },
+      { skill: 'read.detail', prompt: 'What does the sun give us?', answer: 'Light and heat', wrong: ['Rain and wind', 'Rain and snow', 'Light and cold'], explain: 'The text says the sun gives us light and heat.' },
+      { skill: 'read.detail', prompt: 'What is it when our side turns away from the sun?', answer: 'Night', wrong: ['Day', 'Noon', 'Summer'], explain: 'The text says when our side turns away, it is night.' },
     ],
   },
   {
     id: 'r1-swing', title: 'On the swing', kind: 'story',
     text: 'Isla runs to the swing. Her dad gives a push. She goes up, up, up. Her feet touch the sky. Then the swing slows and Isla jumps off.',
     questions: [
-      { skill: 'read.detail', prompt: 'Who gives Isla a push?', answer: 'Her dad', wrong: ['Her gran', 'A big kid', 'The swing'], explain: 'The story says her dad gives a push.' },
+      { skill: 'read.detail', prompt: 'Who gives Isla a push?', answer: 'Her dad', wrong: ['Her grandma', 'A big kid', 'Her mom'], explain: 'The story says her dad gives a push.' },
       { skill: 'read.sequence', prompt: 'What does Isla do last?', answer: 'Jumps off', wrong: ['Runs to it', 'Gets a push', 'Goes up'], explain: 'The swing slows, and then Isla jumps off.' },
     ],
   },
@@ -118,8 +118,8 @@ export const PASSAGES_1: readonly Passage[] = [
     id: 'r1-plums', title: 'Two plums', kind: 'story',
     text: 'Kofi has two plums. He eats one and gives one to his sister. She says, “Thank you.” Kofi smiles. They sit on the step in the sun.',
     questions: [
-      { skill: 'read.detail', prompt: 'How many plums does Kofi have?', answer: 'Two', wrong: ['One', 'Six', 'Four'], explain: 'The story says Kofi has two plums.' },
-      { skill: 'read.feel', prompt: 'How does Kofi feel at the end?', answer: 'Happy', wrong: ['Cross', 'Scared', 'Lonely'], explain: 'Kofi smiles and sits in the sun, so he is happy.' },
+      { skill: 'read.detail', prompt: 'How many plums did Kofi have at the start?', answer: 'Two', wrong: ['One', 'Three', 'Four'], explain: 'The story starts with Kofi having two plums.' },
+      { skill: 'read.feel', prompt: 'How does Kofi feel at the end?', answer: 'Happy', wrong: ['Angry', 'Scared', 'Lonely'], explain: 'Kofi smiles and sits in the sun, so he is happy.' },
     ],
   },
   {
@@ -164,10 +164,10 @@ export const PASSAGES_1: readonly Passage[] = [
   },
   {
     id: 'r1-moon-night', title: 'Counting stars', kind: 'story',
-    text: 'Priya can not sleep. She looks out her window and sees the moon, round and bright. She counts the stars she can see. She counts to ten, and then her eyes close.',
+    text: 'Priya cannot sleep. She looks out her window and sees the moon, round and bright. She counts the stars she can see. She counts to ten, and then her eyes close.',
     questions: [
       { skill: 'read.detail', prompt: 'How high does Priya count?', answer: 'To ten', wrong: ['To five', 'To six', 'To nine'], explain: 'The story says she counts to ten.' },
-      { skill: 'read.sequence', prompt: 'What happens last?', answer: 'Her eyes close', wrong: ['She sees the moon', 'She counts stars', 'She can not sleep'], explain: 'She counts to ten, and then her eyes close.' },
+      { skill: 'read.sequence', prompt: 'What happens last?', answer: 'Her eyes close', wrong: ['She sees the moon', 'She counts stars', 'She cannot sleep'], explain: 'She counts to ten, and then her eyes close.' },
     ],
   },
   {

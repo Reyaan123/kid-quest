@@ -3,6 +3,7 @@
  * believable history ending "now". Deterministic: the same instant and time zone always give the same document,
  * and every fixed id (people, children, devices, class, lesson) is the same at any instant.
  */
+import { defaultVideos } from '../../logic/videoLibrary'
 import { genCode, seededRng, uuidFrom, type Rng } from './ids'
 import { DEFAULT_SCHEDULE, MAX_BALANCE_SECONDS, playStateAt } from './rules'
 import { detailFor, MAYA_SKILLS, MAYA_WORDS, pickSkill, SAMPLE_LESSON, THEO_SKILLS, type SkillMix } from './seedContent'
@@ -21,16 +22,12 @@ export const DEMO_SEED = 20261202
 export const HISTORY_DAYS = 14
 
 /**
- * Sample videos: the verified ids from `STARTER_VIDEOS` in src/logic/content.ts (copied so the demo does not
+ * Sample videos: the curated library defaults per band from src/logic/videoLibrary.ts (verified ids; the demo does not
  * break if that file changes; never add an id that has not been checked against YouTube oEmbed).
  */
-export const DEMO_VIDEOS: readonly { readonly id: string; readonly title: string }[] = [
-  { id: '75NQK-Sm1YY', title: 'The Very Hungry Caterpillar' },
-  { id: 'hq3yfQnllfQ', title: 'Phonics Song – A for Apple' },
-  { id: 'pZw9veQ76fo', title: 'Five Little Ducks' },
-  { id: 'e_04ZrNroTo', title: 'Wheels on the Bus' },
-  { id: 'XqZsoesa55w', title: 'Baby Shark Dance' },
-]
+/** Maya's videos (grades 2–3): the curated, oEmbed-verified library defaults (src/logic/videoLibrary.ts). */
+export const DEMO_VIDEOS: readonly { readonly id: string; readonly title: string }[] = defaultVideos(2)
+const THEO_VIDEOS: readonly { readonly id: string; readonly title: string }[] = defaultVideos(1)
 
 const GAMES = [{ ref: 'pairs', title: 'Pairs' }, { ref: 'toggle', title: 'Toggle' }] as const
 
@@ -280,7 +277,7 @@ function child(ids: DemoIds, b: Builder, key: 'maya' | 'theo', settings: JsonObj
   const created = iso(b.at(13, key === 'maya' ? '17:50' : '17:55'))
   return {
     id: ids[key], owner_id: ids.parent, nickname: key === 'maya' ? 'Maya' : 'Theo', avatar: key === 'maya' ? 'teal' : 'gold',
-    settings, schedule, word_list: key === 'maya' ? [...MAYA_WORDS] : [], videos: DEMO_VIDEOS.map((v) => ({ ...v })),
+    settings, schedule, word_list: key === 'maya' ? [...MAYA_WORDS] : [], videos: (key === 'maya' ? DEMO_VIDEOS : THEO_VIDEOS).map((v) => ({ ...v })),
     balance_seconds: 0, earned_date: null, earned_seconds: 0, stars: 0, quests_done: 0, locked: false, locked_until: null,
     created_at: created, updated_at: created,
   }

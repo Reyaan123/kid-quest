@@ -3,9 +3,10 @@ import { validQuestDetail, validSchedule, validSettings, validVideos, validWordL
 import { createSeed, DEMO_VIDEOS, demoIds, HISTORY_DAYS, seedPlayStates } from './seed'
 import { LA, T0 } from './testkit'
 import { addDays, localDate } from './time'
+import { LIBRARY } from '../../logic/videoLibrary'
 
 // The ids verified against YouTube oEmbed (STARTER_VIDEOS in src/logic/content.ts at the time of writing).
-const VERIFIED_IDS = new Set(['75NQK-Sm1YY', 'hq3yfQnllfQ', 'pZw9veQ76fo', 'e_04ZrNroTo', 'XqZsoesa55w'])
+const VERIFIED_IDS = new Set(LIBRARY.map((v) => v.id))
 
 describe('createSeed', () => {
   it('is deterministic for the same instant and zone', () => {

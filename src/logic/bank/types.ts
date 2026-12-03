@@ -51,7 +51,7 @@ export interface ReadingQuestion {
 }
 
 export interface Passage {
-  /** Stable id, e.g. "r2-beans". Used to avoid repeating a passage within 5 sets. */
+  /** Stable id, e.g. "r2-beans". A passage does not come back until the rest of the band has been read. */
   readonly id: string
   readonly title: string
   readonly kind: 'story' | 'nonfiction'
@@ -65,6 +65,8 @@ export interface DeduceItem {
   readonly answer: string
   readonly wrong: Wrong3
   readonly explain: string
+  /** Lowest level (inside band 3) that gets this item. */
+  readonly level: 1 | 2 | 3
 }
 
 /** A generated word problem. Numbers only; the caller builds choices from `wrong`. */
@@ -74,4 +76,6 @@ export interface WordProblem {
   /** Misconception answers: wrong operation, only the first step, a number from the story. */
   readonly wrong: readonly number[]
   readonly explain: string
+  /** The final equation for the "Right: …" line, e.g. "45 − 12 = 33". */
+  readonly restate: string
 }

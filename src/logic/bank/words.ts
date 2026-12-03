@@ -9,6 +9,7 @@ import { SPELLING_1 } from './spelling1'
 import { SPELLING_2 } from './spelling2'
 import { SPELLING_3 } from './spelling3'
 import type { MeaningItem, MeaningSkill, SpellingEntry } from './types'
+import { isBlocked, soundsSame } from './language'
 import { listMisspellings, spelledOut } from './wordList'
 import { one } from './util'
 
@@ -38,12 +39,14 @@ function entryFor(rng: Rng, list: readonly SpellingEntry[], level: Level): Spell
 const quoted = (w: string): string => `‘${w}’`
 
 function spellingQuestion(rng: Rng, e: SpellingEntry, skill: string, prompt: string, explain: string, level: Level): Question {
+  // The word is heard, so a sound-alike (son for sun) or an unsafe word is never a wrong choice.
+  const wrong = e.wrong.filter((w) => !soundsSame(w, e.word) && !isBlocked(w))
   return {
     ...textItem(rng, {
       skill,
       prompt,
       answer: e.word,
-      wrong: [...e.wrong],
+      wrong,
       explain,
       sentence: blankOut(e.sentence, e.word),
       speak: `${e.word}. ${e.sentence} ${e.word}.`,
@@ -56,7 +59,7 @@ function spellingQuestion(rng: Rng, e: SpellingEntry, skill: string, prompt: str
 
 export const sight: Generator = (rng, level) => {
   const e = entryFor(rng, SPELLING_1, level)
-  return spellingQuestion(rng, e, 'words.sight', 'Which word is this?', `This word is ${quoted(e.word)}, spelled ${spelledOut(e.word)}.`, level)
+  return spellingQuestion(rng, e, 'words.sight', 'Tap the word you hear.', `This word is ${quoted(e.word)}, spelled ${spelledOut(e.word)}.`, level)
 }
 
 const spell =

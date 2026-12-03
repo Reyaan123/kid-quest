@@ -1,6 +1,7 @@
 import type { SpellingEntry } from './types'
 
-/** Band 3 (grades 4-5): 150 harder spelling words (US spelling); `wrong` holds three real child misspellings, none a real word. */
+/** Band 3 (grades 4-5): 150 harder spelling words (US spelling); `wrong` holds three real child misspellings, none a real word.
+ * Proper nouns (months, days) keep their capital letter in the word and in every misspelling. */
 export const SPELLING_3: readonly SpellingEntry[] = [
   { word: 'beautiful', wrong: ['beatiful', 'beautifull', 'butiful'], sentence: 'The garden looked beautiful after the rain.' },
   { word: 'through', wrong: ['throuhg', 'throgh', 'thruogh'], sentence: 'We walked through the tunnel of trees.' },
@@ -12,8 +13,8 @@ export const SPELLING_3: readonly SpellingEntry[] = [
   { word: 'neighbor', wrong: ['naybor', 'neigbor', 'niebor'], sentence: 'Our neighbor waters the plants for us.' },
   { word: 'color', wrong: ['culor', 'colur', 'coler'], sentence: 'Mix blue and yellow to make a new color.' },
   { word: 'library', wrong: ['libary', 'librery', 'lybrary'], sentence: 'We borrow books from the library.' },
-  { word: 'february', wrong: ['febuary', 'februry', 'febrary'], sentence: 'It often snows here in february.' },
-  { word: 'wednesday', wrong: ['wensday', 'wednsday', 'wedensday'], sentence: 'We have art class on wednesday.' },
+  { word: 'February', wrong: ['Febuary', 'Februry', 'Febrary'], sentence: 'It often snows here in February.' },
+  { word: 'Wednesday', wrong: ['Wensday', 'Wednsday', 'Wedensday'], sentence: 'We have art class on Wednesday.' },
   { word: 'necessary', wrong: ['neccessary', 'necesary', 'necessery'], sentence: 'A coat is necessary on a snowy day.' },
   { word: 'question', wrong: ['quesion', 'questoin', 'qestion'], sentence: 'Raise your hand to ask a question.' },
   { word: 'station', wrong: ['stasion', 'stashun', 'statoin'], sentence: 'The train pulled into the station.' },
@@ -113,7 +114,7 @@ export const SPELLING_3: readonly SpellingEntry[] = [
   { word: 'thousand', wrong: ['thosand', 'thowsand', 'thousend'], sentence: 'A thousand stars shone above us.' },
   { word: 'tradition', wrong: ['tradishun', 'tradision', 'traditon'], sentence: 'Reading together at night is our family tradition.' },
   { word: 'traffic', wrong: ['trafic', 'traffik', 'trafick'], sentence: 'The traffic was slow this morning.' },
-  { word: 'tropical', wrong: ['tropicle', 'tropicel', 'trapical'], sentence: 'Parrots live in tropical forests.' },
+  { word: 'tropical', wrong: ['tropicle', 'tropicel', 'trapical'], sentence: 'Many parrots live in tropical forests.' },
   { word: 'unfortunately', wrong: ['unfortunatly', 'unfortunetely', 'unfortunitely'], sentence: 'The game ended early, unfortunately.' },
   { word: 'universe', wrong: ['univerce', 'unaverse', 'univers'], sentence: 'The universe is full of galaxies.' },
   { word: 'vehicle', wrong: ['vehical', 'vehicel', 'veicle'], sentence: 'A bus is a large vehicle.' },

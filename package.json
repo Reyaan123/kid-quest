@@ -18,7 +18,8 @@
     "a11y": "playwright test --grep @a11y",
     "lighthouse": "node scripts/bench/lighthouse.mjs",
     "budget": "node scripts/bench/budget.mjs",
-    "bench": "node scripts/bench/run.mjs"
+    "bench": "node scripts/bench/run.mjs",
+    "verify:videos": "node scripts/verify-videos.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

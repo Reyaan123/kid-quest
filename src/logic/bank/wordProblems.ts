@@ -5,16 +5,26 @@
  */
 import type { Rng } from '../types'
 import type { WordProblem } from './types'
-import { DIVIDE as D, MINUS as M, TIMES as X, int, name, twoNames } from './util'
+import { DIVIDE as D, MINUS as M, TIMES as X, int, name, one, twoNames } from './util'
 
 type Template = (rng: Rng) => WordProblem
 
 /** Builds a problem; keeps only whole, non-negative, distinct wrongs and pads with near misses if too few. */
 function mk(prompt: string, answer: number, wrong: readonly number[], explain: string): WordProblem {
-  const ok = (n: number): boolean => Number.isInteger(n) && n >= 0 && n !== answer
+  const ok = (n: number): boolean => Number.isInteger(n) && n > 0 && n !== answer
   let kept = [...new Set(wrong.filter(ok))]
   if (kept.length < 2) kept = [...new Set([...kept, ...[answer + 1, answer - 1, answer + 10, answer + 2].filter(ok)])]
-  return { prompt, answer, wrong: kept.slice(0, 4), explain }
+  return { prompt, answer, wrong: kept.slice(0, 4), explain, restate: restateFrom(explain, answer) }
+}
+
+/**
+ * The "Right: …" line restates the final equation of the explanation ("45 − 12 = 33 books"),
+ * not a bare number. Falls back to the answer when there is no final equation.
+ */
+export function restateFrom(explain: string, answer: number): string {
+  const body = explain.replace(/, so [^=]*$/, '').replace(/\.$/, '')
+  const last = body.split(/, then |, so |, /).pop()?.trim() ?? ''
+  return new RegExp(`= ${answer}( [a-z²]+)?$`, 'i').test(last) ? last : String(answer)
 }
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
@@ -22,8 +32,8 @@ const pad2 = (n: number): string => String(n).padStart(2, '0')
 export const WORD_1: readonly Template[] = [
   (r) => { const w = name(r), a = int(r, 12, 45), b = int(r, 11, 50)
     return mk(`${w} has ${a} stickers and gets ${b} more. How many stickers does ${w} have now?`, a + b, [a - b, a, b, a + b + 10], `${a} + ${b} = ${a + b}, so ${w} has ${a + b} stickers.`) },
-  (r) => { const w = name(r), a = int(r, 30, 90), b = int(r, 10, 25)
-    return mk(`${w} has ${a} library books and returns ${b} of them. How many books does ${w} still have?`, a - b, [a + b, b, a - b + 1], `${a} ${M} ${b} = ${a - b}, so ${w} has ${a - b} books left.`) },
+  (r) => { const a = int(r, 30, 90), b = int(r, 10, 25)
+    return mk(`A class has ${a} library books and returns ${b} of them. How many books does the class still have?`, a - b, [a + b, b, a - b + 1], `${a} ${M} ${b} = ${a - b}, so the class has ${a - b} books left.`) },
   (r) => { const k = int(r, 3, 9)
     return mk(`${name(r)} puts 5 apples in each of ${k} baskets. How many apples are there in all?`, 5 * k, [k + 5, 5 * (k + 1), 5 * (k - 1), k], `${k} ${X} 5 = ${5 * k}, so there are ${5 * k} apples.`) },
   (r) => { const k = int(r, 6, 20)
@@ -39,7 +49,7 @@ export const WORD_1: readonly Template[] = [
   (r) => { const a = int(r, 15, 55), b = int(r, 10, 40)
     return mk(`A pencil costs ${a} cents and an eraser costs ${b} cents. How many cents do they cost together?`, a + b, [a - b, a, b, a + b + 10], `${a} + ${b} = ${a + b}, so they cost ${a + b} cents.`) },
   (r) => { const w = name(r), p = int(r, 21, 89)
-    return mk(`${w} pays 100 cents for a toy that costs ${p} cents. How many cents change does ${w} get?`, 100 - p, [p, 110 - p, 90 - p, 101 - p], `100 ${M} ${p} = ${100 - p}, so the change is ${100 - p} cents.`) },
+    return mk(`${w} has 100 cents and buys a toy that costs ${p} cents. How many cents does ${w} have left?`, 100 - p, [p, 110 - p, 90 - p, 101 - p], `100 ${M} ${p} = ${100 - p}, so ${w} has ${100 - p} cents left.`) },
   (r) => { const a = int(r, 40, 95), b = int(r, 10, a - 10)
     return mk(`A ribbon is ${a} cm long. ${name(r)} cuts off ${b} cm. How many cm of ribbon are left?`, a - b, [a + b, b, a - b + 1], `${a} ${M} ${b} = ${a - b}, so ${a - b} cm are left.`) },
   (r) => { const a = int(r, 15, 50), b = int(r, 12, 45)
@@ -80,7 +90,7 @@ export const WORD_1: readonly Template[] = [
     return mk(`${x} players make teams of 2. How many teams are there?`, k, [x - 2, k + 1, 2, x], `${x} ${D} 2 = ${k}, so there are ${k} teams.`) },
   (r) => { const k = int(r, 3, 9)
     return mk(`Each toy car costs 5 dollars. ${name(r)} buys ${k} cars. How many dollars is that?`, 5 * k, [k + 5, 5 * (k + 1), 5 * (k - 1), k], `${k} ${X} 5 = ${5 * k}, so the cars cost ${5 * k} dollars.`) },
-  (r) => { const a = int(r, 20, 60), b = int(r, 5, 20)
+  (r) => { const a = int(r, 20, 60), b = int(r, 5, Math.min(20, a - 5))
     return mk(`${name(r)} blows up ${a} balloons and ${b} pop. How many balloons are left?`, a - b, [a + b, b, a - b + 1], `${a} ${M} ${b} = ${a - b}, so ${a - b} balloons are left.`) },
   (r) => { const k = int(r, 4, 20)
     return mk(`Each ticket costs 2 dollars. ${name(r)} buys ${k} tickets. How many dollars is that?`, 2 * k, [k + 2, k, 2 * k + 2, 2 * k - 2], `${k} ${X} 2 = ${2 * k}, so the tickets cost ${2 * k} dollars.`) },
@@ -96,11 +106,11 @@ export const WORD_2: readonly Template[] = [
   (r) => { const w = name(r), a = int(r, 3, 12), b = int(r, 4, 15), left = int(r, 2, 20)
     return mk(`${w} has ${a + b + left} dollars and buys a pen for ${a} and a notebook for ${b}. How many dollars are left?`, left, [a + b, a + b + left - a, a + b + left - b, a + b + left + a + b], `${a} + ${b} = ${a + b}, then ${a + b + left} ${M} ${a + b} = ${left}.`) },
   (r) => { const l = int(r, 4, 9), w = int(r, 3, 8), c = int(r, 2, 5)
-    return mk(`A garden is ${l} m by ${w} m. Turf costs ${c} dollars per square metre. How many dollars does the turf cost?`, l * w * c, [l * w, (l + w) * c, 2 * (l + w) * c, l * w + c], `${l} ${X} ${w} = ${l * w} m², then ${l * w} ${X} ${c} = ${l * w * c}.`) },
+    return mk(`A garden is ${l} m by ${w} m. Turf costs ${c} dollars per square meter. How many dollars does the turf cost?`, l * w * c, [l * w, (l + w) * c, 2 * (l + w) * c, l * w + c], `${l} ${X} ${w} = ${l * w} m², then ${l * w} ${X} ${c} = ${l * w * c}.`) },
   (r) => { const l = int(r, 4, 12), w = int(r, 3, 9), c = int(r, 2, 6)
-    return mk(`A garden is ${l} m by ${w} m. Fencing costs ${c} dollars per metre. How many dollars does fencing all around cost?`, 2 * (l + w) * c, [l * w * c, 2 * (l + w), (l + w) * c, l * w], `${l} + ${w} = ${l + w}, doubled is ${2 * (l + w)} m, then ${X} ${c} = ${2 * (l + w) * c}.`) },
+    return mk(`A garden is ${l} m by ${w} m. Fencing costs ${c} dollars per meter. How many dollars does fencing all around cost?`, 2 * (l + w) * c, [l * w * c, 2 * (l + w), (l + w) * c, l * w], `${l} + ${w} = ${l + w}, doubled is ${2 * (l + w)} m, then ${2 * (l + w)} ${X} ${c} = ${2 * (l + w) * c}.`) },
   (r) => { const h = int(r, 1, 11), sm = int(r, 35, 55), em = int(r, 10, 40), ans = 60 - sm + em
-    return mk(`Practice starts at ${h}:${pad2(sm)} and ends at ${h + 1}:${pad2(em)}. How many minutes does practice last?`, ans, [em, 60 - sm, sm + em, ans + 10], `${h}:${pad2(sm)} to ${h + 1}:00 is ${60 - sm} min, plus ${em} = ${ans} minutes.`) },
+    return mk(`Practice starts at ${h}:${pad2(sm)} and ends at ${h + 1}:${pad2(em)}. How many minutes does practice last?`, ans, [em, 60 - sm, sm + em, ans + 10], `${h}:${pad2(sm)} to ${h + 1}:00 is ${60 - sm} minutes, then ${60 - sm} + ${em} = ${ans} minutes.`) },
   (r) => { const w = name(r), k = int(r, 3, 8), m = int(r, 6, 12), e = int(r, 3, 15)
     return mk(`${w} bakes ${k} trays of ${m} muffins and then 1 extra tray of ${e}. How many muffins is that in all?`, k * m + e, [k * m, k + m + e, (k + 1) * m, k * m - e], `${k} ${X} ${m} = ${k * m}, then ${k * m} + ${e} = ${k * m + e} muffins.`) },
   (r) => { const w = name(r), a = int(r, 3, 9), b = int(r, 3, 9)
@@ -115,20 +125,20 @@ export const WORD_2: readonly Template[] = [
     return mk(`${w} buys ${k} tickets at ${c} dollars each and pays with ${n} dollars. How many dollars change does ${w} get?`, n - k * c, [k * c, n - c, n + k * c, n - k * c + 10], `${k} ${X} ${c} = ${k * c}, then ${n} ${M} ${k * c} = ${n - k * c} dollars.`) },
   (r) => { const w = name(r), a = int(r, 6, 12), b = int(r, 8, 15), t = int(r, 3, 6)
     return mk(`A hall has ${a} rows of ${b} chairs. ${w} takes away ${t} chairs. How many chairs are in the hall now?`, a * b - t, [a * b, a + b - t, a * b + t, b - t], `${a} ${X} ${b} = ${a * b}, then ${a * b} ${M} ${t} = ${a * b - t} chairs.`) },
-  (r) => { const w = name(r), a = int(r, 3, 9), k = int(r, 4, 10), s = int(r, 2, 3 * k)
+  (r) => { const w = name(r), a = int(r, 3, 9), k = int(r, 4, 10), s = int(r, 2, 3 * k - 1)
     return mk(`${w} saves ${a} dollars each week for ${k} weeks and then spends ${s}. How many dollars are left?`, a * k - s, [a * k, a + k - s, a * k + s, a - s], `${a} ${X} ${k} = ${a * k}, then ${a * k} ${M} ${s} = ${a * k - s} dollars.`) },
   (r) => { const l = int(r, 6, 12), w = int(r, 4, 9), rug = int(r, 4, 20)
-    return mk(`A floor is ${l} m by ${w} m. A rug covers ${rug} square metres. How many square metres are not covered?`, l * w - rug, [l * w, 2 * (l + w) - rug, l * w + rug, rug], `${l} ${X} ${w} = ${l * w} m², then ${l * w} ${M} ${rug} = ${l * w - rug}.`) },
+    return mk(`A floor is ${l} m by ${w} m. A rug covers ${rug} square meters. How many square meters are not covered?`, l * w - rug, [l * w, 2 * (l + w) - rug, l * w + rug, rug], `${l} ${X} ${w} = ${l * w} m², then ${l * w} ${M} ${rug} = ${l * w - rug}.`) },
   (r) => { const [p, q] = twoNames(r), x = int(r, 12, 40)
     return mk(`${p} has ${x} stickers. ${q} has twice as many as ${p}, plus 3 more. How many stickers does ${q} have?`, 2 * x + 3, [2 * x, x + 3, 2 * x - 3, x + x + x], `2 ${X} ${x} = ${2 * x}, then ${2 * x} + 3 = ${2 * x + 3} stickers.`) },
   (r) => { const [p, q] = twoNames(r), x = int(r, 25, 60), y = int(r, 5, 20)
     return mk(`${p} has ${x} cards. ${q} has ${y} fewer than ${p}. How many cards do they have together?`, x + x - y, [x - y, x + y, x + x, x + x + y], `${q} has ${x} ${M} ${y} = ${x - y}, so ${x} + ${x - y} = ${x + x - y} cards.`) },
   (r) => { const w = name(r), k = int(r, 1, 3)
-    return mk(`${w} uses 250 g of flour for each batch of biscuits. A bag has 1000 g. After ${k} batches, how many g are left?`, 1000 - 250 * k, [250 * k, 1000 - 250, 1000 + 250 * k, 250], `${k} ${X} 250 = ${250 * k} g, then 1000 ${M} ${250 * k} = ${1000 - 250 * k} g.`) },
+    return mk(`${w} uses 250 grams of flour for each batch of cookies. A bag has 1000 grams. After ${k} batches, how many grams are left?`, 1000 - 250 * k, [250 * k, 1000 - 250, 1000 + 250 * k, 250], `${k} ${X} 250 = ${250 * k} g, then 1000 ${M} ${250 * k} = ${1000 - 250 * k} g.`) },
   (r) => { const w = name(r), m = int(r, 50, 90), d = int(r, 3, 5)
-    return mk(`${w} walks ${m} m to school and ${m} m back each day. How many metres does ${w} walk in ${d} days?`, 2 * m * d, [m * d, 2 * m, m + d, 2 * m + d], `${m} + ${m} = ${2 * m} m a day, then ${2 * m} ${X} ${d} = ${2 * m * d} m.`) },
+    return mk(`${w} walks ${m} m to school and ${m} m back each day. How many meters does ${w} walk in ${d} days?`, 2 * m * d, [m * d, 2 * m, m + d, 2 * m + d], `${m} + ${m} = ${2 * m} m a day, then ${2 * m} ${X} ${d} = ${2 * m * d} m.`) },
   (r) => { const w = name(r), k = int(r, 3, 8), x = int(r, 2, 9), y = int(r, 3, 12)
-    return mk(`${w} carries ${k} bags of ${x} kg and one box of ${y} kg. How many kg is that in all?`, k * x + y, [k * x, k + x + y, (k + 1) * x, k * x - y], `${k} ${X} ${x} = ${k * x} kg, then ${k * x} + ${y} = ${k * x + y} kg.`) },
+    return mk(`${w} carries ${k} bags of ${x} kilograms and one box of ${y} kilograms. How many kilograms is that in all?`, k * x + y, [k * x, k + x + y, (k + 1) * x, k * x - y], `${k} ${X} ${x} = ${k * x} kg, then ${k * x} + ${y} = ${k * x + y} kg.`) },
   (r) => { const w = name(r), p = int(r, 8, 20), d = int(r, 3, 7), k = int(r, 10, 40)
     return mk(`${w} reads ${p} pages a day for ${d} days and has ${k} pages left. How many pages are in the book?`, p * d + k, [p * d, p + d + k, p * d - k, p * (d + 1) + k], `${p} ${X} ${d} = ${p * d}, then ${p * d} + ${k} = ${p * d + k} pages.`) },
   (r) => { const a = int(r, 8, 20), c = int(r, 4, 9), k = int(r, 2, 5)
@@ -136,11 +146,11 @@ export const WORD_2: readonly Template[] = [
   (r) => { const w = name(r), f = int(r, 2, 6), s = int(r, 3, 9), y = int(r, 2, 12)
     return mk(`${w} has ${y + f * s} stickers, gives ${y} to a cousin and shares the rest equally among ${f} friends. How many does each friend get?`, s, [(y + f * s) / f, y + f * s - y, y, s + y], `${y + f * s} ${M} ${y} = ${f * s}, then ${f * s} ${D} ${f} = ${s} stickers each.`) },
   (r) => { const h = int(r, 1, 3), m = int(r, 10, 55)
-    return mk(`A bus trip lasts ${h} hours and ${m} minutes. How many minutes long is the trip?`, h * 60 + m, [h + m, h * 100 + m, h * 60, 60 + m], `${h} ${X} 60 = ${h * 60}, then ${h * 60} + ${m} = ${h * 60 + m} minutes.`) },
+    return mk(`A bus trip lasts ${h} ${h === 1 ? 'hour' : 'hours'} and ${m} minutes. How many minutes long is the trip?`, h * 60 + m, [h + m, h * 100 + m, h * 60, 60 + m], `${h} ${X} 60 = ${h * 60}, then ${h * 60} + ${m} = ${h * 60 + m} minutes.`) },
   (r) => { const x = 2 * int(r, 10, 30), y = int(r, 2, x / 2 - 1)
     return mk(`A class of ${x} children goes out. Half of them go to the park, and ${y} of those children bring a ball. How many in the park have no ball?`, x / 2 - y, [x / 2, x - y, x / 2 + y, y], `${x} ${D} 2 = ${x / 2}, then ${x / 2} ${M} ${y} = ${x / 2 - y} children.`) },
   (r) => { const w = name(r), k = int(r, 2, 4), y = int(r, 50, 150)
-    return mk(`${w} runs ${k} laps of a 200 m track, then walks ${y} m more. How many metres is that in all?`, 200 * k + y, [200 * k, 200 + k + y, 200 * (k + 1) + y, 200 * k - y], `${k} ${X} 200 = ${200 * k} m, then ${200 * k} + ${y} = ${200 * k + y} m.`) },
+    return mk(`${w} runs ${k} laps of a 200 m track, then walks ${y} m more. How many meters is that in all?`, 200 * k + y, [200 * k, 200 + k + y, 200 * (k + 1) + y, 200 * k - y], `${k} ${X} 200 = ${200 * k} m, then ${200 * k} + ${y} = ${200 * k + y} m.`) },
   (r) => { const k = int(r, 2, 5), x = int(r, 15, 40), y = int(r, 2, 10)
     return mk(`A shirt costs ${x} dollars, and today ${y} dollars is taken off each shirt. How many dollars do ${k} shirts cost?`, (x - y) * k, [x * k - y, x * k, x - y, (x + y) * k], `${x} ${M} ${y} = ${x - y}, then ${x - y} ${X} ${k} = ${(x - y) * k} dollars.`) },
   (r) => { const k = int(r, 3, 8), s = int(r, 30, 50), t = int(r, 5, 25)
@@ -148,9 +158,32 @@ export const WORD_2: readonly Template[] = [
   (r) => { const w = name(r), b = int(r, 10, 40), a = int(r, 3, 9), d = int(r, 3, 6)
     return mk(`${w} has ${b} cards and collects ${a} more every day for ${d} days. How many cards does ${w} have then?`, b + a * d, [a * d, b + a + d, (b + a) * d, b + a], `${a} ${X} ${d} = ${a * d}, then ${b} + ${a * d} = ${b + a * d} cards.`) },
   (r) => { const w = name(r), x = int(r, 10, 20), k = int(r, 2, 4), left = x - 2 * k
-    return mk(`A jug has ${x} litres. ${w} fills ${k} bottles of 2 litres each. How many litres are left in the jug?`, left, [2 * k, x - 2, x + 2 * k, x - k], `${k} ${X} 2 = ${2 * k} L, then ${x} ${M} ${2 * k} = ${left} litres.`) },
+    return mk(`A jug has ${x} liters. ${w} fills ${k} bottles of 2 liters each. How many liters are left in the jug?`, left, [2 * k, x - 2, x + 2 * k, x - k], `${k} ${X} 2 = ${2 * k} L, then ${x} ${M} ${2 * k} = ${left} liters.`) },
   (r) => { const w = name(r), k = int(r, 2, 6), a = int(r, 2, 4), m = int(r, 2, 6), b = int(r, 3, 6)
     return mk(`${w} buys ${k} juices at ${a} dollars each and ${m} snacks at ${b} dollars each. How many dollars is that in all?`, k * a + m * b, [k * a, m * b, (k + m) * (a + b), k + a + m + b], `${k} ${X} ${a} = ${k * a}, ${m} ${X} ${b} = ${m * b}, so ${k * a} + ${m * b} = ${k * a + m * b}.`) },
   (r) => { const w = name(r), k = int(r, 3, 6), x = int(r, 4, 9), a = k * x + int(r, 5, 30)
     return mk(`${w} has ${a} dollars and buys ${k} books at ${x} dollars each. How many dollars does ${w} have left?`, a - k * x, [k * x, a - x, a + k * x, a - k - x], `${k} ${X} ${x} = ${k * x}, then ${a} ${M} ${k * x} = ${a - k * x} dollars.`) },
 ]
+
+/** A one-step template is add/subtract unless its explanation multiplies or divides. */
+const isAddSub = (t: Template, rng: Rng): boolean => !/[×÷]/.test(t(rng).explain)
+
+/**
+ * Grade fit for one-step problems: level 1 uses only adding and subtracting (grade 2, 2.OA.1),
+ * level 2 mixes in multiplying and dividing, level 3 leans on them (grade 3, 3.OA.3).
+ */
+export function word1Template(rng: Rng, level: 1 | 2 | 3): Template {
+  const probe = (): number => 0.5
+  const addSub = WORD_1.filter((t) => isAddSub(t, probe))
+  const multDiv = WORD_1.filter((t) => !isAddSub(t, probe))
+  if (level === 1) return one(rng, addSub)
+  if (level === 3) return one(rng, rng() < 0.6 ? multDiv : WORD_1)
+  return one(rng, WORD_1)
+}
+
+/** Two-step problems: level 1 avoids division and time, the harder templates come from level 2. */
+export function word2Template(rng: Rng, level: 1 | 2 | 3): Template {
+  const probe = (): number => 0.5
+  const easy = WORD_2.filter((t) => !/[÷:]|minutes|half/i.test(`${t(probe).prompt} ${t(probe).explain}`))
+  return one(rng, level === 1 ? easy : WORD_2)
+}

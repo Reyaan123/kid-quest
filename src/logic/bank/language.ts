@@ -51,7 +51,7 @@ export const UK_PATTERNS: readonly (readonly [RegExp, string])[] = [
   [/\b(aeroplane|tyre|tyres|programme|cheque|kerb|pyjamas|jewellery|plough|draught|moult|mould|catalogue|defence|licence|offence|enquire)\b/i, 'use the US spelling'],
   [/\b(rock pools?)\b/i, 'use tide pool'],
   [/\b(have a go|have another go)\b/i, 'use try'],
-  [/\b(rubbish|holiday|holidays|car park|footpath|pavement|lorry|nappy|sweets|petrol|fortnight)\b/i, 'use the US word'],
+  [/\b(rubbish|car park|footpath|pavement|lorry|nappy|sweets|petrol|fortnight)\b/i, 'use the US word'],
 ]
 
 /** Every British form found in `text`, as "found → fix" lines (empty when the text is US English). */

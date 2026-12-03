@@ -215,8 +215,8 @@ describe('spend_time (03_rewards, 07_family section 12)', () => {
   })
 
   it('merges play sessions within 120 s and logs only known videos and games', async () => {
-    const vid = '75NQK-Sm1YY'
-    const plays = () => h.doc().tables.activity_events.filter((e) => e.child_id === h.ids.maya && e.kind === 'play' && Date.parse(e.at) > h.now() - 3600_000 && e.data.ref !== '75NQK-Sm1YY-old')
+    const vid = 'gzFbUZ8VjEg'
+    const plays = () => h.doc().tables.activity_events.filter((e) => e.child_id === h.ids.maya && e.kind === 'play' && Date.parse(e.at) > h.now() - 3600_000 && e.data.ref !== 'gzFbUZ8VjEg-old')
     h.mutate((doc) => { doc.tables.activity_events = doc.tables.activity_events.filter((e) => e.kind !== 'play') })
     await ok(h.kid.rpc('spend_time', { p_seconds: 30, p_batch: b(1), p_kind: 'video', p_ref: vid }))
     h.advance(30_000)

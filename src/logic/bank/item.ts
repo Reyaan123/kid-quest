@@ -28,7 +28,7 @@ export function pickWrongNumbers(answer: number, recipe: readonly number[], max 
     if (out.length === 3) break
     if (ok(n) && !out.includes(n)) out.push(n)
   }
-  for (let n = 0; out.length < 3; n++) if (ok(n) && !out.includes(n)) out.push(n)
+  for (let n = 0; out.length < 3 && n <= answer + 20; n++) if (ok(n) && !out.includes(n)) out.push(n)
   return out
 }
 

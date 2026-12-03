@@ -37,7 +37,8 @@ export const count: Generator = (rng, level) => {
 function addWrongs(a: number, b: number, sum: number, level: Level): number[] {
   const out = [sum + 1, sum - 1]
   if (Math.abs(a - b) >= 2) out.push(Math.abs(a - b))
-  if (level === 3 && Math.max(a, b) < 10) out.push(Math.max(a, b) + 10)
+  // tens confusion (8 + 5 → 18) only makes sense once the sum passes 10
+  if (level === 3 && sum > 10 && Math.max(a, b) < 10) out.push(Math.max(a, b) + 10)
   out.push(sum + 2, sum - 2)
   return out.filter((n) => n > 0)
 }

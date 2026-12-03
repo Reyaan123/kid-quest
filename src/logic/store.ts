@@ -1,6 +1,6 @@
 import { ALL_SUBJECTS, type AppState, type Difficulty, type Settings, type Subject, type Video } from './types'
 import { STARTER_VIDEOS } from './content'
-import { sanitizeLessons } from './lessons'
+import { sanitizeLessons } from './lessonSanitize'
 import { clampInt, cleanText, isRecord } from './sanitize'
 import { isVideoId } from './youtube'
 
