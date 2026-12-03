@@ -14,8 +14,10 @@ import { skillName } from '../lib/skills'
 import { jarText, scheduleLines, statusText } from '../lib/today'
 import type { ChildMount } from './child'
 import { backLink, plural } from './common'
+import { can, notAllowedLine } from '../lib/access'
 import { handleQuickAction, quickActions } from './parts/actions'
 import { joinClassSheet, removeChildSheet } from './parts/childSheets'
+import { openTakeBack } from './parts/takeBack'
 
 const SUBJECT_ICON: Record<Subject, IconNode> = { math: Calculator, spelling: SpellCheck, reading: BookOpen, patterns: Shapes }
 const SKILLS_SHOWN = 5
@@ -77,8 +79,26 @@ function weekBlock(w: Awaited<ReturnType<typeof api.week>> | null, id: string): 
   )
 }
 
-function settingsRows(session: Session, r: ChildRecord, devices: string, classes: string): string {
+/** A grown-up with "requests only" access sees what they may do, and why the rest is missing. */
+function limitedRows(r: ChildRecord, today: ChildToday, devices: string): string {
+  return (
+    `<section class="section">${sectionHeader({ title: `Settings for ${r.nickname}` })}` +
+    list([listRow({ title: 'Devices', sub: devices, lead: iconSquare(TabletSmartphone), href: `#child/${r.id}/devices` })]) +
+    sectionFooter(notAllowedLine(today, 'edit')) +
+    `</section>`
+  )
+}
+
+function noInsights(today: ChildToday): string {
+  return `<section class="section">${sectionHeader({ title: 'Practice' })}${list([listRow({ title: 'Practice details are private', sub: notAllowedLine(today, 'insights') })])}</section>`
+}
+
+function settingsRows(session: Session, r: ChildRecord, devices: string, classes: string, owner: boolean): string {
   const base = `#child/${r.id}`
+  const ownerRows = owner ? [listRow({ title: 'Classes', value: classes, lead: iconSquare(School), action: true, chevron: true, attrs: { 'data-join': '' } })] : []
+  const remove = owner
+    ? `<section class="section">${list([listRow({ title: `Remove ${r.nickname}`, action: true, className: 'pp-row--danger', attrs: { 'data-remove': '' } })])}${sectionFooter(`Deletes ${r.nickname}’s profile and history and unlinks their devices.`)}</section>`
+    : `<section class="section">${sectionFooter(`Only the grown-up who added ${r.nickname} can remove them or join a class.`)}</section>`
   return (
     `<section class="section">${sectionHeader({ title: `Settings for ${r.nickname}` })}` +
     list([
@@ -86,10 +106,10 @@ function settingsRows(session: Session, r: ChildRecord, devices: string, classes
       listRow({ title: 'Word list', value: r.wordList.length ? plural(r.wordList.length, 'word', 'words') : 'Not set', lead: iconSquare(ListChecks), href: `${base}/words` }),
       listRow({ title: 'Videos', value: plural(r.videos.length, 'video', 'videos'), lead: iconSquare(Clapperboard), href: `${base}/videos` }),
       listRow({ title: 'Devices', sub: devices, lead: iconSquare(TabletSmartphone), href: `${base}/devices` }),
-      listRow({ title: 'Classes', value: classes, lead: iconSquare(School), action: true, chevron: true, attrs: { 'data-join': '' } }),
+      ...ownerRows,
     ]) +
     `</section>` +
-    `<section class="section">${list([listRow({ title: `Remove ${r.nickname}`, action: true, className: 'pp-row--danger', attrs: { 'data-remove': '' } })])}${sectionFooter(`Deletes ${r.nickname}’s profile and history and unlinks their devices.`)}</section>`
+    remove
   )
 }
 
@@ -98,7 +118,7 @@ function head(r: ChildRecord, today: ChildToday | undefined, session: Session): 
   const status = today ? statusText(today, clock) : null
   const lines = today ? scheduleLines(today, clock).filter(Boolean).map((l) => `<span>${esc(l)}</span>`).join('') : ''
   const balance = today?.balanceSeconds ?? r.balanceSeconds
-  const take = today?.features.includes('jar_adjust') ? `<div class="pp-panel__actions">${button({ label: 'Take time back', variant: 'quiet', size: 'S', flush: true, attrs: { 'data-take': '' } })}</div>` : ''
+  const take = today && can(today, 'adjust') ? `<div class="pp-panel__actions pp-take">${button({ label: 'Take minutes back', variant: 'quiet', size: 'S', flush: true, attrs: { 'data-take': '', 'aria-label': `Take minutes back from ${r.nickname}` } })}</div>` : ''
   return (
     backLink('Family', '#family') +
     `<header class="pp-childhead">${monogram(r.nickname, r.avatar, 56)}<div><h1 class="page-header__title" tabindex="-1">${esc(r.nickname)}</h1>` +
@@ -119,30 +139,38 @@ export const mountChildOverview: ChildMount = (host, session, record, scope) => 
   let deviceLine = '…'
   let classLine = '…'
 
+  const access = () => session.store.child(record.id)
   const draw = () => {
-    const today = session.store.child(record.id)
+    const today = access()
+    const details = !today || can(today, 'insights')
+    const settings = !today || can(today, 'edit') ? settingsRows(session, record, deviceLine, classLine, can(today, 'owner')) : limitedRows(record, today, deviceLine)
     host.innerHTML =
       `<div data-head>${head(record, today, session)}</div>` +
-      weekBlock(weekRes, record.id) +
-      subjectRows(insights, record) +
-      skillRows(insights, record.nickname, showAll) +
-      settingsRows(session, record, deviceLine, classLine) +
-      ''
+      (details ? weekBlock(weekRes, record.id) + subjectRows(insights, record) + skillRows(insights, record.nickname, showAll) : today ? noInsights(today) : '') +
+      settings
   }
 
   const load = async () => {
     const clock = session.clock()
     const monday = mondayOf(localDay(clock.now, clock.tz))
-    const [ins, wk, devs, cls] = await Promise.all([api.insights(record.id), api.week(record.id, monday), api.listDevices(record.id), api.childClasses(record.id)])
+    const today = access()
+    const details = !today || can(today, 'insights')
+    const none = Promise.resolve(null)
+    const [ins, wk, devs, cls] = await Promise.all([
+      details ? api.insights(record.id) : none,
+      details ? api.week(record.id, monday) : none,
+      api.listDevices(record.id),
+      can(today, 'owner') ? api.childClasses(record.id) : none,
+    ])
     if (scope.dead) return
-    insights = ins.ok ? ins.data : null
+    insights = ins?.ok ? ins.data : null
     weekRes = wk
     deviceLine = devs.ok
       ? devs.data.length === 0
         ? 'No device linked'
         : devs.data.map((d) => `${d.label}${d.lastSeen ? ` · active ${agoText(d.lastSeen, clock.now, clock.tz)}` : ''}`).join(', ')
       : 'Couldn’t load devices'
-    classLine = cls.ok ? (cls.data.length ? cls.data.map((c) => c.name).join(', ') : 'Not in a class') : 'Couldn’t load classes'
+    classLine = !cls ? '' : cls.ok ? (cls.data.length ? cls.data.map((c) => c.name).join(', ') : 'Not in a class') : 'Couldn’t load classes'
     draw()
   }
 
@@ -159,6 +187,11 @@ export const mountChildOverview: ChildMount = (host, session, record, scope) => 
   scope.listen(host, 'click', (e) => {
     const t = e.target as HTMLElement
     if (handleQuickAction(e, session)) return
+    const today = access()
+    if (t.closest('[data-take]') && today) {
+      openTakeBack(session, today)
+      return
+    }
     if (t.closest('[data-all-skills]')) {
       showAll = true
       draw()

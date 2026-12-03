@@ -37,7 +37,15 @@ export interface SpendSegment {
   readonly kind: SpendKind | null
   readonly ref: string | null
   readonly seconds: number
+  /**
+   * Server-clock instant (ISO) the last of these seconds was played, sent as `p_at` so the server judges
+   * the batch at the moment it was really played (API 14.3). Null for segments saved by older builds.
+   */
+  readonly endedAt: string | null
 }
+
+/** Seconds played more than this apart start a new segment, so a batch never spans a pause or a block. */
+export const SEGMENT_GAP_MS = 5_000
 
 /** Work that must survive a reload: finished quests and spent-but-unsent seconds. */
 export interface Outbox {
@@ -45,7 +53,13 @@ export interface Outbox {
   /** Seconds spent but not yet put into a batch, oldest first. */
   readonly pending: readonly SpendSegment[]
   /** A chunk already sent (or being sent) under this batch id; retried with the same id so the server can dedupe. */
-  readonly inflight: { readonly batch: string; readonly seconds: number; readonly kind: SpendKind | null; readonly ref: string | null } | null
+  readonly inflight: {
+    readonly batch: string
+    readonly seconds: number
+    readonly kind: SpendKind | null
+    readonly ref: string | null
+    readonly endedAt: string | null
+  } | null
   /** The child this outbox belongs to; a mismatch means it is stale and must be discarded. */
   readonly childId: string | null
 }
@@ -118,11 +132,12 @@ function sanitizeQueued(raw: unknown): QueuedQuest | null {
 const KINDS: readonly SpendKind[] = ['video', 'game']
 const asKind = (raw: unknown): SpendKind | null => KINDS.find((k) => k === raw) ?? null
 const asRef = (raw: unknown): string | null => (typeof raw === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(raw) ? raw : null)
+const asInstant = (raw: unknown): string | null => (typeof raw === 'string' && raw.length <= 40 && !Number.isNaN(Date.parse(raw)) ? new Date(raw).toISOString() : null)
 
 function sanitizeInflight(raw: unknown): Outbox['inflight'] {
   if (!isRecord(raw) || typeof raw.batch !== 'string' || raw.batch === '') return null
   const seconds = clampInt(raw.seconds, 0, MAX_SECONDS, 0)
-  return seconds > 0 ? { batch: raw.batch.slice(0, 40), seconds, kind: asKind(raw.kind), ref: asRef(raw.ref) } : null
+  return seconds > 0 ? { batch: raw.batch.slice(0, 40), seconds, kind: asKind(raw.kind), ref: asRef(raw.ref), endedAt: asInstant(raw.endedAt) } : null
 }
 
 function sanitizePending(raw: Record<string, unknown>): SpendSegment[] {
@@ -130,9 +145,9 @@ function sanitizePending(raw: Record<string, unknown>): SpendSegment[] {
   const legacy = clampInt(raw.pendingSpend, 0, MAX_SECONDS, 0)
   const list = (Array.isArray(raw.pending) ? raw.pending : [])
     .filter(isRecord)
-    .map((s) => ({ kind: asKind(s.kind), ref: asRef(s.ref), seconds: clampInt(s.seconds, 0, MAX_SECONDS, 0) }))
+    .map((s) => ({ kind: asKind(s.kind), ref: asRef(s.ref), seconds: clampInt(s.seconds, 0, MAX_SECONDS, 0), endedAt: asInstant(s.endedAt) }))
     .filter((s) => s.seconds > 0)
-  return legacy > 0 ? [{ kind: null, ref: null, seconds: legacy }, ...list] : list
+  return legacy > 0 ? [{ kind: null, ref: null, seconds: legacy, endedAt: null }, ...list] : list
 }
 
 /** The stored outbox, or null if nothing usable is stored (distinct from an empty one). */
@@ -163,21 +178,43 @@ export function writeOutbox(storage: StorageLike, outbox: Outbox): boolean {
   }
 }
 
-/** Add spent seconds, merging into the newest segment when it is for the same video or game. */
-export function addSpend(pending: readonly SpendSegment[], seconds: number, kind: SpendKind | null, ref: string | null): SpendSegment[] {
-  if (seconds <= 0) return [...pending]
-  const last = pending[pending.length - 1]
-  if (last && last.kind === kind && last.ref === ref) return [...pending.slice(0, -1), { ...last, seconds: last.seconds + seconds }]
-  return [...pending, { kind, ref, seconds }]
+/**
+ * True when a segment that ended at `endedAt` and `seconds` played up to `at` are one stretch of play
+ * (the new seconds began at most SEGMENT_GAP_MS after the segment ended, so a throttled timer that
+ * reports several seconds at once still merges).
+ */
+function continuous(endedAt: string | null, at: string | null, seconds: number): boolean {
+  if (endedAt === null || at === null) return endedAt === at
+  const sinceEnd = Date.parse(at) - Date.parse(endedAt)
+  return sinceEnd >= -SEGMENT_GAP_MS && sinceEnd - seconds * 1000 <= SEGMENT_GAP_MS
 }
 
-/** Remove `seconds` from the front of the queue (used when a chunk is taken for sending). */
+/**
+ * Add spent seconds played up to `at` (server clock, ISO), merging into the newest segment only when it
+ * is the same video or game AND the play was continuous. A gap (a pause, a block, an idle stop) starts
+ * a new segment, so seconds from before and after a block never share one `p_at`.
+ */
+export function addSpend(pending: readonly SpendSegment[], seconds: number, kind: SpendKind | null, ref: string | null, at: string | null = null): SpendSegment[] {
+  if (seconds <= 0) return [...pending]
+  const last = pending[pending.length - 1]
+  if (last && last.kind === kind && last.ref === ref && continuous(last.endedAt, at, seconds)) {
+    return [...pending.slice(0, -1), { ...last, seconds: last.seconds + seconds, endedAt: at ?? last.endedAt }]
+  }
+  return [...pending, { kind, ref, seconds, endedAt: at }]
+}
+
+/**
+ * Remove up to `max` seconds from the front of the queue (used when a chunk is taken for sending). A chunk
+ * cut from the front of a longer segment ended before the segment did, by the seconds left behind.
+ */
 export function takeSpend(pending: readonly SpendSegment[], max: number): { taken: SpendSegment | null; rest: SpendSegment[] } {
   const first = pending[0]
   if (!first || max <= 0) return { taken: null, rest: [...pending] }
   const seconds = Math.min(first.seconds, max)
-  const rest = seconds === first.seconds ? pending.slice(1) : [{ ...first, seconds: first.seconds - seconds }, ...pending.slice(1)]
-  return { taken: { ...first, seconds }, rest }
+  if (seconds === first.seconds) return { taken: first, rest: pending.slice(1) }
+  const left = first.seconds - seconds
+  const endedAt = first.endedAt === null ? null : new Date(Date.parse(first.endedAt) - left * 1000).toISOString()
+  return { taken: { ...first, seconds, endedAt }, rest: [{ ...first, seconds: left }, ...pending.slice(1)] }
 }
 
 export function clearCache(storage: StorageLike & { removeItem?: (key: string) => void }): void {

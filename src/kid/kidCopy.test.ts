@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlayState } from '../logic/schedule'
-import { blockCopy, fromNow, kidClock, minutesText, minutesUnit, streakText, wrongLine } from './copy'
+import { blockCopy, fromNow, kidClock, minutesText, minutesUnit, NOTE_TEXT, noteLine, streakText, wrongLine } from './copy'
 import { diagnostics, MAX_ERRORS, readErrors, recordError } from './errors'
 import { storedLevel } from './home'
 import { jarName } from './jarKit'
@@ -46,6 +46,22 @@ describe('kid copy', () => {
     const paused = blockCopy({ ...state, block: 'paused' } as PlayState, { parentName: 'alex', timeZone: 'UTC', minutesPerSet: 10 })
     expect(paused?.line).toContain('You can still practice.')
     for (const c of [kid, older, paused]) expect(JSON.stringify(c)).not.toMatch(/practise|colour|have another go/i)
+  })
+
+  it('has its own words for the daily play cap and an unknown block', () => {
+    const ctx = { parentName: 'alex', timeZone: 'UTC', minutesPerSet: 10 }
+    const cap = blockCopy({ block: 'play_cap', canPlay: false, canPractice: true, until: '2026-12-04T00:00:00Z' }, ctx)
+    expect(cap?.title).toBe('That’s all the play for today')
+    expect(cap?.line).toContain('You can still practice.')
+    expect(cap?.homeLine).toBe('That’s all the play for today.')
+    const closed = blockCopy({ block: 'closed', canPlay: false, canPractice: true, until: null }, ctx)
+    expect(closed?.title).toBe('Play is closed right now')
+    for (const c of [cap, closed]) expect(JSON.stringify(c)).not.toMatch(/practise|cap|limit/i)
+  })
+
+  it('says the grown-up’s note in one short sentence', () => {
+    expect(noteLine('mom', 'do_a_set')).toBe('Mom says: Do a set first.')
+    for (const text of Object.values(NOTE_TEXT)) expect(text).toMatch(/^[A-Z].{3,30}\.$/)
   })
 
   it('never shows a zero streak', () => {

@@ -100,7 +100,9 @@ test.describe('Time requests (P4 / K8)', () => {
       const other = await requestCard(second, s.student)
       // Both click within a beat of each other. Realtime may already have removed the loser's card (that is the
       // designed behaviour), so a click that finds no card is fine; what matters is how many grants happen.
-      const click = (card: typeof first) => card.getByRole('button', { name: /^give 10 min$/i }).click({ timeout: 3_000 }).then(() => true, () => false)
+      // The timeout only bounds the loser's wait: a single WebKit click can take several seconds on a busy machine,
+      // and a 3 s bound let both clicks give up before either landed (no grant at all).
+      const click = (card: typeof first) => card.getByRole('button', { name: /^give 10 min$/i }).click({ timeout: 10_000 }).then(() => true, () => false)
       await Promise.all([click(first), click(other)])
       const gave = (p: Page) => p.getByText(new RegExp(`gave ${s.student} 10 minutes`, 'i')).count()
       const already = (p: Page) => p.getByText(/already answered/i).count()

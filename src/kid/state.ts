@@ -4,19 +4,25 @@
  */
 import { sanitizeLessons } from '../logic/lessonSanitize'
 import { clampInt, cleanText, isRecord } from '../logic/sanitize'
-import { isTimeZone, sanitizeSchedule, type Schedule } from '../logic/schedule'
+import { isListWord } from '../logic/listWord'
+import { familyDay, isTimeZone, sanitizeSchedule, type Schedule } from '../logic/schedule'
 import { sanitizeSettings, sanitizeVideos } from '../logic/store'
 import type { Lesson, Settings, Video } from '../logic/types'
 import { asAvatar, type Avatar } from './model'
 
 const MAX_SECONDS = 86_400
 const MAX_PASS_DAYS = 30
-const WORD_RE = /^[a-z][a-z'-]{1,19}$/
+const MAX_HOLIDAYS = 10
+const MAX_FEATURES = 40
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
 export const REQUEST_REASONS = ['finish_video', 'finish_game', 'weekend', 'with_friend', 'something_else'] as const
 export type RequestReason = (typeof REQUEST_REASONS)[number]
 export type RequestStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'cancelled'
 const STATUSES: readonly RequestStatus[] = ['pending', 'approved', 'denied', 'expired', 'cancelled']
+/** What a grown-up may add when answering (API 14.5). */
+export const REQUEST_NOTES = ['do_a_set', 'dinner', 'homework', 'bedtime_soon'] as const
+export type RequestNote = (typeof REQUEST_NOTES)[number]
 
 export interface TimeRequest {
   readonly id: string
@@ -27,6 +33,32 @@ export interface TimeRequest {
   readonly createdAt: string
   readonly expiresAt: string
   readonly decidedAt: string | null
+  /** The grown-up's "with intent" note on the answer (null until answered, or none given). */
+  readonly note: RequestNote | null
+}
+
+/** A grown-up's holiday range (`schedule.overrides`, API 14.6): those days use the free window. */
+export interface Holiday {
+  readonly from: string
+  readonly to: string
+}
+
+/**
+ * The server's `play_state` as it stood at `server_now` (API 7.1, 14.6). Only the blocks the device
+ * cannot work out itself are kept: `play_cap` (needs the server's played seconds) and any value this
+ * build does not know (`closed`: fails closed). The rest is recomputed locally from the schedule.
+ */
+export interface ServerPlay {
+  readonly block: 'play_cap' | 'closed'
+  readonly until: string | null
+  /** The family-local day the server judged it on. */
+  readonly day: string | null
+}
+
+/** Seconds this device has spent on a family-local day (a floor for the daily play cap between pulls). */
+export interface PlayedToday {
+  readonly date: string
+  readonly seconds: number
 }
 
 export interface KidChild {
@@ -45,6 +77,10 @@ export interface KidChild {
   readonly locked_until: string | null
   readonly schedule: Schedule
   readonly word_list: readonly string[]
+  /** `settings.dailyPlayMaxMinutes` (15..300), or null when the grown-up set no daily play cap. */
+  readonly play_cap_minutes: number | null
+  /** `schedule.overrides` holiday ranges. */
+  readonly holidays: readonly Holiday[]
 }
 
 export interface KidSnapshot {
@@ -60,6 +96,14 @@ export interface KidSnapshot {
   readonly serverOffsetMs: number
   /** Family-local days on which this device saw a passed set (for the streak row). */
   readonly passDays: readonly string[]
+  /** `kid_state.features` (API 14.1); empty for an older server. */
+  readonly features: readonly string[]
+  /** A server block the device can't compute itself, or null. */
+  readonly serverPlay: ServerPlay | null
+  /** The server's `play_state.block` as sent (any value), or null when it sent none. */
+  readonly serverBlock: string | null
+  /** This device's own count of seconds played (device memory, like passDays). */
+  readonly played: PlayedToday | null
 }
 
 const iso = (raw: unknown): string | null => (typeof raw === 'string' && !Number.isNaN(Date.parse(raw)) ? raw : null)
@@ -82,6 +126,7 @@ export function sanitizeRequest(raw: unknown): TimeRequest | null {
     createdAt,
     expiresAt,
     decidedAt: iso(raw.decided_at ?? raw.decidedAt),
+    note: REQUEST_NOTES.find((n) => n === raw.note) ?? null,
   }
 }
 
@@ -97,12 +142,59 @@ export function requestJson(r: TimeRequest | null): Record<string, unknown> | nu
     created_at: r.createdAt,
     expires_at: r.expiresAt,
     decided_at: r.decidedAt,
+    note: r.note,
   }
 }
 
+/** The grown-up's word list as saved (capitals and two-word items kept, API 14.4), distinct ignoring case. */
 function sanitizeWords(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
-  return [...new Set(raw.filter((w): w is string => typeof w === 'string' && WORD_RE.test(w)))].slice(0, 30)
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const w of raw) {
+    if (typeof w !== 'string' || !isListWord(w) || seen.has(w.toLowerCase())) continue
+    seen.add(w.toLowerCase())
+    out.push(w)
+    if (out.length >= 30) break
+  }
+  return out
+}
+
+/** `settings.dailyPlayMaxMinutes`, or null when absent or out of range. */
+function playCap(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 15 && raw <= 300 ? raw : null
+}
+
+/** `schedule.overrides` (server shape) or the cached list; only well-formed `free` ranges are kept. */
+export function sanitizeHolidays(raw: unknown): Holiday[] {
+  if (!Array.isArray(raw)) return []
+  const out: Holiday[] = []
+  for (const h of raw) {
+    if (!isRecord(h) || (h.type !== undefined && h.type !== 'free')) continue
+    const { from, to } = h
+    if (typeof from !== 'string' || typeof to !== 'string' || !DAY_RE.test(from) || !DAY_RE.test(to) || from > to) continue
+    out.push({ from, to })
+    if (out.length >= MAX_HOLIDAYS) break
+  }
+  return out
+}
+
+const KNOWN_BLOCKS: readonly string[] = ['ok', 'paused', 'bedtime', 'before_window', 'after_window', 'empty']
+
+/** Keep only what the device can't recompute: `play_cap`, or a block this build doesn't know (fails closed). */
+export function sanitizeServerPlay(raw: unknown, day: string | null): ServerPlay | null {
+  if (!isRecord(raw)) return null
+  const block = raw.block
+  if (typeof block === 'string' && KNOWN_BLOCKS.includes(block)) return null
+  if (block === undefined || block === null) return null
+  return { block: block === 'play_cap' ? 'play_cap' : 'closed', until: iso(raw.until), day: typeof raw.day === 'string' && DAY_RE.test(raw.day) ? raw.day : day }
+}
+
+const blockName = (raw: unknown): string | null => (typeof raw === 'string' && /^[a-z_]{1,30}$/.test(raw) ? raw : null)
+
+function sanitizePlayed(raw: unknown): PlayedToday | null {
+  if (!isRecord(raw) || typeof raw.date !== 'string' || !DAY_RE.test(raw.date)) return null
+  return { date: raw.date, seconds: clampInt(raw.seconds, 0, MAX_SECONDS, 0) }
 }
 
 export function sanitizeChild(raw: unknown): KidChild | null {
@@ -123,6 +215,8 @@ export function sanitizeChild(raw: unknown): KidChild | null {
     locked_until: iso(raw.locked_until),
     schedule: sanitizeSchedule(raw.schedule),
     word_list: sanitizeWords(raw.word_list),
+    play_cap_minutes: playCap(raw.play_cap_minutes ?? (isRecord(raw.settings) ? raw.settings.dailyPlayMaxMinutes : undefined)),
+    holidays: sanitizeHolidays(raw.holidays ?? (isRecord(raw.schedule) ? raw.schedule.overrides : undefined)),
   }
 }
 
@@ -140,17 +234,23 @@ export function sanitizeSnapshot(raw: unknown, receivedAt?: number): KidSnapshot
     serverNow && receivedAt !== undefined ? Date.parse(serverNow) - receivedAt : clampInt(raw.server_offset_ms, -86_400_000, 86_400_000, 0)
   const tz = family.timezone ?? raw.time_zone
   const name = cleanText(family.parent_name ?? raw.parent_name, 60)
+  const timeZone = isTimeZone(tz) ? tz : 'UTC'
+  const judgedOn = serverNow ? familyDay(new Date(serverNow), timeZone) : null
   return {
     child,
     lessons: sanitizeLessons(raw.lessons),
-    timeZone: isTimeZone(tz) ? tz : 'UTC',
+    timeZone,
     parentName: name || 'your grown-up',
     streakDays: clampInt(raw.streak_days, 0, 400, 0),
     pendingRequest: sanitizeRequest(raw.pending_request),
     lastRequest: sanitizeRequest(raw.last_request),
     requestsToday: clampInt(raw.requests_today, 0, 50, 0),
     serverOffsetMs: offset,
-    passDays: (Array.isArray(raw.pass_days) ? raw.pass_days : []).filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(-MAX_PASS_DAYS),
+    passDays: (Array.isArray(raw.pass_days) ? raw.pass_days : []).filter((d): d is string => typeof d === 'string' && DAY_RE.test(d)).slice(-MAX_PASS_DAYS),
+    features: (Array.isArray(raw.features) ? raw.features : []).filter((f): f is string => typeof f === 'string' && /^[a-z_]{1,40}$/.test(f)).slice(0, MAX_FEATURES),
+    serverPlay: sanitizeServerPlay(raw.play_state, judgedOn),
+    serverBlock: blockName(isRecord(raw.play_state) ? raw.play_state.block : raw.server_block),
+    played: sanitizePlayed(raw.played),
   }
 }
 
@@ -166,5 +266,9 @@ export function snapshotJson(s: KidSnapshot): Record<string, unknown> {
     requests_today: s.requestsToday,
     server_offset_ms: s.serverOffsetMs,
     pass_days: s.passDays,
+    features: s.features,
+    play_state: s.serverPlay,
+    server_block: s.serverBlock,
+    played: s.played,
   }
 }

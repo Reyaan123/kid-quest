@@ -13,6 +13,8 @@ export type Route =
   | { readonly name: 'classes' }
   | { readonly name: 'class'; readonly id: string; readonly add: boolean }
   | { readonly name: 'auth'; readonly mode: 'signin' | 'signup' }
+  /** Accept a second grown-up invite (API.md 14.7); the code comes from a shared link. */
+  | { readonly name: 'join'; readonly code: string | null }
 
 export type OnboardingStep = 1 | 2 | 3 | 4 | 5
 export const ONBOARDING_STEPS = 5
@@ -23,6 +25,14 @@ export type ChildPage = 'overview' | 'rules' | 'words' | 'videos' | 'devices'
 export type TabId = 'today' | 'activity' | 'week' | 'family' | 'classes' | 'settings'
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+/** Invite and pairing codes: 8 letters and digits (the server uses A-H J-N P-Z 2-9). */
+export const INVITE_RE = /^[A-Z0-9]{8}$/
+
+/** "k7mp-2qxr" -> "K7MP2QXR", or null when it can't be a code. */
+export function cleanCode(raw: string | undefined | null): string | null {
+  const c = (raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return INVITE_RE.test(c) ? c : null
+}
 const CHILD_PAGES: readonly ChildPage[] = ['rules', 'words', 'videos', 'devices']
 
 const id = (s: string | undefined): string | null => (s && ID_RE.test(s) ? s : null)
@@ -36,6 +46,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'auth', mode: a }
     case 'requests':
       return { name: 'requests' }
+    case 'join':
+      return { name: 'join', code: cleanCode(b) }
     case 'onboarding': {
       const step = Number(b)
       return { name: 'onboarding', step: (Number.isInteger(step) && step >= 1 && step <= ONBOARDING_STEPS ? step : 1) as OnboardingStep }
@@ -72,6 +84,8 @@ export function routeHash(r: Route): string {
       return `#${r.name}`
     case 'auth':
       return `#${r.mode}`
+    case 'join':
+      return r.code ? `#join/${r.code}` : '#join'
     case 'onboarding':
       return `#onboarding/${r.step}`
     case 'activity':
@@ -96,6 +110,7 @@ export function tabFor(r: Route): TabId {
       return 'week'
     case 'child':
     case 'family':
+    case 'join':
       return 'family'
     case 'settings':
       return 'settings'

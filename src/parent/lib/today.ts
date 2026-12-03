@@ -34,6 +34,8 @@ export function blockText(state: PlayState, schedule: Schedule, clock: Clock): s
       return state.until ? `Play opens ${untilText(state.until, clock)}` : 'Play hasn’t opened yet'
     case 'after_window':
       return 'Play is done for today'
+    case 'play_cap':
+      return 'Daily play limit reached'
     case 'empty':
       return 'Jar is empty'
   }
@@ -93,6 +95,7 @@ export function scheduleLines(c: ChildToday, clock: Clock): string[] {
     case 'paused':
     case 'before_window':
     case 'after_window':
+    case 'play_cap':
       return [block ?? '', bed]
     default:
       return bedtimeOnly(s) ? [bed] : [`Play until ${clockText(w.playUntil, clock.h24)}`, bed]

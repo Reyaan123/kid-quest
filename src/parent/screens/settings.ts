@@ -5,13 +5,14 @@
  */
 import { supabase } from '../../shared/backend'
 import { esc } from '../../shared/dom'
-import { CircleHelp, Download, LockKeyhole } from 'lucide'
+import { CircleHelp, Download, LockKeyhole, UserPlus } from 'lucide'
 import { Check, Eye, EyeOff, School, icon } from '../../shared/icons'
 import { applyTheme, bindRadioGroup, bindSwitch, button, iconButton, iconSquare, list, listRow, openSheet, readThemePref, sectionFooter, sectionLabel, segmented, setBusy, showToast, switchRow, textField } from '../../shared/ui'
 import type { Mount, Session } from '../app/session'
 import * as api from '../data/api'
 import { localDay } from '../lib/format'
 import { CONTACT, PRIVACY } from '../lib/privacy'
+import { hasFeature, onlyMember } from '../lib/access'
 import { backLink, header, plural } from './common'
 
 let focusTeachingSwitch = false
@@ -117,7 +118,7 @@ function openDeleteSheet(session: Session, host: HTMLElement): void {
 async function downloadData(btn: HTMLElement, session: Session): Promise<void> {
   if (btn.getAttribute('aria-busy') === 'true') return
   setBusy(btn, true)
-  const r = await api.exportFamily(session.userId)
+  const r = await api.exportFamily(session.userId, hasFeature(session.store.today?.[0], 'export_family'))
   setBusy(btn, false)
   if (!r.ok) {
     showToast(r.error)
@@ -150,7 +151,7 @@ const HELP: readonly (readonly [string, string])[] = [
   ['What happens at bedtime?', 'Everything closes, practice too, until the morning time you set. Outside play hours only videos and games close; practice stays open.'],
   ['Why did a request disappear?', 'Requests run out after 10 minutes if nobody answers. Today shows the ones you missed, and Requests lists every answer from the last 30 days.'],
   ['How do I stop my child leaving the app?', 'Minute Jar only controls itself. Use Screen Time or Guided Access on iPhone and iPad, or App pinning on Android. The steps are on each child’s Devices page.'],
-  ['Who can see my family’s data?', 'Only you. Children are a nickname, a color and a grade. There are no ads, no analytics and no tracking. Privacy has the details.'],
+  ['Who can see my family’s data?', 'Only you, and any grown-up you invite in Family. Children are a nickname, a color and a grade. There are no ads, no analytics and no tracking. Privacy has the details.'],
 ]
 
 function helpPage(): string {
@@ -173,6 +174,18 @@ export const mountSettings: Mount = (host, session, route, scope) => {
     return
   }
   const p = session.profile()
+  const children = session.store.today ?? []
+  // Export is the owner's (API.md 14.7): a grown-up who only helps in another family has nothing of their own to export.
+  const exportRow = onlyMember(children)
+    ? []
+    : [listRow({ title: 'Download my data', sub: 'Everything Minute Jar keeps about your family, as one file', lead: iconSquare(Download), action: true, attrs: { 'data-export': '' } })]
+  const joinGroup =
+    children.length === 0 || hasFeature(children[0], 'family_members')
+      ? `<section class="section pp-group">${sectionLabel('Family sharing')}` +
+        list([listRow({ title: 'Join a family', sub: 'Use an invite code from another grown-up', lead: iconSquare(UserPlus), href: '#join' })]) +
+        (onlyMember(children) ? '' : sectionFooter('To invite someone to your family, go to Family.')) +
+        `</section>`
+      : ''
   host.innerHTML =
     `<div class="pp-phone-only">${backLink('Family', '#family')}</div>` +
     header('Settings') +
@@ -194,9 +207,10 @@ export const mountSettings: Mount = (host, session, route, scope) => {
     list([
       listRow({ title: 'How Minute Jar works', lead: iconSquare(CircleHelp), href: '#settings/help' }),
       listRow({ title: 'Privacy', sub: 'What we keep, for how long, and who sees it', lead: iconSquare(LockKeyhole), href: '#settings/privacy' }),
-      listRow({ title: 'Download my data', sub: 'Everything Minute Jar keeps about your family, as one file', lead: iconSquare(Download), action: true, attrs: { 'data-export': '' } }),
+      ...exportRow,
     ]) +
     `</section>` +
+    joinGroup +
     `<section class="section pp-group">` +
     list([listRow({ title: 'Sign out', action: true, className: 'pp-row--link', attrs: { 'data-signout': '' } })]) +
     `</section>` +

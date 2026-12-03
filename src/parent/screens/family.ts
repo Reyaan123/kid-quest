@@ -7,7 +7,9 @@ import { createScope, type Scope } from '../app/scope'
 import type { Mount, Session } from '../app/session'
 import * as api from '../data/api'
 import { BAND_NAMES, bandForGrade, rulesSummary } from '../lib/rules'
+import { hasFeature, onlyMember } from '../lib/access'
 import { header, whenFamily } from './common'
+import { mountGrownups } from './parts/grownups'
 import { bindChildForm, childFormMarkup, nicknameError } from './parts/childForm'
 import { pickTimeZone, tzFriendly } from './parts/tzSheet'
 
@@ -107,7 +109,13 @@ export async function changeTimezone(session: Session, scope: Scope, onSaved: ()
   onSaved()
 }
 
-const drawFamily: Mount = (host, session, _route, scope) => {
+const drawFamily: Mount = (outer, session, _route, scope) => {
+  outer.innerHTML = `<div data-family-main></div><div class="pp-family-part" data-grownups></div><div class="pp-family-part" data-family-end></div>`
+  const host = outer.querySelector<HTMLElement>('[data-family-main]') as HTMLElement
+  const end = outer.querySelector<HTMLElement>('[data-family-end]') as HTMLElement
+  end.innerHTML = `<section class="section">${list([listRow({ title: 'Settings', sub: 'Account, appearance, help and privacy', lead: iconSquare(Settings), href: '#settings' })])}</section>`
+  const grownups = outer.querySelector<HTMLElement>('[data-grownups]') as HTMLElement
+  if (hasFeature(session.store.today?.[0], 'family_members')) mountGrownups(grownups, session, scope)
   const draw = async () => {
     const children = session.store.today ?? []
     const devices = await api.listAllDevices()
@@ -119,8 +127,10 @@ const drawFamily: Mount = (host, session, _route, scope) => {
       return listRow({ title: c.nickname, sub, lead: monogram(c.nickname, c.avatar, 40), href: `#child/${c.id}` })
     })
     const p = session.profile()
+    // A grown-up who only helps in someone else's family doesn't add children to it.
+    const add = onlyMember(children) ? '' : button({ label: 'Add a child', size: 'S', variant: 'gray', icon: Plus, attrs: { 'data-add-child': '' } })
     host.innerHTML =
-      header('Family', button({ label: 'Add a child', size: 'S', variant: 'gray', icon: Plus, attrs: { 'data-add-child': '' } })) +
+      header('Family', add) +
       sectionLabel('Children') +
       list(rows, { label: 'Children' }) +
       `<section class="section">${sectionLabel('Family')}` +
@@ -129,10 +139,9 @@ const drawFamily: Mount = (host, session, _route, scope) => {
         listRow({ title: 'Time zone', value: tzFriendly(p.timezone), lead: iconSquare(Clock), action: true, chevron: true, attrs: { 'data-tz': '' } }),
       ]) +
       sectionFooter('Your kids see your name when they ask for time. Play hours, bedtime and the daily limit follow the time zone.') +
-      `</section>` +
-      `<section class="section">${list([listRow({ title: 'Settings', sub: 'Account, appearance, help and privacy', lead: iconSquare(Settings), href: '#settings' })])}</section>`
+      `</section>`
   }
-  const key = () => (session.store.today ?? []).map((c) => `${c.id}:${c.nickname}:${c.avatar}:${c.rules.difficulty}:${c.status === 'no_device'}`).join('|')
+  const key = () => (session.store.today ?? []).map((c) => `${c.id}:${c.nickname}:${c.avatar}:${c.rules.difficulty}:${c.status === 'no_device'}:${c.role}`).join('|')
   let last = key()
   void draw()
   scope.add(

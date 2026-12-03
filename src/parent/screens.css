@@ -282,3 +282,54 @@
   margin: 0;
   min-width: 0;
 }
+
+/* ------------------------------------------- family layer 2 (API.md 14) */
+/* "Answer with a note" under the answer buttons. */
+.request__more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--s-2);
+}
+@media (min-width: 1024px) {
+  .request__more {
+    justify-content: flex-end;
+  }
+}
+/* A full-width control inside a sheet group (take back amount, invite role). */
+.pp-sheet-ctl {
+  margin-top: var(--s-1);
+}
+.pp-sheet-ctl .segmented {
+  width: 100%;
+}
+.pp-take {
+  padding-top: 0;
+  text-align: center;
+}
+.pp-device-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+.pp-onb__join {
+  margin-top: var(--s-5);
+  color: var(--ink-2);
+  font: var(--ios-subheadline);
+}
+.pp-join__lede {
+  margin-bottom: var(--s-5);
+  color: var(--ink-2);
+  font: var(--ios-body);
+}
+.pp-join__foot {
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+  font: var(--ios-footnote);
+}
+.pp-join__alt {
+  margin-top: var(--s-4);
+  text-align: center;
+}
+/* Family: the grown-ups block sits in its own holder, so its first group keeps the group gap. */
+.pp-family-part > .section:first-child {
+  margin-top: var(--s-7);
+}

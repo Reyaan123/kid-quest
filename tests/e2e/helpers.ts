@@ -358,7 +358,23 @@ export async function settleScreen(page: Page): Promise<void> {
       { timeout: 4_000 },
     )
     .catch(() => undefined)
-  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  // Two frames so the last style change is painted. Bounded like every other wait here: a page whose frames
+  // stall (WebKit on a loaded machine) must not hang the scan until the test times out.
+  await page
+    .evaluate(
+      (ms) =>
+        new Promise<void>((done) => {
+          const timer = setTimeout(done, ms)
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              clearTimeout(timer)
+              done()
+            }),
+          )
+        }),
+      2_000,
+    )
+    .catch(() => undefined)
 }
 
 /** Runs axe on the current screen. Callers decide what to do with serious/critical vs. moderate/minor. */

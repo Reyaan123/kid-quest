@@ -156,11 +156,15 @@ describe('carry-over from storage is rebuilt, never trusted', () => {
 })
 
 describe('word lists the generator can not handle never hang a set', () => {
-  test('capitals, spaces, accents and digits are dropped, not looped on', () => {
+  test('accents, digits and one-letter entries are dropped, not looped on; capitals and two words are kept (API 14.4)', () => {
     const qs = makeSet({ subject: 'spelling', band: 2, count: 5, rng: seededRng(1), wordList: ['Mom', 'Wednesday', 'café', 'ice cream', 'x2', 'I', 'planet'] })
     expect(qs).toHaveLength(5)
-    const fromList = qs.filter((q) => q.fromList).map((q) => q.answer)
-    expect(fromList.length).toBe(3)
-    for (const w of fromList) expect(['mom', 'wednesday', 'planet']).toContain(w)
+    const list = qs.filter((q) => q.fromList)
+    expect(list.length).toBe(3)
+    for (const q of list) {
+      expect(['Mom', 'Wednesday', 'ice cream', 'planet']).toContain(q.answer)
+      // No wrong choice is the answer with other capitals.
+      expect(q.choices.filter((c) => c.toLowerCase() === q.answer.toLowerCase())).toEqual([q.answer])
+    }
   })
 })

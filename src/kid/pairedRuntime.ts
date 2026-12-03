@@ -76,10 +76,22 @@ async function recoverSession(): Promise<Recovery> {
 }
 
 export interface PairedHooks {
-  /** The server no longer knows this device. */
+  /** The anonymous user that paired this device, when known. */
+  readonly userId?: string | null
+  /** The server no longer knows this device (two `not_paired` answers in a row with the paired session). */
   readonly onUnpaired: () => void
-  /** The session can't be recovered: show the link screen with a "link again" notice. */
+  /** The session can't be recovered, or belongs to another user: show the link screen with a "link again" notice. */
   readonly onRelink: () => void
+  /** A `kid_state` pull succeeded. */
+  readonly onSynced?: () => void
+}
+
+/** The current session's user id (null: no session). Throws when it can't be read, which counts as unknown. */
+async function sessionUserId(): Promise<string | null> {
+  const db = supabase()
+  if (!db) return null
+  const { data } = await db.auth.getSession()
+  return data.session?.user.id ?? null
 }
 
 export function startPairedStore(childId: string, hooks: PairedHooks): PairedStore {
@@ -91,6 +103,10 @@ export function startPairedStore(childId: string, hooks: PairedHooks): PairedSto
     newId,
     childId,
     onUnpaired: hooks.onUnpaired,
+    sessionUserId,
+    pairedUserId: hooks.userId ?? null,
+    onSessionMismatch: hooks.onRelink,
+    onSynced: hooks.onSynced,
     onAuthLost() {
       if (recovering) return
       recovering = true

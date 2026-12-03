@@ -6,6 +6,7 @@ import { isDemo, supabase } from '../../shared/backend'
 import { esc } from '../../shared/dom'
 import { Eye, EyeOff, Info, TriangleAlert, icon } from '../../shared/icons'
 import { banner, button, iconButton, setBusy, textField, wordmark } from '../../shared/ui'
+import { captureInviteHash, pendingInvite } from '../app/invite'
 
 type Mode = 'signin' | 'signup' | 'link'
 
@@ -44,7 +45,8 @@ function lostNote(): string {
   }
 }
 
-const modeFromHash = (): Mode => (location.hash === '#signup' ? 'signup' : 'signin')
+const modeFromHash = (): Mode => (location.hash === '#signup' || location.hash.startsWith('#join') ? 'signup' : 'signin')
+const INVITE_NOTE = note('You’re invited to help with a family on Minute Jar. Create an account or sign in, and you’ll join them next.')
 
 function form(mode: Mode, offline: boolean): string {
   const name =
@@ -168,10 +170,12 @@ export interface AuthOptions {
 
 /** Renders the auth screen; returns a cleanup. Mode follows #signin / #signup. */
 export function renderAuth(root: HTMLElement, opts: AuthOptions): () => void {
+  captureInviteHash(location.hash)
   let mode: Mode = modeFromHash()
   document.documentElement.classList.add('no-tabbar')
   const draw = (focusTitle: boolean) => {
     const demo = isDemo()
+    const invited = pendingInvite() !== null
     const warn = !demo && (opts.anonymousSession || looksLikeKidDevice())
     root.innerHTML =
       `<main class="pp-auth page" id="main">` +
@@ -179,11 +183,13 @@ export function renderAuth(root: HTMLElement, opts: AuthOptions): () => void {
       `<h1 class="t-title pp-auth__title" tabindex="-1">${esc(TITLES[mode])}</h1>` +
       lostNote() +
       (demo ? DEMO_NOTE : warn ? KID_WARNING : '') +
+      (invited && !warn ? INVITE_NOTE : '') +
       form(mode, !navigator.onLine) +
       `</main>`
     if (focusTitle) root.querySelector<HTMLElement>('h1')?.focus()
   }
   const onHash = () => {
+    if (captureInviteHash(location.hash)) draw(false)
     const next = modeFromHash()
     if (next === mode) return
     mode = next

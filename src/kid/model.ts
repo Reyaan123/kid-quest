@@ -1,8 +1,9 @@
 /** What the child UI sees. The paired store implements KidStore, so screens never touch the network. */
-import type { PlayState, Schedule } from '../logic/schedule'
+import type { Schedule } from '../logic/schedule'
 import type { StreakDay } from '../logic/streak'
 import type { Lesson, Settings, Subject, Video } from '../logic/types'
 import type { QuestDetail, SpendKind } from './cache'
+import type { KidPlayState } from './playRules'
 import type { RequestReason, TimeRequest } from './state'
 
 export const AVATAR_COLORS = ['blue', 'purple', 'teal', 'green', 'gold', 'red'] as const
@@ -45,8 +46,8 @@ export interface KidModel {
   readonly schedule: Schedule
   readonly timeZone: string
   readonly parentName: string
-  /** Local schedule clock (same rules as the server's play_state). */
-  readonly playState: PlayState
+  /** Local schedule clock (same rules as the server's play_state) plus the server-only blocks (play cap). */
+  readonly playState: KidPlayState
   readonly streakDays: number
   readonly streakWeek: readonly StreakDay[]
   readonly wordList: readonly string[]

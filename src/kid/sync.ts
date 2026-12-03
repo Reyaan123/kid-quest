@@ -3,11 +3,12 @@
  * queues finished sets, batches spent seconds back to the server and relays time requests.
  */
 import { clampInt } from '../logic/sanitize'
-import { DEFAULT_SCHEDULE, playState } from '../logic/schedule'
+import { DEFAULT_SCHEDULE } from '../logic/schedule'
 import { streakWeek } from '../logic/streak'
 import { DEFAULT_SETTINGS, sanitizeSubjects } from '../logic/store'
 import { MAX_QUEUE, unsentSpend, type Outbox, type QueuedQuest } from './cache'
 import { asAvatar, type AskResult, type KidModel, type KidStore, type QuestResult, type QuestStart } from './model'
+import { kidPlayState } from './playRules'
 import { sanitizeChild, sanitizeRequest, type KidSnapshot, type RequestReason, type TimeRequest } from './state'
 import {
   codeFrom,
@@ -87,7 +88,18 @@ export function buildModel(state: KidSnapshot | null, outbox: Outbox, now: Date)
     schedule,
     timeZone,
     parentName: state?.parentName ?? 'your grown-up',
-    playState: playState({ schedule, locked: child?.locked ?? false, lockedUntil: child?.locked_until ?? null, balanceSeconds: balance, now: at, timeZone }),
+    playState: kidPlayState({
+      schedule,
+      holidays: child?.holidays ?? [],
+      locked: child?.locked ?? false,
+      lockedUntil: child?.locked_until ?? null,
+      balanceSeconds: balance,
+      now: at,
+      timeZone,
+      playCapMinutes: child?.play_cap_minutes ?? null,
+      serverPlay: state?.serverPlay ?? null,
+      played: state?.played ?? null,
+    }),
     streakDays: state?.streakDays ?? 0,
     streakWeek: today
       ? streakWeek({ today, streakDays: state?.streakDays ?? 0, schoolDays: schedule.schoolDays, passDays: state?.passDays ?? [], passedToday: false })
@@ -173,7 +185,21 @@ async function cancelRequest(core: Core, id: string): Promise<boolean> {
   return true
 }
 
-const REMOTE_FIELDS = ['nickname', 'avatar', 'settings', 'videos', 'balance_seconds', 'stars', 'quests_done', 'locked', 'locked_until', 'schedule', 'word_list'] as const
+const REMOTE_FIELDS = [
+  'nickname',
+  'avatar',
+  'settings',
+  'videos',
+  'balance_seconds',
+  'stars',
+  'quests_done',
+  'locked',
+  'locked_until',
+  'schedule',
+  'word_list',
+  'play_cap_minutes',
+  'holidays',
+] as const
 
 function differsFromCache(state: KidSnapshot | null, row: unknown): boolean {
   const incoming = sanitizeChild(row)

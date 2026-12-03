@@ -10,6 +10,12 @@ import type {
   ChildStatus,
   ChildToday,
   Device,
+  AdjustReason,
+  FamilyInfo,
+  FamilyRole,
+  Holiday,
+  MemberRole,
+  RequestNote,
   GradeBand,
   NamedRequest,
   PlayBlock,
@@ -42,7 +48,13 @@ export const SUBJECTS: readonly Subject[] = ['math', 'spelling', 'reading', 'pat
 const AVATARS: readonly AvatarColor[] = ['blue', 'purple', 'teal', 'green', 'gold', 'red']
 const REASONS: readonly RequestReason[] = ['finish_video', 'finish_game', 'weekend', 'with_friend', 'something_else']
 const STATUSES: readonly RequestStatus[] = ['pending', 'approved', 'denied', 'expired', 'cancelled']
-const BLOCKS: readonly PlayBlock[] = ['ok', 'paused', 'bedtime', 'before_window', 'after_window', 'empty']
+const BLOCKS: readonly PlayBlock[] = ['ok', 'paused', 'bedtime', 'before_window', 'after_window', 'play_cap', 'empty']
+const NOTES: readonly RequestNote[] = ['do_a_set', 'dinner', 'homework', 'bedtime_soon']
+const ADJUST_REASONS: readonly AdjustReason[] = ['undo', 'consequence', 'mistake', 'carry_over']
+const ROLES: readonly FamilyRole[] = ['owner', 'full', 'requests']
+const MEMBER_ROLES: readonly MemberRole[] = ['full', 'requests']
+const optNote = (v: unknown): RequestNote | null => (typeof v === 'string' && (NOTES as readonly string[]).includes(v) ? (v as RequestNote) : null)
+const inRange = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null)
 const CHILD_STATUSES: readonly ChildStatus[] = ['playing', 'practising', 'online', 'offline', 'no_device']
 
 function oneOf<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
@@ -79,7 +91,10 @@ export function mapRules(raw: unknown): Rules {
     (auto.mode === 'deny' || auto.mode === 'give') && [5, 10, 15].includes(num(auto.upTo))
       ? { autoAnswer: { mode: auto.mode as 'deny' | 'give', upTo: num(auto.upTo) as 5 | 10 | 15, ifPassedToday: bool(auto.ifPassedToday) } }
       : {}
-  return subjects && subjects.length > 0 && subjects.length < 4 ? { ...base, subjects, ...autoAnswer } : { ...base, ...autoAnswer }
+  const playCap = inRange(r.dailyPlayMaxMinutes, 15, 300)
+  const carry = inRange(r.carryOverMaxMinutes, 0, 120)
+  const extra = { ...autoAnswer, ...(playCap !== null ? { dailyPlayMaxMinutes: playCap } : {}), ...(carry !== null ? { carryOverMaxMinutes: carry } : {}) }
+  return subjects && subjects.length > 0 && subjects.length < 4 ? { ...base, subjects, ...extra } : { ...base, ...extra }
 }
 
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -90,10 +105,22 @@ function mapWindow(raw: unknown, fallback: Schedule['school']): Schedule['school
   return { playFrom: hhmm(w.playFrom, fallback.playFrom), playUntil: hhmm(w.playUntil, fallback.playUntil), bedtime: hhmm(w.bedtime, fallback.bedtime) }
 }
 
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** schedule.overrides: kept as stored (the server validated them); anything malformed is dropped. */
+export function mapOverrides(raw: unknown): Holiday[] {
+  return arr(raw)
+    .filter(isObj)
+    .filter((o) => typeof o.from === 'string' && typeof o.to === 'string' && YMD_RE.test(o.from) && YMD_RE.test(o.to) && o.from <= o.to)
+    .map((o) => ({ from: o.from as string, to: o.to as string, type: 'free' as const }))
+    .slice(0, 10)
+}
+
 export function mapSchedule(raw: unknown): Schedule {
   const s = obj(raw)
   const d = DEFAULT_SCHEDULE
   const days = arr(s.schoolDays).filter((n): n is number => typeof n === 'number' && n >= 1 && n <= 7)
+  const overrides = mapOverrides(s.overrides)
   return {
     v: 1,
     enabled: bool(s.enabled),
@@ -101,6 +128,8 @@ export function mapSchedule(raw: unknown): Schedule {
     school: mapWindow(s.school, d.school),
     free: mapWindow(s.free, d.free),
     wake: hhmm(s.wake, d.wake),
+    // Kept only when present, so a schedule without holidays saves exactly as before.
+    ...(overrides.length ? { overrides } : {}),
   }
 }
 
@@ -121,6 +150,7 @@ export function mapRequest(raw: unknown): TimeRequest {
     createdAt: str(r.created_at),
     expiresAt: str(r.expires_at),
     decidedAt: optStr(r.decided_at),
+    note: optNote(r.note),
   }
 }
 
@@ -143,7 +173,7 @@ function mapChanges(raw: unknown): { key: string; from: unknown; to: unknown }[]
 export function mapActivity(raw: unknown): ActivityItem | null {
   const e = obj(raw)
   const d = obj(e.data)
-  const base = { id: str(e.id), childId: str(e.child_id), nickname: str(e.nickname), at: str(e.at), actorId: optStr(e.actor_id) }
+  const base = { id: str(e.id), childId: str(e.child_id), nickname: str(e.nickname), at: str(e.at), actorId: optStr(e.actor_id), actorName: optStr(e.actor_name) }
   switch (e.kind) {
     case 'practice': {
       const lessonTitle = optStr(d.lesson_title)
@@ -159,6 +189,7 @@ export function mapActivity(raw: unknown): ActivityItem | null {
           secondsAwarded: num(d.seconds_awarded),
           capped: bool(d.capped),
           detail: mapDetail(d.detail),
+          durationS: inRange(d.duration_s, 0, 86400),
         },
       }
     }
@@ -167,7 +198,7 @@ export function mapActivity(raw: unknown): ActivityItem | null {
         ...base,
         kind: 'play',
         endedAt: optStr(e.ended_at),
-        data: { type: d.type === 'game' ? 'game' : 'video', ref: str(d.ref), title: str(d.title, d.type === 'game' ? 'a game' : 'a video'), seconds: num(d.seconds) },
+        data: { type: d.type === 'game' ? 'game' : 'video', ref: str(d.ref), title: str(d.title, d.type === 'game' ? 'a game' : 'a video'), seconds: num(d.seconds), late: bool(d.late) },
       }
     case 'bonus':
       return { ...base, kind: 'bonus', data: { minutes: num(d.minutes) } }
@@ -187,15 +218,24 @@ export function mapActivity(raw: unknown): ActivityItem | null {
       return {
         ...base,
         kind: 'decision',
-        data: { requestId: str(d.request_id), approved: bool(d.approved), minutesRequested: num(d.minutes_requested), minutesGranted: num(d.minutes_granted) },
+        data: {
+          requestId: str(d.request_id),
+          approved: bool(d.approved),
+          minutesRequested: num(d.minutes_requested),
+          minutesGranted: num(d.minutes_granted),
+          auto: bool(d.auto),
+          note: optNote(d.note),
+        },
       }
+    case 'adjust':
+      return { ...base, kind: 'adjust', data: { minutes: Math.abs(num(d.minutes)), reason: typeof d.reason === 'string' ? oneOf(d.reason, ADJUST_REASONS, 'mistake') : null } }
     case 'pause':
       return { ...base, kind: 'pause', data: { until: optStr(d.until), mode: oneOf(d.mode, ['hour', 'tomorrow', 'indefinite'] as const, 'indefinite') } }
     case 'resume':
     case 'pause_ended':
       return { ...base, kind: e.kind, data: {} }
     case 'rules':
-      return { ...base, kind: 'rules', data: { changes: mapChanges(d.changes), truncated: bool(d.truncated) } }
+      return { ...base, kind: 'rules', data: { changes: mapChanges(d.changes), truncated: bool(d.truncated), setup: bool(d.setup) } }
     case 'words':
       return { ...base, kind: 'words', data: { count: num(d.count) } }
     case 'device_linked':
@@ -238,6 +278,7 @@ export function mapToday(raw: unknown): ChildToday {
     streakDays: num(t.streak_days),
     recent: mapActivityList(t.recent),
     features: arr(t.features).filter((f): f is string => typeof f === 'string'),
+    role: oneOf(t.role, ROLES, 'owner'),
   }
 }
 
@@ -260,6 +301,7 @@ export function mapChild(raw: unknown): ChildRecord {
     locked: bool(c.locked),
     lockedUntil: optStr(c.locked_until),
     createdAt: optStr(c.created_at),
+    ownerId: optStr(c.owner_id),
   }
 }
 
@@ -331,5 +373,25 @@ export function mapInsights(raw: unknown): ChildInsights {
     skills: arr(i.skills)
       .filter(isObj)
       .map((s) => ({ skill: str(s.skill), correct: num(s.correct), total: num(s.total) })),
+  }
+}
+
+/** list_family() (API.md 14.7). */
+export function mapFamily(raw: unknown): FamilyInfo {
+  const f = obj(raw)
+  const role = (v: unknown): MemberRole => oneOf(v, MEMBER_ROLES, 'requests')
+  return {
+    members: arr(f.members)
+      .filter(isObj)
+      .map((m) => ({ memberId: str(m.member_id), displayName: str(m.display_name, 'Grown-up') || 'Grown-up', role: role(m.role), createdAt: str(m.created_at) }))
+      .filter((m) => m.memberId !== ''),
+    invites: arr(f.invites)
+      .filter(isObj)
+      .map((i) => ({ code: str(i.code), role: role(i.role), expiresAt: str(i.expires_at) }))
+      .filter((i) => i.code !== ''),
+    memberOf: arr(f.member_of)
+      .filter(isObj)
+      .map((m) => ({ ownerId: str(m.owner_id), ownerName: str(m.owner_name, 'Grown-up') || 'Grown-up', role: role(m.role), createdAt: str(m.created_at) }))
+      .filter((m) => m.ownerId !== ''),
   }
 }

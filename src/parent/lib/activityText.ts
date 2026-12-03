@@ -3,7 +3,7 @@
  * reads about an event is built here. Pure.
  */
 import { clockRange, clockText, durationText, minutesWord, timeText } from './format'
-import type { ActivityItem, RequestReason, RequestStatus, RuleChange } from './model'
+import type { ActivityItem, AdjustReason, RequestNote, RequestReason, RequestStatus, RuleChange } from './model'
 import { SUBJECT_NAMES, BAND_NAMES } from './rules'
 
 export const REASON_TEXT: Record<RequestReason, string> = {
@@ -13,6 +13,23 @@ export const REASON_TEXT: Record<RequestReason, string> = {
   with_friend: 'I’m with a friend',
   something_else: 'Something else',
 }
+
+/** Quick notes sent with an answer (API.md 14.5), as the parent picks them. */
+export const NOTE_TEXT: Record<RequestNote, string> = {
+  do_a_set: 'Do a set first',
+  dinner: 'After dinner',
+  homework: 'Homework first',
+  bedtime_soon: 'Bedtime soon',
+}
+
+const ADJUST_TEXT: Record<AdjustReason, string> = {
+  undo: 'Undo',
+  consequence: 'Consequence',
+  mistake: 'Fixing a mistake',
+  carry_over: 'Over the carry-over limit',
+}
+
+type Decision = Extract<ActivityItem, { kind: 'decision' }>
 
 export interface Sentence {
   /** Main line. */
@@ -30,7 +47,17 @@ export interface TextContext {
   readonly meId: string
 }
 
-const who = (item: ActivityItem, ctx: TextContext): string => (item.actorId && item.actorId !== ctx.meId ? 'Another grown-up' : 'You')
+/** "You", the other grown-up's name ("Grandma"), or "Another grown-up" when the account is gone. */
+const who = (item: ActivityItem, ctx: TextContext): string => (item.actorId && item.actorId !== ctx.meId ? (item.actorName ?? 'Another grown-up') : 'You')
+
+/** "2 min 10 s", "45 s". */
+export function setDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  const rest = s % 60
+  return rest ? `${m} min ${rest} s` : `${m} min`
+}
 
 function practiceMeta(d: Extract<ActivityItem, { kind: 'practice' }>['data']): string {
   if (d.secondsAwarded > 0) return `+${Math.round(d.secondsAwarded / 60)} min`
@@ -43,14 +70,18 @@ function practiceSentence(item: Extract<ActivityItem, { kind: 'practice' }>): Se
   const d = item.data
   const score = `${d.correct} of ${d.total} right`
   const what = d.subject === 'lesson' ? `“${d.lessonTitle ?? 'a lesson'}”` : SUBJECT_NAMES[d.subject]
-  return { text: `Finished ${what} · ${score}`, meta: practiceMeta(d), tone: 'subject' }
+  // Critique minor 9: how long the set took shows rushing ("+10 min · took 40 s").
+  const took = typeof d.durationS === 'number' && d.durationS > 0 ? ` · took ${setDuration(d.durationS)}` : ''
+  return { text: `Finished ${what} · ${score}`, meta: practiceMeta(d) + took, tone: 'subject' }
 }
 
 function playSentence(item: Extract<ActivityItem, { kind: 'play' }>, ctx: TextContext): Sentence {
   const d = item.data
   const text = d.type === 'game' ? `Played ${d.title}` : `Watched “${d.title}”`
   const duration = durationText(d.seconds)
-  if (!item.endedAt) return { text, meta: `${duration} played`, tone: 'plain' }
+  // API.md 14.3: charged while play was closed (a device that was offline or caught up late). Said plainly.
+  const late = d.late ? ' · while play was closed' : ''
+  if (!item.endedAt) return { text, meta: `${duration} played${late}`, tone: 'plain' }
   const start = timeText(item.at, ctx.tz, true)
   const end = timeText(item.endedAt, ctx.tz, true)
   const range = start === end ? timeText(item.at, ctx.tz, ctx.h24) : clockRange(start, end, ctx.h24)
@@ -58,15 +89,18 @@ function playSentence(item: Extract<ActivityItem, { kind: 'play' }>, ctx: TextCo
   const spanMin = Math.round((new Date(item.endedAt).getTime() - new Date(item.at).getTime()) / 60_000)
   const played = Math.max(1, Math.round(d.seconds / 60))
   const gap = spanMin - played
-  return { text, meta: gap >= 1 ? `${duration} played · ${range}, with breaks` : `${duration} played · ${range}`, tone: 'plain' }
+  return { text, meta: (gap >= 1 ? `${duration} played · ${range}, with breaks` : `${duration} played · ${range}`) + late, tone: 'plain' }
 }
 
-function requestOutcome(status: RequestStatus | null, granted: number | null): string {
+/** How a request was answered. With its decision event the answer names who (or "Answered for you"). */
+function requestOutcome(status: RequestStatus | null, granted: number | null, decision: Decision | undefined, ctx: TextContext): string {
+  const actor = decision ? (decision.data.auto ? 'Answered for you:' : who(decision, ctx)) : 'You'
+  const note = decision?.data.note ? ` · “${NOTE_TEXT[decision.data.note]}”` : ''
   switch (status) {
     case 'approved':
-      return granted ? `You gave ${minutesWord(granted)}` : 'You gave time'
+      return `${actor} ${granted ? `gave ${minutesWord(granted)}` : 'gave time'}${note}`
     case 'denied':
-      return 'You said no'
+      return `${actor} said no${note}`
     case 'expired':
       return 'No answer in time'
     case 'cancelled':
@@ -85,7 +119,7 @@ function pauseSentence(item: Extract<ActivityItem, { kind: 'pause' }>, ctx: Text
 }
 
 /** The sentence and meta for one event. */
-export function activitySentence(item: ActivityItem, ctx: TextContext): Sentence {
+export function activitySentence(item: ActivityItem, ctx: TextContext, decision?: Decision): Sentence {
   switch (item.kind) {
     case 'practice':
       return practiceSentence(item)
@@ -94,13 +128,20 @@ export function activitySentence(item: ActivityItem, ctx: TextContext): Sentence
     case 'bonus':
       return { text: `${who(item, ctx)} added ${minutesWord(item.data.minutes)}`, meta: '', tone: 'minutes' }
     case 'request': {
-      const outcome = requestOutcome(item.data.status, item.data.grantedMinutes)
+      const outcome = requestOutcome(item.data.status, item.data.grantedMinutes, decision, ctx)
       return { text: `Asked for ${item.data.minutes} more minutes`, meta: [`“${REASON_TEXT[item.data.reason]}”`, outcome].filter(Boolean).join(' · '), tone: 'plain' }
     }
     case 'decision': {
-      const actor = who(item, ctx)
+      // API.md 14.2: the "If I don't answer" rule decided ("Answered for you: gave 10 minutes").
+      const actor = item.data.auto ? 'Answered for you:' : who(item, ctx)
       const text = item.data.approved ? `${actor} gave ${minutesWord(item.data.minutesGranted)}` : `${actor} said no`
-      return { text, meta: `Asked for ${item.data.minutesRequested} min`, tone: item.data.approved ? 'minutes' : 'plain' }
+      const note = item.data.note ? ` · “${NOTE_TEXT[item.data.note]}”` : ''
+      return { text, meta: `Asked for ${item.data.minutesRequested} min${note}`, tone: item.data.approved ? 'minutes' : 'plain' }
+    }
+    case 'adjust': {
+      const m = minutesWord(item.data.minutes)
+      if (item.data.reason === 'carry_over') return { text: `${m} left the jar overnight`, meta: ADJUST_TEXT.carry_over, tone: 'plain' }
+      return { text: `${who(item, ctx)} took ${m} back`, meta: item.data.reason ? ADJUST_TEXT[item.data.reason] : '', tone: 'plain' }
     }
     case 'pause':
       return { text: pauseSentence(item, ctx), meta: '', tone: 'plain' }
@@ -109,6 +150,8 @@ export function activitySentence(item: ActivityItem, ctx: TextContext): Sentence
     case 'pause_ended':
       return { text: 'Pause ended', meta: '', tone: 'plain' }
     case 'rules': {
+      // The first save of a new child's rules is the setup, not a change (critique minor 11).
+      if (item.data.setup) return { text: `${who(item, ctx)} set up the rules`, meta: '', tone: 'plain' }
       const parts = item.data.changes.map((c) => changeText(c, ctx.h24))
       const meta = parts.join(' · ') + (item.data.truncated ? ' · and more' : '')
       return { text: `${who(item, ctx)} changed the rules`, meta, tone: 'plain' }
@@ -129,7 +172,7 @@ const KEY_NAMES: Record<string, string> = {
   passMark: 'Pass mark',
   difficulty: 'Level',
   subjects: 'Subjects',
-  'schedule.enabled': 'Play hours',
+  'schedule.enabled': 'Schedule',
   'schedule.schoolDays': 'School days',
   'schedule.school.playFrom': 'School-day play starts',
   'schedule.school.playUntil': 'School-day play ends',
@@ -138,11 +181,24 @@ const KEY_NAMES: Record<string, string> = {
   'schedule.free.playUntil': 'Other-day play ends',
   'schedule.free.bedtime': 'Bedtime on other nights',
   'schedule.wake': 'Back on at',
+  'schedule.overrides': 'No-school days',
+  dailyPlayMaxMinutes: 'Daily play limit',
+  carryOverMaxMinutes: 'Carry-over limit',
+  autoAnswer: 'If you don’t answer',
 }
+
+/** Optional keys: absent means "off". */
+const OPTIONAL_KEYS = new Set(['dailyPlayMaxMinutes', 'carryOverMaxMinutes', 'autoAnswer', 'schedule.overrides'])
 
 const DAY_LETTERS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function valueText(key: string, v: unknown, h24: boolean): string {
+  if (OPTIONAL_KEYS.has(key) && (v === null || v === undefined)) return 'off'
+  if (key === 'autoAnswer' && typeof v === 'object' && v !== null) {
+    const a = v as { mode?: unknown; upTo?: unknown }
+    return a.mode === 'give' ? `give up to ${typeof a.upTo === 'number' ? a.upTo : 10} min` : 'say no'
+  }
+  if (key === 'schedule.overrides' && Array.isArray(v)) return v.length === 0 ? 'none' : v.length === 1 ? '1 date range' : `${v.length} date ranges`
   if (key === 'difficulty' && (v === 1 || v === 2 || v === 3)) return BAND_NAMES[v]
   if (key === 'subjects' && Array.isArray(v)) return v.length >= 4 ? 'all four' : v.map((s) => SUBJECT_NAMES[s as 'math'] ?? String(s)).join(', ')
   if (key === 'schedule.schoolDays' && Array.isArray(v)) return v.length === 0 ? 'none' : v.map((d) => DAY_LETTERS[Number(d)] ?? '').join(' ')
@@ -152,12 +208,12 @@ function valueText(key: string, v: unknown, h24: boolean): string {
   return '—'
 }
 
-const UNITS: Record<string, string> = { minutesPerQuest: ' min', dailyMaxMinutes: ' min' }
+const UNITS: Record<string, string> = { minutesPerQuest: ' min', dailyMaxMinutes: ' min', dailyPlayMaxMinutes: ' min', carryOverMaxMinutes: ' min' }
 
 /** "Daily limit 60 → 45 min", "Bedtime on school nights 8:00 pm → 7:45 pm". */
 export function changeText(change: RuleChange, h24 = false): string {
   const name = KEY_NAMES[change.key] ?? change.key
-  const unit = UNITS[change.key] ?? ''
+  const unit = typeof change.to === 'number' ? (UNITS[change.key] ?? '') : ''
   return `${name} ${valueText(change.key, change.from, h24)} → ${valueText(change.key, change.to, h24)}${unit}`
 }
 
@@ -175,6 +231,13 @@ export function requestChip(status: RequestStatus, granted: number | null): { la
     case 'pending':
       return { label: 'Waiting', tone: 'minutes' }
   }
+}
+
+/** request id -> its decision event, so the request row can say who answered and how. */
+export function decisionsByRequest(items: readonly ActivityItem[]): Map<string, Decision> {
+  const out = new Map<string, Decision>()
+  for (const i of items) if (i.kind === 'decision') out.set(i.data.requestId, i)
+  return out
 }
 
 /** A request row already says how it was answered, so its decision row is folded into it (critique M10). */

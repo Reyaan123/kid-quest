@@ -126,7 +126,8 @@ export function startShell(root: HTMLElement, session: Session): () => void {
 
   const guardTarget = (hash: string): string => {
     if (session.profile().onboarded) return hash
-    return hash.startsWith('#onboarding') ? hash : '#onboarding/1'
+    // Joining another grown-up's family replaces onboarding (API.md 14.7).
+    return hash.startsWith('#onboarding') || hash.startsWith('#join') ? hash : '#onboarding/1'
   }
 
   const onHashGuarded = () => {

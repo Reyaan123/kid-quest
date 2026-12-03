@@ -16,6 +16,8 @@ export interface RequestCardOptions {
   context: string
   /** Milliseconds until the request expires. */
   expiresInMs: number
+  /** Trusted markup under the answer buttons (parent: "Answer with a note"). */
+  footer?: string
 }
 
 /** "Expires in 8 min" (rounded up), "Expires in under a minute", "Expired". */
@@ -56,6 +58,7 @@ export function requestCard(o: RequestCardOptions): string {
     `<p class="request__context">${esc(o.context)}</p>` +
     `<p class="request__expiry">${icon(Clock, { size: 16 })}<span data-request-expiry>${esc(expiresText(o.expiresInMs))}</span></p>` +
     `<div class="request__actions">${buttons}</div>` +
+    (o.footer ? `<div class="request__more">${o.footer}</div>` : '') +
     `</div></div></section>`
   )
 }

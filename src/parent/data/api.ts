@@ -8,6 +8,7 @@ import {
   mapActivityList,
   mapChild,
   mapDevice,
+  mapFamily,
   mapInsights,
   mapNamedRequest,
   mapProfile,
@@ -22,10 +23,14 @@ import type {
   ChildInsights,
   ChildRecord,
   ChildToday,
+  AdjustReason,
   Device,
+  FamilyInfo,
   GradeBand,
+  MemberRole,
   NamedRequest,
   Profile,
+  RequestNote,
   RequestStatus,
   Rules,
   Schedule,
@@ -35,7 +40,7 @@ import type {
 import { defaultVideos, titleFromOembed } from '../lib/videos'
 import { call, callRpc, mapRes, type Res } from './net'
 
-const CHILD_COLUMNS = 'id, nickname, avatar, settings, schedule, word_list, videos, balance_seconds, locked, locked_until, created_at'
+const CHILD_COLUMNS = 'id, owner_id, nickname, avatar, settings, schedule, word_list, videos, balance_seconds, locked, locked_until, created_at'
 
 // ---------------------------------------------------------------- profile
 
@@ -51,8 +56,12 @@ export const updateProfile = (id: string, patch: ProfilePatch): Promise<Res<unkn
 
 // --------------------------------------------------------------- children
 
-export async function listChildren(): Promise<Res<ChildRecord[]>> {
-  const r = await call<unknown[]>((db) => db.from('children').select(CHILD_COLUMNS).order('created_at', { ascending: true }))
+/** Children this account can read; with `ownerId`, only its own (a member also reads the families it helps in). */
+export async function listChildren(ownerId?: string): Promise<Res<ChildRecord[]>> {
+  const r = await call<unknown[]>((db) => {
+    const q = db.from('children').select(CHILD_COLUMNS)
+    return (ownerId ? q.eq('owner_id', ownerId) : q).order('created_at', { ascending: true })
+  })
   return mapRes(r, (rows) => (rows ?? []).map(mapChild))
 }
 
@@ -132,14 +141,20 @@ export interface Decision {
   readonly grantedMinutes: number | null
 }
 
-export async function decide(id: string, approve: boolean, minutes?: number): Promise<Res<Decision>> {
+export async function decide(id: string, approve: boolean, minutes?: number, note?: RequestNote): Promise<Res<Decision>> {
   const args: Record<string, unknown> = { p_id: id, p_approve: approve }
   if (approve && minutes !== undefined) args.p_minutes = minutes
+  // Only sent when set, so an older server without p_note still answers.
+  if (note) args.p_note = note
   const r = await callRpc<{ status?: string; granted_minutes?: number | null }>('decide_request', args)
   return mapRes(r, (d) => ({ status: (d?.status as RequestStatus) ?? (approve ? 'approved' : 'denied'), grantedMinutes: d?.granted_minutes ?? null }))
 }
 
 export const addBonus = (child: string, minutes: number): Promise<Res<number>> => callRpc<number>('add_bonus', { p_child: child, p_minutes: minutes })
+
+/** Take minutes back (API.md 14.3). `minutes` is positive here; returns the new balance in seconds. */
+export const adjustJar = (child: string, minutes: number, reason: Exclude<AdjustReason, 'carry_over'> | null): Promise<Res<number>> =>
+  callRpc<number>('adjust_jar', { p_child: child, p_minutes: -Math.abs(Math.round(minutes)), p_reason: reason })
 
 export type PauseMode = 'hour' | 'tomorrow' | 'indefinite' | 'off'
 
@@ -159,6 +174,8 @@ export async function listAllDevices(): Promise<Res<(Device & { childId: string 
   const r = await call<{ child_id?: string }[]>((db) => db.from('devices').select('user_id, child_id, label, paired_at, last_seen').order('paired_at', { ascending: false }))
   return mapRes(r, (rows) => (rows ?? []).map((row) => ({ ...mapDevice(row), childId: String(row.child_id ?? '') })))
 }
+
+export const renameDevice = (userId: string, label: string): Promise<Res<unknown>> => callRpc('rename_device', { p_user: userId, p_label: label })
 
 export const unlinkDevice = (userId: string): Promise<Res<unknown>> => call((db) => db.from('devices').delete().eq('user_id', userId))
 
@@ -190,6 +207,47 @@ export async function childClasses(child: string): Promise<Res<{ id: string; nam
   return mapRes(r, (rows) => (rows ?? []).flatMap((m) => (Array.isArray(m.classes) ? m.classes : m.classes ? [m.classes] : [])))
 }
 
+// ---------------------------------------------------------------- family (API.md 14.7)
+
+export interface Invite {
+  readonly code: string
+  readonly role: MemberRole
+  readonly expiresAt: string
+}
+
+export async function createInvite(role: MemberRole): Promise<Res<Invite>> {
+  const r = await callRpc<{ code?: string; role?: string; expires_at?: string }>('create_invite', { p_role: role })
+  if (!r.ok) return r
+  const code = r.data?.code
+  if (!code) return { ok: false, error: 'Couldn’t make a code just now. Try again.', code: 'try_again', details: null }
+  return { ok: true, data: { code, role: r.data?.role === 'requests' ? 'requests' : 'full', expiresAt: r.data?.expires_at ?? new Date(Date.now() + 86_400_000).toISOString() } }
+}
+
+export interface Joined {
+  readonly ownerId: string
+  readonly ownerName: string
+  readonly role: MemberRole
+}
+
+/** A bad, used or expired code answers null on the server: reported here as code 'invalid_code'. */
+export async function acceptInvite(code: string): Promise<Res<Joined>> {
+  const r = await callRpc<{ owner_id?: string; owner_name?: string; role?: string } | null>('accept_invite', { p_code: code })
+  if (!r.ok) {
+    if (r.code === 'invalid_input') return { ...r, error: 'That’s your own invite code. Send it to the grown-up you want to add.' }
+    return r
+  }
+  if (!r.data?.owner_id) return { ok: false, error: 'That code didn’t work. It may have been used or run out. Ask for a new one.', code: 'invalid_code', details: null }
+  return { ok: true, data: { ownerId: r.data.owner_id, ownerName: r.data.owner_name || 'Grown-up', role: r.data.role === 'requests' ? 'requests' : 'full' } }
+}
+
+export async function listFamily(): Promise<Res<FamilyInfo>> {
+  return mapRes(await callRpc<unknown>('list_family'), mapFamily)
+}
+
+export const removeMember = (memberId: string): Promise<Res<unknown>> => callRpc('remove_member', { p_member: memberId })
+export const leaveFamily = (ownerId: string): Promise<Res<unknown>> => callRpc('leave_family', { p_owner: ownerId })
+export const revokeInvite = (code: string): Promise<Res<unknown>> => callRpc('revoke_invite', { p_code: code })
+
 // ------------------------------------------------------------------ videos
 
 const OEMBED_TIMEOUT_MS = 4000
@@ -217,7 +275,9 @@ const EXPORT_ROWS = 5000
  * "Download my data" (critique M8): every row this grown-up owns that the API lets them read,
  * as one JSON document. Activity and practice are capped at the newest 5000 rows each.
  */
-export async function exportFamily(userId: string): Promise<Res<Record<string, unknown>>> {
+export async function exportFamily(userId: string, server = false): Promise<Res<Record<string, unknown>>> {
+  // The server document (API.md 14.6) is complete and bounded; the client export is the fallback for older servers.
+  if (server) return mapRes(await callRpc<Record<string, unknown>>('export_family'), (d) => d ?? {})
   const read = (table: string, columns = '*', order = 'created_at') =>
     call<unknown[]>((db) => db.from(table).select(columns).order(order, { ascending: false }).limit(EXPORT_ROWS))
   const [profile, children, devices, requestsRes, practice, events] = await Promise.all([

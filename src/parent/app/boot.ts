@@ -7,6 +7,7 @@ import { makeClock, type Session } from './session'
 import { startShell } from './shell'
 import { clearFamilyCache, FamilyStore } from './store'
 import { flushUndo } from './undo'
+import { forgetInvite, pendingInvite } from './invite'
 import { markSigningOut } from '../data/net'
 
 
@@ -82,6 +83,7 @@ export async function createSession(root: HTMLElement, user: { id: string; email
     },
     signOut: async () => {
       flushUndo()
+      forgetInvite()
       markSigningOut()
       store.stop()
       clearFamilyCache(user.id)
@@ -91,6 +93,9 @@ export async function createSession(root: HTMLElement, user: { id: string; email
   }
   store.start()
   void store.refresh()
+  // An invite link opened before signing in: go on to join that family now.
+  const invite = pendingInvite()
+  if (invite && !location.hash.startsWith('#join')) history.replaceState(null, '', `#join/${invite}`)
   const stopShell = startShell(root, session)
   return () => {
     stopShell()

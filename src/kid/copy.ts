@@ -3,9 +3,9 @@
  * US English throughout ("practice" is both the noun and the verb). Written for a 6-year-old reader:
  * short words, one idea per sentence, no jargon ("cap", "request expiry").
  */
-import type { PlayBlock, PlayState } from '../logic/schedule'
 import type { Subject } from '../logic/types'
-import type { RequestReason } from './state'
+import type { KidPlayBlock, KidPlayState } from './playRules'
+import type { RequestNote, RequestReason } from './state'
 
 export const SUBJECT_NAMES: Readonly<Record<Subject | 'lesson', string>> = {
   math: 'Math',
@@ -100,13 +100,13 @@ export interface BlockContext {
 }
 
 /** DESIGN 3.4 locked states, in US English and at a 6-year-old's reading level. */
-export function blockCopy(state: PlayState, ctx: BlockContext): BlockCopy | null {
+export function blockCopy(state: KidPlayState, ctx: BlockContext): BlockCopy | null {
   if (state.block === 'ok') return null
   const clock = state.until ? clockTime(state.until, ctx.timeZone) : ''
   const soon = state.until && ctx.now ? fromNow(state.until, ctx.now) : ''
   const when = ctx.band1 && soon ? soon : clock ? `at ${clock}` : ''
   const who = capitalize(ctx.parentName)
-  const copy: Record<Exclude<PlayBlock, 'ok'>, BlockCopy> = {
+  const copy: Record<Exclude<KidPlayBlock, 'ok'>, BlockCopy> = {
     empty: {
       title: 'Your jar is empty',
       line: `Finish a practice set to add ${minutesText(ctx.minutesPerSet)}.`,
@@ -132,9 +132,35 @@ export function blockCopy(state: PlayState, ctx: BlockContext): BlockCopy | null
       line: clock ? `Minute Jar opens again at ${clock}.` : 'Minute Jar opens again in the morning.',
       homeLine: 'It’s bedtime.',
     },
+    // The daily play cap (API 14.6): the jar still holds minutes, they wait for tomorrow.
+    play_cap: {
+      title: 'That’s all the play for today',
+      line: 'Your minutes stay in your jar for tomorrow. You can still practice.',
+      homeLine: 'That’s all the play for today.',
+    },
+    // A play state this version of the app doesn't know: play stays shut (fail closed).
+    closed: {
+      title: 'Play is closed right now',
+      line: when ? `Play opens again ${when}. You can still practice.` : 'Ask your grown-up about play. You can still practice.',
+      homeLine: 'Play is closed right now.',
+    },
   }
   return copy[state.block]
 }
+
+/**
+ * The grown-up's note on an answer (API 14.5), as one short sentence after "{Name} says:". Reads well
+ * after both "gave you 10 minutes" and "not this time".
+ */
+export const NOTE_TEXT: Readonly<Record<RequestNote, string>> = {
+  do_a_set: 'Do a set first.',
+  dinner: 'It’s time for dinner.',
+  homework: 'Homework first.',
+  bedtime_soon: 'It’s almost bedtime.',
+}
+
+/** "Mom says: Do a set first." */
+export const noteLine = (parentName: string, note: RequestNote): string => `${capitalize(parentName)} says: ${NOTE_TEXT[note]}`
 
 export const OFFLINE_BANNER = 'Offline. Minutes can only be added when you’re online.'
 export const RELINK_NOTICE = 'This device needs to be linked again. Ask your grown-up for a new code.'

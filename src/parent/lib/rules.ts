@@ -150,7 +150,8 @@ export function composeSchedule(base: Schedule, playHours: boolean, bedtime: boo
   if (!bedtime) {
     // The database checks the windows even when the schedule is off: never store broken ones.
     const ok = Object.keys(windowErrors('school', base.school, false)).length === 0 && Object.keys(windowErrors('free', base.free, false)).length === 0
-    return ok ? { ...base, enabled: false } : { ...ONBOARDING_SCHEDULE, schoolDays: base.schoolDays, wake: base.wake, enabled: false }
+    const keep = base.overrides ? { overrides: base.overrides } : {}
+    return ok ? { ...base, enabled: false } : { ...ONBOARDING_SCHEDULE, schoolDays: base.schoolDays, wake: base.wake, enabled: false, ...keep }
   }
   return {
     ...base,
@@ -186,11 +187,31 @@ export function rulesSummary(rules: Rules, s: Schedule, h24 = false): string {
   return `${base} · play ${clockRange(w.playFrom, w.playUntil, h24)}`
 }
 
-export function sameRules(a: Rules, b: Rules): boolean {
-  return JSON.stringify(withSubjects(a, enabledSubjects(a))) === JSON.stringify(withSubjects(b, enabledSubjects(b)))
+/** JSON with object keys sorted, so two equal values compare equal whatever order their keys were set in. */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(v)
 }
 
-export const sameSchedule = (a: Schedule, b: Schedule): boolean => JSON.stringify(a) === JSON.stringify(b)
+export function sameRules(a: Rules, b: Rules): boolean {
+  return stable(withSubjects(a, enabledSubjects(a))) === stable(withSubjects(b, enabledSubjects(b)))
+}
+
+export const sameSchedule = (a: Schedule, b: Schedule): boolean => stable(a) === stable(b)
+
+/** Set or clear an optional number rule (daily play limit, carry-over). */
+export function withOptional(rules: Rules, key: 'dailyPlayMaxMinutes' | 'carryOverMaxMinutes', value: number | null): Rules {
+  const { [key]: _old, ...rest } = rules
+  return value === null ? rest : { ...rest, [key]: value }
+}
 
 /** Pass mark follows the question count down (4 of 5 -> 3 of 3) so a smaller set stays valid. */
 export function withQuestions(rules: Rules, questions: number): Rules {

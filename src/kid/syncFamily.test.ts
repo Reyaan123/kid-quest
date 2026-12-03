@@ -68,7 +68,7 @@ describe('spend batches carry kind and ref (API 4.4)', () => {
   it('reads an old untagged outbox', () => {
     const storage = new MemoryStorage()
     storage.setItem('kidquest.kid.queue.v1', JSON.stringify({ quests: [], pendingSpend: 12, inflight: null, childId: 'child-1' }))
-    expect(readOutbox(storage).pending).toEqual([{ kind: null, ref: null, seconds: 12 }])
+    expect(readOutbox(storage).pending).toEqual([{ kind: null, ref: null, seconds: 12, endedAt: null }])
   })
 })
 

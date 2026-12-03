@@ -14,7 +14,9 @@ export function mountStepOne(host: HTMLElement, session: Session, existing: Chil
     : { nickname: '', grade: '1', avatar: 'blue' }
   const body =
     `<p class="pp-onb__help ink-2">A first name or nickname is enough. No photos, birthdays or last names.</p>` +
-    `<form class="pp-onb__form" data-form novalidate>${childFormMarkup(start, 'onb')}</form>`
+    `<form class="pp-onb__form" data-form novalidate>${childFormMarkup(start, 'onb')}</form>` +
+    // A second grown-up joins the existing family instead of adding the child again (API.md 14.7).
+    (existing ? '' : `<p class="pp-onb__join">Another grown-up already set up your child? ${button({ label: 'Join their family with a code', variant: 'quiet', href: '#join', flush: true })}</p>`)
   const bar =
     `<p class="pp-onb__error" role="alert" hidden></p>` +
     button({ label: 'Continue', variant: 'primary', size: 'L', block: true, attrs: { 'data-continue': '' } })

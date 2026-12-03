@@ -45,5 +45,6 @@ export const MOUNTS: Record<Route['name'], Mount> = {
   settings: lazy(() => import('./settings').then((m) => m.mountSettings)),
   classes: lazy(() => import('./classes').then((m) => m.mountClasses)),
   class: lazy(() => import('./classes').then((m) => m.mountClass)),
+  join: lazy(() => import('./join').then((m) => m.mountJoin)),
   auth: mountAuthRedirect,
 }

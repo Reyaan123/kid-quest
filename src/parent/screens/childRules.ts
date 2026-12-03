@@ -5,13 +5,16 @@
  * Pass mark <= questions is enforced here (the database doesn't).
  */
 import { esc } from '../../shared/dom'
-import { BookOpen, Calculator, Shapes, SpellCheck, type IconNode } from '../../shared/icons'
-import { bindRadioGroup, bindStepper, bindSwitch, button, chipChoices, iconSquare, segmented, sectionFooter, sectionLabel, setBusy, showToast, stepper, switchRow } from '../../shared/ui'
+import { BookOpen, Calculator, CalendarDays, Shapes, SpellCheck, type IconNode } from '../../shared/icons'
+import { bindRadioGroup, bindStepper, bindSwitch, button, chipChoices, iconSquare, listRow, openSheet, segmented, sectionFooter, sectionLabel, setBusy, showToast, stepper, switchRow, textField } from '../../shared/ui'
 import { playState } from '../../logic/schedule'
 import type { Schedule as LogicSchedule } from '../../logic/schedule'
 import * as api from '../data/api'
-import type { AutoAnswer, Rules, Schedule, Subject } from '../lib/model'
-import { BAND_NAMES, SUBJECT_NAMES, SUBJECT_TONE, composeSchedule, enabledSubjects, sameRules, sameSchedule, scheduleModes, schedulePreview, validateRules, withQuestions, withSubjects, type RuleErrors } from '../lib/rules'
+import { hasFeature } from '../lib/access'
+import { localDay } from '../lib/format'
+import { MAX_HOLIDAYS, addHoliday, holidayError, holidaySub, holidayText, removeHoliday, withHolidays } from '../lib/holidays'
+import type { AutoAnswer, Holiday, Rules, Schedule, Subject } from '../lib/model'
+import { BAND_NAMES, SUBJECT_NAMES, SUBJECT_TONE, composeSchedule, enabledSubjects, sameRules, sameSchedule, scheduleModes, schedulePreview, validateRules, withOptional, withQuestions, withSubjects, type RuleErrors } from '../lib/rules'
 import { blockText } from '../lib/today'
 import type { ChildMount } from './child'
 import { backLink, header } from './common'
@@ -64,6 +67,104 @@ function subjects(r: Rules): string {
   return `<div data-subjects>${group('Subjects', rows, 'At least one subject stays on.')}</div>`
 }
 
+const PLAY_CAP_DEFAULT = 60
+const CARRY_DEFAULT = 30
+
+interface Extras {
+  readonly playCap: boolean
+  readonly carry: boolean
+  readonly holidays: boolean
+}
+
+function capFooter(r: Rules, name: string): string {
+  const cap = r.dailyPlayMaxMinutes
+  return cap === undefined
+    ? `${name} can spend everything in the jar. Turn this on to stop videos and games after a set time each day.`
+    : `Videos and games stop after ${cap} minutes a day, even with minutes left in the jar. Practice stays open. Minutes you give don’t lift the limit.`
+}
+
+function carryFooter(r: Rules): string {
+  const keep = r.carryOverMaxMinutes
+  if (keep === undefined) return 'Minutes left in the jar stay there for tomorrow.'
+  if (keep === 0) return 'The jar starts empty every morning. Nothing carries over.'
+  return `Up to ${keep} minutes stay in the jar overnight. Anything above that leaves the jar at midnight.`
+}
+
+/** Daily play limit and carry-over (API.md 14.6), each a switch with a stepper under it. */
+function limits(r: Rules, name: string, x: Extras): string {
+  let out = ''
+  if (x.playCap) {
+    const on = r.dailyPlayMaxMinutes !== undefined
+    out += group(
+      'Play time',
+      `<li><div class="list-row" data-cap-on>${switchRow({ id: 'rules-cap-on', label: 'Daily play limit', checked: on })}</div></li>` +
+        (on ? ctlRow('Up to', stepper({ id: 'rules-playcap', label: 'Daily play limit', value: r.dailyPlayMaxMinutes ?? PLAY_CAP_DEFAULT, min: 15, max: 300, step: 15, unit: 'min' })) : ''),
+      capFooter(r, name),
+      ' data-cap-group',
+    )
+  }
+  if (x.carry) {
+    const on = r.carryOverMaxMinutes !== undefined
+    out += group(
+      'Saving up',
+      `<li><div class="list-row" data-carry-on>${switchRow({ id: 'rules-carry-on', label: 'Limit what carries over', checked: on })}</div></li>` +
+        (on ? ctlRow('Keep up to', stepper({ id: 'rules-carry', label: 'Minutes kept overnight', value: r.carryOverMaxMinutes ?? CARRY_DEFAULT, min: 0, max: 120, step: 5, unit: 'min' })) : ''),
+      carryFooter(r),
+      ' data-carry-group',
+    )
+  }
+  return out
+}
+
+function holidayRows(s: Schedule, name: string, today: string): string {
+  const list = s.overrides ?? []
+  const rows = list
+    .map(
+      (h, i) =>
+        `<li><div class="list-row"><span class="list-row__main"><span class="list-row__text"><span class="list-row__title">${esc(holidayText(h))}</span><span class="list-row__sub">${esc(holidaySub(h, today))}</span></span>` +
+        `<span class="list-row__trail">${button({ label: 'Remove', size: 'S', variant: 'gray', attrs: { 'data-holiday-remove': String(i), 'aria-label': `Remove ${holidayText(h)}` } })}</span></span></div></li>`,
+    )
+    .join('')
+  const add = list.length < MAX_HOLIDAYS ? `<li>${listRow({ title: 'Add no-school days', lead: iconSquare(CalendarDays), action: true, className: 'pp-row--link', attrs: { 'data-holiday-add': '' } })}</li>` : ''
+  return group('No-school days', rows + add, `Holidays and teacher days use the “other days” times and don’t break ${name}’s streak.`)
+}
+
+/** A small sheet with two native date pickers. Resolves the new range, or null. */
+function pickHoliday(existing: readonly Holiday[], today: string): Promise<{ from: string; to: string } | null> {
+  return new Promise((resolve) => {
+    let picked: { from: string; to: string } | null = null
+    const dateAttrs = { type: 'date', min: today, max: '2100-12-31' }
+    const sheet = openSheet({
+      title: 'Add no-school days',
+      body:
+        `<p class="sheet__line">Pick one day, or the first and last day of a break.</p>` +
+        textField({ label: 'First day', name: 'from', value: today, attrs: dateAttrs }) +
+        textField({ label: 'Last day', name: 'to', help: 'Leave it as the first day for a single day.', value: today, attrs: dateAttrs }) +
+        `<p class="pp-sheet-error" role="alert" hidden></p>` +
+        `<div class="sheet__actions">${button({ label: 'Add days', variant: 'primary', size: 'L', block: true, attrs: { 'data-holiday-go': '' } })}</div>`,
+      onClose: () => resolve(picked),
+    })
+    const from = sheet.body.querySelector<HTMLInputElement>('input[name="from"]')
+    const to = sheet.body.querySelector<HTMLInputElement>('input[name="to"]')
+    // Moving the first day past the last one drags the last day along.
+    from?.addEventListener('change', () => {
+      if (from && to && (!to.value || to.value < from.value)) to.value = from.value
+    })
+    sheet.body.querySelector('[data-holiday-go]')?.addEventListener('click', () => {
+      const f = from?.value ?? ''
+      const t = to?.value || f
+      const problem = holidayError(f, t, existing, today)
+      const err = sheet.body.querySelector<HTMLElement>('.pp-sheet-error')
+      if (problem) {
+        if (err) ((err.textContent = problem), (err.hidden = false))
+        return
+      }
+      picked = { from: f, to: t }
+      void sheet.close()
+    })
+  })
+}
+
 const AUTO_OPTIONS = [
   { value: 'off', label: 'Let it run out' },
   { value: 'deny', label: 'Say no for me' },
@@ -91,7 +192,10 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
   let playOn = modes.playHours
   let bedOn = modes.bedtime
   const h24 = session.clock().h24
-  const autoSupported = session.store.child(child.id)?.features.includes('auto_answer') ?? false
+  const today = session.store.child(child.id)
+  const autoSupported = hasFeature(today, 'auto_answer')
+  const extras: Extras = { playCap: hasFeature(today, 'play_cap'), carry: hasFeature(today, 'carry_over'), holidays: hasFeature(today, 'holidays') }
+  const familyToday = () => localDay(new Date(), session.clock().tz)
   const schedule = (): Schedule => composeSchedule(base, playOn, bedOn)
   const dirty = () => !sameRules(rules, saved.rules) || !sameSchedule(schedule(), saved.schedule)
   const errors = (): RuleErrors => validateRules(rules, schedule(), h24)
@@ -107,7 +211,8 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
       'Bedtime',
       `<li><div class="list-row" data-bed>${switchRow({ id: 'rules-bed', label: 'Bedtime', checked: bedOn, disabled: playOn })}</div></li>` + (bedOn ? bedtimeRows(base, 'rules') : ''),
       playOn ? 'Play hours always include a bedtime. At bedtime everything closes, practice too.' : 'At bedtime everything closes, practice too, until the morning.',
-    )
+    ) +
+    (extras.holidays && (playOn || bedOn) ? holidayRows(base, child.nickname, familyToday()) : '')
 
   const render = () => {
     host.innerHTML =
@@ -117,6 +222,7 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
       `<div data-earning>${earning(rules, child.nickname)}</div>` +
       level(rules, child.nickname) +
       subjects(rules) +
+      `<div data-limits>${limits(rules, child.nickname, extras)}</div>` +
       `<div data-sched-groups>${scheduleGroups()}</div>` +
       (autoSupported ? autoAnswer(rules, child.nickname) : '') +
       `<section class="section pp-group"><p class="pp-preview" data-preview aria-live="polite"></p></section></form>` +
@@ -190,16 +296,43 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
     }
   }
 
+  const redrawSchedule = (focus: string) => {
+    const holder = host.querySelector<HTMLElement>('[data-sched-groups]')
+    if (!holder) return
+    holder.innerHTML = scheduleGroups()
+    bindScheduleGroups()
+    bindDayChips(holder, scope, () => base, (next) => ((base = next), update()))
+    host.querySelector<HTMLElement>(focus)?.focus()
+    update()
+  }
+
+  const bindLimits = () => {
+    const holder = host.querySelector<HTMLElement>('[data-limits]')
+    if (!holder) return
+    const redraw = (focus: string) => {
+      holder.innerHTML = limits(rules, child.nickname, extras)
+      bindLimits()
+      host.querySelector<HTMLElement>(focus)?.focus()
+      update()
+    }
+    const capOn = holder.querySelector<HTMLElement>('[data-cap-on]')
+    if (capOn) scope.add(bindSwitch(capOn, (on) => ((rules = withOptional(rules, 'dailyPlayMaxMinutes', on ? PLAY_CAP_DEFAULT : null)), redraw('#rules-cap-on'))))
+    const carryOn = holder.querySelector<HTMLElement>('[data-carry-on]')
+    if (carryOn) scope.add(bindSwitch(carryOn, (on) => ((rules = withOptional(rules, 'carryOverMaxMinutes', on ? CARRY_DEFAULT : null)), redraw('#rules-carry-on'))))
+    const footer = (sel: string, text: string) => {
+      const el = holder.querySelector<HTMLElement>(`${sel} .section-footer`)
+      if (el) el.textContent = text
+    }
+    const cap = holder.querySelector<HTMLElement>('#rules-playcap')
+    if (cap) scope.add(bindStepper(cap, (v) => ((rules = withOptional(rules, 'dailyPlayMaxMinutes', v)), footer('[data-cap-group]', capFooter(rules, child.nickname)), update()), 60))
+    const carry = holder.querySelector<HTMLElement>('#rules-carry')
+    if (carry) scope.add(bindStepper(carry, (v) => ((rules = withOptional(rules, 'carryOverMaxMinutes', v)), footer('[data-carry-group]', carryFooter(rules)), update()), 15))
+  }
+
   const bindScheduleGroups = () => {
     const holder = host.querySelector<HTMLElement>('[data-sched-groups]')
     if (!holder) return
-    const redraw = (focusId: string) => {
-      holder.innerHTML = scheduleGroups()
-      bindScheduleGroups()
-      bindDayChips(holder, scope, () => base, (next) => ((base = next), update()))
-      host.querySelector<HTMLElement>(`#${focusId}`)?.focus()
-      update()
-    }
+    const redraw = (focusId: string) => redrawSchedule(`#${focusId}`)
     const hours = holder.querySelector<HTMLElement>('[data-hours]')
     if (hours) scope.add(bindSwitch(hours, (on) => ((playOn = on), on && (bedOn = true), redraw('rules-hours'))))
     const bed = holder.querySelector<HTMLElement>('[data-bed]')
@@ -236,6 +369,7 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
         }),
       )
     bindSubjects()
+    bindLimits()
     bindScheduleGroups()
     const form = host.querySelector<HTMLElement>('.pp-rules')
     if (form) bindSchedule(form, scope, () => base, (next) => ((base = next), update()))
@@ -273,6 +407,19 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
       bedOn = m.bedtime
       render()
       host.querySelector<HTMLElement>('h1')?.focus()
+    }
+    const addDays = t.closest<HTMLElement>('[data-holiday-add]')
+    if (addDays) {
+      void pickHoliday(base.overrides ?? [], familyToday()).then((range) => {
+        if (!range || scope.dead) return
+        base = withHolidays(base, addHoliday(base.overrides ?? [], range.from, range.to))
+        redrawSchedule('[data-holiday-add]')
+      })
+    }
+    const removeDays = t.closest<HTMLElement>('[data-holiday-remove]')
+    if (removeDays) {
+      base = withHolidays(base, removeHoliday(base.overrides ?? [], Number(removeDays.dataset.holidayRemove)))
+      redrawSchedule('[data-holiday-add]')
     }
     const s = t.closest<HTMLElement>('[data-save]')
     if (s && s.getAttribute('aria-disabled') !== 'true' && s.getAttribute('aria-busy') !== 'true') void save(s)

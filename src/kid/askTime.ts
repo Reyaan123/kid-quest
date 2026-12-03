@@ -1,12 +1,13 @@
 /**
  * Ask for more time (K8, DESIGN 15.11): amount + reason, send, then a waiting state that follows the
  * parent's live answer (realtime -> kid_state) and survives restarts (pending_request / last_request).
+ * An answer "with intent" (API 14.5) shows the grown-up's note: "Mom says: Do a set first."
  */
 import { esc } from '../shared/dom'
 import { sound } from '../shared/sound'
 import { animateJar, bindRadioGroup, button, chipChoices, openSheet, setBusy, type SheetController } from '../shared/ui'
 import { goLearn, type App } from './app'
-import { capitalize, clockTime, minutesText, REASON_LABELS } from './copy'
+import { capitalize, clockTime, minutesText, noteLine, REASON_LABELS } from './copy'
 import { kidJar } from './jarKit'
 import { serverNow, type KidModel } from './model'
 import { REQUEST_REASONS, type RequestReason, type TimeRequest } from './state'
@@ -49,12 +50,17 @@ function waitingMarkup(app: App, r: TimeRequest): string {
     <div class="sheet__actions">${button({ label: 'Cancel request', variant: 'secondary', size: 'L', block: true, attrs: { 'data-cancel': '' } })}</div>`
 }
 
-function endMarkup(line: string, practice: boolean, jarMarkup = ''): string {
+function endMarkup(line: string, practice: boolean, jarMarkup = '', note = ''): string {
   const actions = practice
     ? button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } }) + button({ label: 'Close', variant: 'gray', size: 'L', block: true, attrs: { 'data-sheet-close': '' } })
     : button({ label: 'Keep playing', variant: 'primary', size: 'L', block: true, attrs: { 'data-sheet-close': '' } })
-  return `<div class="kid-ask__state">${jarMarkup}<p class="kid-ask__line" role="status">${esc(line)}</p></div><div class="btn-stack sheet__actions">${actions}</div>`
+  // One live region, so the note and the outcome are read out together.
+  const said = note ? `<span class="kid-ask__note" data-note>${esc(note)}</span> ` : ''
+  return `<div class="kid-ask__state">${jarMarkup}<p class="kid-ask__line" role="status">${said}${esc(line)}</p></div><div class="btn-stack sheet__actions">${actions}</div>`
 }
+
+/** "Mom says: Do a set first." when the grown-up answered with a note, else ''. */
+const noteFor = (m: KidModel, r: TimeRequest): string => (r.note ? noteLine(m.parentName, r.note) : '')
 
 interface Flow {
   readonly app: App
@@ -75,7 +81,12 @@ function showApproved(flow: Flow, r: TimeRequest): void {
   const m = flow.app.store.model()
   const granted = r.grantedMinutes ?? r.minutes
   const name = capitalize(m.parentName)
-  flow.sheet.setContent(endMarkup(`Now you have ${minutesText(Math.floor(m.balanceSeconds / 60))} in your jar.`, false, stateJar(flow.balanceAtSend, m.settings.dailyMaxMinutes)), `${name} gave you ${minutesText(granted)}`)
+  // "Do a set first" with a grant still leads to Practice; any other note keeps the "Keep playing" end.
+  const practice = r.note === 'do_a_set'
+  flow.sheet.setContent(
+    endMarkup(`Now you have ${minutesText(Math.floor(m.balanceSeconds / 60))} in your jar.`, practice, stateJar(flow.balanceAtSend, m.settings.dailyMaxMinutes), noteFor(m, r)),
+    `${name} gave you ${minutesText(granted)}`,
+  )
   sound.play('approved')
   const fillEl = flow.sheet.body.querySelector<HTMLElement>('[data-fill]')
   if (fillEl) void animateJar(fillEl, { from: Math.floor(flow.balanceAtSend / 60), to: Math.floor(m.balanceSeconds / 60), cap: m.settings.dailyMaxMinutes, onTick: (i) => sound.tick(i) })
@@ -90,7 +101,10 @@ function settle(flow: Flow): boolean {
   flow.watching = null
   window.clearTimeout(flow.expiryTimer)
   if (r.status === 'approved') showApproved(flow, r)
-  else if (r.status === 'denied') flow.sheet.setContent(endMarkup(`${name} said not this time. You can still practice to add minutes.`, true), 'Not this time')
+  else if (r.status === 'denied') {
+    const note = noteFor(m, r)
+    flow.sheet.setContent(endMarkup(note ? 'You can still practice to add minutes.' : `${name} said not this time. You can still practice to add minutes.`, true, '', note), 'Not this time')
+  }
   else if (r.status === 'expired') flow.sheet.setContent(endMarkup(`${name} didn’t answer in time. Try asking in person.`, true), 'No answer yet')
   else flow.sheet.setContent(endMarkup('You cancelled this ask.', true), 'Ask cancelled')
   wireEnd(flow)

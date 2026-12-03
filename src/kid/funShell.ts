@@ -1,7 +1,12 @@
 /**
  * Frame for videos and games: shows the jar chip and spends time, but only while the page is visible,
  * the content is active and play is allowed. Elapsed time uses performance.now() so a throttled timer
- * can't hand out free minutes. Handles time's up, pauses/play hours starting mid-play, and game idling.
+ * can't hand out free minutes. Handles time's up, pauses/play hours/bedtime/the daily play cap starting
+ * mid-play, and game idling.
+ *
+ * Late play (BACKEND-TODO item 3): the clock stops at the first tick (or store change) where play is
+ * not allowed, the video or game is suspended, and the seconds already played are flushed at once. Each
+ * batch carries the moment it was really played (`p_at`), so nothing is billed as if played later.
  */
 import { esc, find, html } from '../shared/dom'
 import { ChevronLeft } from '../shared/icons'
@@ -100,8 +105,9 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
       app.go({ name: 'bedtime' })
       return false
     }
-    const out = now.balanceSeconds <= 0
-    const other = !now.playState.canPlay && !out
+    // Any block but an empty jar wins (a paused or capped child with an empty jar is told why play is shut).
+    const other = !now.playState.canPlay && now.playState.block !== 'empty'
+    const out = now.balanceSeconds <= 0 && !other
     if (hold === 'timeup' && !out && now.playState.canPlay) release()
     if (hold === 'blocked' && now.playState.canPlay) release()
     if (hold !== 'none') return false
@@ -141,8 +147,9 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
     window.setTimeout(() => {
       if (!(document.activeElement instanceof HTMLIFrameElement)) suspend()
     }, 0)
+  // A pause, a play-cap answer or a rules change can arrive between ticks: judge it the moment it lands.
   const unsubscribe = app.store.onChange(() => {
-    if (hold !== 'none') check()
+    check()
     updateKidJarChip(chipEl, app.store.model().balanceSeconds, cap)
   })
   document.addEventListener('visibilitychange', onHidden)
@@ -165,10 +172,11 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
       const s = sheet
       sheet = null
       void s?.close()
-      // Bill the part of a second that was used but not yet counted (half a second or more rounds up).
+      // Bill the part of a second that was used but not yet counted (half a second or more rounds up),
+      // unless play is no longer allowed: nothing is ever counted into a block.
       const leftover = Math.round(carryMs / 1000)
       carryMs = 0
-      if (hold === 'none' && leftover > 0) app.store.spend(leftover, o.kind, o.ref)
+      if (hold === 'none' && leftover > 0 && app.store.model().playState.canPlay) app.store.spend(leftover, o.kind, o.ref)
       void app.store.flush()
       cleanup()
     },

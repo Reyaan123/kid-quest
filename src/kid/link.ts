@@ -11,7 +11,8 @@ import { deviceLabel, normalizeCode, pairDevice, PAIR_CODE_LENGTH, type PairDeps
 const SKIP_INSTALL_KEY = 'mj.installSkipped'
 
 export interface LinkHandlers {
-  readonly onPaired: (childId: string) => void
+  /** `userId`: the anonymous user that paired (null in the demo or when it couldn't be read). */
+  readonly onPaired: (childId: string, userId: string | null) => void
 }
 
 /** iPhone/iPad Safari tab that is not a Home Screen app: links made here are lost (separate storage). */
@@ -51,16 +52,19 @@ export function renderInstall(root: HTMLElement, onContinue: () => void): void {
   find(view, 'h1').focus()
 }
 
+/** The signed-in user's id, or null (no session, no client, or the read failed). */
+export async function currentUserId(): Promise<string | null> {
+  try {
+    const { data } = (await supabase()?.auth.getSession()) ?? { data: { session: null } }
+    return data.session?.user.id ?? null
+  } catch {
+    return null
+  }
+}
+
 function realPairDeps(): PairDeps {
   return {
-    async hasSession() {
-      try {
-        const { data } = (await supabase()?.auth.getSession()) ?? { data: { session: null } }
-        return data.session !== null
-      } catch {
-        return false
-      }
-    },
+    sessionUser: currentUserId,
     async signInAnonymously(): Promise<Result<null>> {
       const db = supabase()
       if (!db) return { ok: false, error: 'The app isn’t connected to a server yet.' }
@@ -77,7 +81,7 @@ function realPairDeps(): PairDeps {
 }
 
 /** K1.3 error copy. */
-function linkError(res: Extract<Result<string>, { ok: false }>): string {
+function linkError(res: Extract<Result<unknown>, { ok: false }>): string {
   if (!navigator.onLine) return 'You’re offline. Connect to Wi-Fi to link.'
   if (res.code === 'too_many_devices' || /too_many_devices/.test(res.error)) return 'This child already has 6 devices linked. Ask a grown-up to unlink one.'
   if (res.code === 'rate_limited' || /rate_limited|rate limit|Too many/i.test(res.error)) return 'Too many tries. Wait a few minutes and try again.'
@@ -125,13 +129,16 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
     setBusy(submit, true)
     msg.classList.remove('kid-error')
     msg.textContent = 'Linking…'
-    void pairDevice(realPairDeps(), input.value).then((res) => {
-      if (res.ok) return handlers.onPaired(res.data)
+    const failed = (res: Extract<Result<unknown>, { ok: false }>) => {
       setBusy(submit, false)
       msg.classList.add('kid-error')
       msg.textContent = linkError(res)
       input.focus()
-    })
+    }
+    void pairDevice(realPairDeps(), input.value).then(
+      (res) => (res.ok ? handlers.onPaired(res.data.childId, res.data.userId) : failed(res)),
+      (err: unknown) => failed({ ok: false, error: friendlyError(err) }),
+    )
   }
   const stopCode = bindCodeInput(input, PAIR_CODE_LENGTH, link)
   const onInput = () => {
@@ -161,7 +168,7 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
     btn.addEventListener('click', () => {
       const id = btn.dataset.demoChild ?? ''
       setBusy(btn, true)
-      void demo?.useChild(id).then((ok) => (ok ? handlers.onPaired(id) : setBusy(btn, false)))
+      void demo?.useChild(id).then((ok) => (ok ? handlers.onPaired(id, null) : setBusy(btn, false)))
     }),
   )
   const stopDemo = bindDemoExit(view, demo)

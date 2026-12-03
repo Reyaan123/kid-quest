@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   Link,
   ListChecks,
+  Minus,
   Pause,
   Play,
   Plus,
@@ -26,7 +27,7 @@ import {
   icon,
   type IconNode,
 } from '../../../shared/icons'
-import { activitySentence, foldDecisions, promptText, type TextContext } from '../../lib/activityText'
+import { activitySentence, decisionsByRequest, foldDecisions, promptText, type TextContext } from '../../lib/activityText'
 import { localDay, shortDay, timeText } from '../../lib/format'
 import type { ActivityItem, SubjectOrLesson } from '../../lib/model'
 
@@ -58,6 +59,8 @@ function rowIcon(item: ActivityItem): { glyph: IconNode; cls: string } {
       return { glyph: Hand, cls: '' }
     case 'decision':
       return { glyph: item.data.approved ? Check : X, cls: item.data.approved ? 'pp-ic--minutes' : '' }
+    case 'adjust':
+      return { glyph: Minus, cls: '' }
     case 'pause':
       return { glyph: Pause, cls: '' }
     case 'resume':
@@ -107,8 +110,8 @@ export interface RowOptions {
   readonly today?: string
 }
 
-export function activityRow(item: ActivityItem, ctx: TextContext, opts: RowOptions = {}): string {
-  const s = activitySentence(item, ctx)
+export function activityRow(item: ActivityItem, ctx: TextContext, opts: RowOptions = {}, decisions?: ReturnType<typeof decisionsByRequest>): string {
+  const s = activitySentence(item, ctx, item.kind === 'request' ? decisions?.get(item.data.requestId) : undefined)
   const { glyph, cls } = rowIcon(item)
   const time = timeText(item.at, ctx.tz, ctx.h24)
   const day = opts.today ? localDay(new Date(item.at), ctx.tz) : null
@@ -128,7 +131,8 @@ export function activityRow(item: ActivityItem, ctx: TextContext, opts: RowOptio
 }
 
 export function activityList(items: readonly ActivityItem[], ctx: TextContext, opts: RowOptions = {}): string {
-  return `<ul class="pp-acts" role="list">${foldDecisions(items).map((i) => activityRow(i, ctx, opts)).join('')}</ul>`
+  const decisions = decisionsByRequest(items)
+  return `<ul class="pp-acts" role="list">${foldDecisions(items).map((i) => activityRow(i, ctx, opts, decisions)).join('')}</ul>`
 }
 
 /** Expand / collapse practice rows (delegated). */

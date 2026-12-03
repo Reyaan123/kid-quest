@@ -29,6 +29,10 @@ const PARENT_MESSAGES: Record<string, string> = {
   too_many_children: 'You’ve reached the limit of 12 children in one family.',
   too_many_classes: 'You’ve reached the limit of 20 classes.',
   too_many_devices: '6 devices are already linked. Unlink one first.',
+  auth: 'Your sign-in ended. Sign in again.',
+  too_many_invites: 'You already have 5 invite codes waiting. Cancel one first.',
+  too_many_members: 'That family already has 5 grown-ups helping. Ask them to remove someone first.',
+  too_many_families: 'You’re already helping in 3 families. Leave one first.',
 }
 
 const OFFLINE = 'You’re offline. Connect to the internet and try again.'
@@ -45,6 +49,8 @@ function fail(error: string, code: string | null, details: string | null = null)
 export function fromDbError(e: DbError): Res<never> {
   const message = e.message ?? ''
   const code = e.code === 'P0001' && /^[a-z_]+$/.test(message) ? message : null
+  // `auth` (no user reached the database) is a lost session: recover it like a dead JWT.
+  if (code === 'auth') return fail(PARENT_MESSAGES.auth as string, 'auth')
   if (code) return fail(PARENT_MESSAGES[code] ?? friendlyError(code), code, e.details ?? null)
   if (e.code === '23514') return fail('That wasn’t accepted. Check the values and try again.', 'check_violation')
   if (e.code === 'PGRST301' || e.code === 'PGRST302' || /jwt|refresh_token_not_found|session_not_found/i.test(message)) return fail('Your sign-in ended. Sign in again.', 'auth')

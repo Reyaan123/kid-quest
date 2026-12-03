@@ -22,6 +22,15 @@ export interface Schedule {
   readonly school: DayWindow
   readonly free: DayWindow
   readonly wake: HHMM
+  /** No-school days (holidays): these dates use the `free` window. Absent = none (API.md 14.6). */
+  readonly overrides?: readonly Holiday[]
+}
+
+/** One no-school date range, both ends included (YYYY-MM-DD, family-local). */
+export interface Holiday {
+  readonly from: string
+  readonly to: string
+  readonly type: 'free'
 }
 
 /** children.settings. `subjects` is absent when all four are on. */
@@ -34,6 +43,10 @@ export interface Rules {
   readonly subjects?: readonly Subject[]
   /** "If I don't answer" rule; needs the server feature 'auto_answer' (BACKEND-TODO 1). */
   readonly autoAnswer?: AutoAnswer
+  /** Most minutes of videos and games a day, 15..300 (feature 'play_cap'). Absent = no limit. */
+  readonly dailyPlayMaxMinutes?: number
+  /** Most minutes the jar keeps overnight, 0..120 (feature 'carry_over'). Absent = everything carries over. */
+  readonly carryOverMaxMinutes?: number
 }
 
 export interface AutoAnswer {
@@ -42,7 +55,7 @@ export interface AutoAnswer {
   readonly ifPassedToday: boolean
 }
 
-export type PlayBlock = 'ok' | 'paused' | 'bedtime' | 'before_window' | 'after_window' | 'empty'
+export type PlayBlock = 'ok' | 'paused' | 'bedtime' | 'before_window' | 'after_window' | 'play_cap' | 'empty'
 
 export interface PlayState {
   readonly canPlay: boolean
@@ -53,6 +66,8 @@ export interface PlayState {
 
 export type RequestReason = 'finish_video' | 'finish_game' | 'weekend' | 'with_friend' | 'something_else'
 export type RequestStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'cancelled'
+/** A short reason sent with an answer (decide_request p_note, API.md 14.5). */
+export type RequestNote = 'do_a_set' | 'dinner' | 'homework' | 'bedtime_soon'
 
 export interface TimeRequest {
   readonly id: string
@@ -64,6 +79,7 @@ export interface TimeRequest {
   readonly createdAt: string
   readonly expiresAt: string
   readonly decidedAt: string | null
+  readonly note: RequestNote | null
 }
 
 export interface NamedRequest extends TimeRequest {
@@ -86,6 +102,8 @@ interface ItemBase {
   readonly nickname: string
   readonly at: string
   readonly actorId: string | null
+  /** The grown-up's display name for parent events (null for child/system events or a removed account). */
+  readonly actorName: string | null
 }
 
 export type ActivityItem = ItemBase &
@@ -101,12 +119,21 @@ export type ActivityItem = ItemBase &
           readonly secondsAwarded: number
           readonly capped: boolean
           readonly detail: readonly QuestionDetail[] | null
+          /** Seconds from start to finish, when the server recorded it. */
+          readonly durationS: number | null
         }
       }
     | {
         readonly kind: 'play'
         readonly endedAt: string | null
-        readonly data: { readonly type: 'video' | 'game'; readonly ref: string; readonly title: string; readonly seconds: number }
+        readonly data: {
+          readonly type: 'video' | 'game'
+          readonly ref: string
+          readonly title: string
+          readonly seconds: number
+          /** Charged while play was closed (a device that caught up late, API.md 14.3). */
+          readonly late: boolean
+        }
       }
     | { readonly kind: 'bonus'; readonly data: { readonly minutes: number } }
     | {
@@ -121,17 +148,33 @@ export type ActivityItem = ItemBase &
       }
     | {
         readonly kind: 'decision'
-        readonly data: { readonly requestId: string; readonly approved: boolean; readonly minutesRequested: number; readonly minutesGranted: number }
+        readonly data: {
+          readonly requestId: string
+          readonly approved: boolean
+          readonly minutesRequested: number
+          readonly minutesGranted: number
+          /** Answered by the "If I don't answer" rule. */
+          readonly auto: boolean
+          readonly note: RequestNote | null
+        }
       }
+    | { readonly kind: 'adjust'; readonly data: { readonly minutes: number; readonly reason: AdjustReason | null } }
     | { readonly kind: 'pause'; readonly data: { readonly until: string | null; readonly mode: 'hour' | 'tomorrow' | 'indefinite' } }
     | { readonly kind: 'resume' | 'pause_ended'; readonly data: Record<string, never> }
     | {
         readonly kind: 'rules'
-        readonly data: { readonly changes: readonly RuleChange[]; readonly truncated: boolean }
+        readonly data: { readonly changes: readonly RuleChange[]; readonly truncated: boolean; readonly setup: boolean }
       }
     | { readonly kind: 'words'; readonly data: { readonly count: number } }
     | { readonly kind: 'device_linked' | 'device_unlinked'; readonly data: { readonly label: string } }
   )
+
+/** Why minutes were taken back (adjust_jar p_reason; 'carry_over' is the nightly trim). */
+export type AdjustReason = 'undo' | 'consequence' | 'mistake' | 'carry_over'
+
+/** The caller's role for a child (today_overview `role`, API.md 14.7). */
+export type FamilyRole = 'owner' | 'full' | 'requests'
+export type MemberRole = 'full' | 'requests'
 
 export interface RuleChange {
   readonly key: string
@@ -162,8 +205,10 @@ export interface ChildToday {
   readonly pendingRequest: TimeRequest | null
   readonly streakDays: number
   readonly recent: readonly ActivityItem[]
-  /** Server capabilities (docs/overhaul/BACKEND-TODO.md): 'auto_answer', 'jar_adjust'. */
+  /** Server capabilities (API.md 14.1): 'auto_answer', 'jar_adjust', 'family_members', ... */
   readonly features: readonly string[]
+  /** What the signed-in grown-up may do for this child ('owner' on servers without the key). */
+  readonly role: FamilyRole
 }
 
 export interface Video {
@@ -184,6 +229,7 @@ export interface ChildRecord {
   readonly locked: boolean
   readonly lockedUntil: string | null
   readonly createdAt: string | null
+  readonly ownerId: string | null
 }
 
 export interface Device {
@@ -250,4 +296,32 @@ export interface ClassRow {
   readonly id: string
   readonly name: string
   readonly joinCode: string
+}
+
+// ------------------------------------------------------------------ family (API.md 14.7)
+
+export interface FamilyMember {
+  readonly memberId: string
+  readonly displayName: string
+  readonly role: MemberRole
+  readonly createdAt: string
+}
+
+export interface FamilyInvite {
+  readonly code: string
+  readonly role: MemberRole
+  readonly expiresAt: string
+}
+
+export interface Membership {
+  readonly ownerId: string
+  readonly ownerName: string
+  readonly role: MemberRole
+  readonly createdAt: string
+}
+
+export interface FamilyInfo {
+  readonly members: readonly FamilyMember[]
+  readonly invites: readonly FamilyInvite[]
+  readonly memberOf: readonly Membership[]
 }

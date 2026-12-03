@@ -12,18 +12,18 @@ import { addVideo, defaultVideos, libraryGroups, removeVideo, restoreVideo, titl
 import { mapWeek } from './mappers'
 
 const ctx = { tz: 'UTC', h24: false, meId: 'me' }
-const base = { id: '1', childId: 'c', nickname: 'Maya', at: '2026-12-02T16:15:00Z', actorId: null }
+const base = { id: '1', childId: 'c', nickname: 'Maya', at: '2026-12-02T16:15:00Z', actorId: null, actorName: null }
 
 describe('activity sentences (DESIGN 14.8)', () => {
   it('describes practice with minutes or the reason there were none', () => {
-    const p = (data: object): ActivityItem => ({ ...base, kind: 'practice', data: { subject: 'math', correct: 4, total: 5, passed: true, secondsAwarded: 600, capped: false, detail: null, ...data } })
+    const p = (data: object): ActivityItem => ({ ...base, kind: 'practice', data: { subject: 'math', correct: 4, total: 5, passed: true, secondsAwarded: 600, capped: false, detail: null, durationS: null, ...data } })
     expect(activitySentence(p({}), ctx)).toMatchObject({ text: 'Finished Math · 4 of 5 right', meta: '+10 min' })
     expect(activitySentence(p({ secondsAwarded: 0, capped: true }), ctx).meta).toBe('No minutes · daily cap reached')
     expect(activitySentence(p({ secondsAwarded: 0, passed: false, correct: 2 }), ctx).meta).toBe('Didn’t pass · no minutes')
     expect(activitySentence(p({ subject: 'lesson', lessonTitle: 'Plants and light' }), ctx).text).toBe('Finished “Plants and light” · 4 of 5 right')
   })
   it('describes play sessions with a time range', () => {
-    const play: ActivityItem = { ...base, kind: 'play', endedAt: '2026-12-02T16:31:00Z', data: { type: 'video', ref: 'x', title: 'How Volcanoes Work', seconds: 960 } }
+    const play: ActivityItem = { ...base, kind: 'play', endedAt: '2026-12-02T16:31:00Z', data: { type: 'video', ref: 'x', title: 'How Volcanoes Work', seconds: 960, late: false } }
     expect(activitySentence(play, ctx)).toMatchObject({ text: 'Watched “How Volcanoes Work”', meta: '16 min played · 4:15–4:31 pm' })
   })
   it('says "You" for my actions and someone else for another parent', () => {
@@ -52,7 +52,7 @@ const child = (over: Partial<ChildToday> = {}): ChildToday => ({
   id: 'c', nickname: 'Maya', avatar: 'teal', rules: DEFAULT_RULES, schedule: ONBOARDING_SCHEDULE, balanceSeconds: 1440, locked: false, lockedUntil: null,
   earnedTodaySeconds: 2400, setsToday: 3, passedToday: 3, correctToday: 13, totalToday: 15, playedTodaySeconds: 2700, givenTodaySeconds: 0,
   status: 'online', statusDetail: {}, lastSeen: null, playState: { canPlay: true, canPractice: true, block: 'ok', until: null },
-  pendingRequest: null, streakDays: 2, recent: [], features: [], ...over,
+  pendingRequest: null, streakDays: 2, recent: [], features: [], role: 'owner', ...over,
 })
 const clock = { tz: 'UTC', h24: false, now: new Date('2026-12-02T16:00:00Z') }
 

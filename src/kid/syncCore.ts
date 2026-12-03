@@ -8,9 +8,10 @@ import { familyDay } from '../logic/schedule'
 import { prunePassDays } from '../logic/streak'
 import { DEFAULT_SETTINGS, type StorageLike } from '../logic/store'
 import { codeOf, type Result } from '../shared/backend'
-import { addSpend, readCache, readOutbox, readOutboxOrNull, takeSpend, writeCache, writeOutbox, type Outbox, type QueuedQuest, type SpendKind } from './cache'
+import { addSpend, readCache, readOutbox, readOutboxOrNull, takeSpend, unsentSpend, writeCache, writeOutbox, type Outbox, type QueuedQuest, type SpendKind } from './cache'
 import type { QuestOutcome } from './model'
-import { sanitizeSnapshot, type KidSnapshot } from './state'
+import { playedOn } from './playRules'
+import { sanitizeSnapshot, type KidSnapshot, type PlayedToday } from './state'
 
 export type RpcFn = <T>(name: string, args?: Record<string, unknown>) => Promise<Result<T>>
 export type Failed = Extract<Result<unknown>, { ok: false }>
@@ -22,8 +23,21 @@ export interface SyncDeps {
   readonly newId: () => string
   /** The child this device is paired to; cache and outbox for any other child are ignored. */
   readonly childId?: string
-  /** The server said this device is no longer paired. Called at most once. */
+  /**
+   * The server said this device is no longer paired, twice in a row with the paired session (BACKEND-TODO
+   * item 9). Called at most once.
+   */
   readonly onUnpaired?: () => void
+  /** The current session's user id (null: no session). Used to tell a replaced session from an unlink. */
+  readonly sessionUserId?: () => Promise<string | null>
+  /** The anonymous user that paired this device, when known (devices paired by older builds: null). */
+  readonly pairedUserId?: string | null
+  /** The session belongs to a different user than the one that paired: link again (never "unlinked"). */
+  readonly onSessionMismatch?: () => void
+  /** How long to wait before re-asking `kid_state` to confirm a `not_paired`. */
+  readonly confirmUnpairedMs?: number
+  /** A `kid_state` pull succeeded (the session is the paired one). */
+  readonly onSynced?: () => void
   /**
    * The server refused the device's session (401, 42501, an expired or revoked token). Called once per
    * loss; the runtime tries a session refresh and otherwise asks for a new link. Never treated as offline.
@@ -34,6 +48,14 @@ export interface SyncDeps {
 
 /** The server caps one spend call at this many seconds. */
 export const MAX_SPEND_CHUNK = 120
+/** A first `not_paired` is re-checked after this long before the device counts as unlinked. */
+export const CONFIRM_UNPAIRED_MS = 1_500
+/**
+ * When the server still allows play although this device counted the daily play cap as reached (its
+ * count ran ahead, e.g. after a take-back), the count is set this far below the cap: play goes on and
+ * the next pull settles it.
+ */
+export const PLAY_CAP_SLACK_SECONDS = 60
 
 /** Server codes the child app reacts to (API 9). Anything else is a transport problem and is retried. */
 const KID_CODES = ['bedtime', 'subject_off', 'not_now', 'daily_limit', 'not_found', 'not_pending'] as const
@@ -153,13 +175,62 @@ export interface Core {
   authOk(): void
 }
 
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
 export function createCore(deps: SyncDeps): Core {
   const { storage, childId } = deps
   let state: KidSnapshot | null = readCache(storage, childId)
   let outbox: Outbox = readOutbox(storage, childId)
   let stopped = false
   let unpairedReported = false
+  let checking: Promise<void> | null = null
   const net: Core['net'] = { online: null, lastSyncAt: null, authLost: false }
+
+  const lostSession = () => {
+    // The server answered, so the network is fine: never show "Offline" for a lost session.
+    net.online = true
+    if (!net.authLost) {
+      net.authLost = true
+      deps.onAuthLost?.()
+    }
+  }
+
+  /** undefined: unknown (no way to ask, or asking failed). */
+  const currentUser = async (): Promise<string | null | undefined> => {
+    if (!deps.sessionUserId) return undefined
+    try {
+      return await deps.sessionUserId()
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * BACKEND-TODO item 9: one `not_paired` is not enough to tell the child "This device was unlinked".
+   * No session is a lost session; a session of another user (a second anonymous sign-in replaced the
+   * paired one) needs a new link; with the paired session, `kid_state` is asked once more after a short
+   * wait and only a second `not_paired` in a row counts as unlinked.
+   */
+  const confirmUnpaired = async (): Promise<void> => {
+    const user = await currentUser()
+    if (stopped || unpairedReported) return
+    if (user === null) return lostSession()
+    if (user !== undefined && deps.pairedUserId && user !== deps.pairedUserId) {
+      unpairedReported = true
+      net.online = true
+      return (deps.onSessionMismatch ?? deps.onAuthLost)?.()
+    }
+    await wait(deps.confirmUnpairedMs ?? CONFIRM_UNPAIRED_MS)
+    if (stopped || unpairedReported) return
+    const again = await deps.rpc<unknown>('kid_state')
+    if (stopped || unpairedReported || again.ok) return
+    const code = codeFrom(again)
+    if (code === 'not_paired') {
+      unpairedReported = true
+      deps.onUnpaired?.()
+    } else if (code === 'auth') lostSession()
+  }
+
   return {
     deps,
     net,
@@ -184,33 +255,38 @@ export function createCore(deps: SyncDeps): Core {
     },
     fail(res) {
       const code = codeFrom(res)
-      if (code === 'auth') {
-        // The server answered, so the network is fine: never show "Offline" for a lost session.
-        net.online = true
-        if (!net.authLost) {
-          net.authLost = true
-          deps.onAuthLost?.()
-        }
-        return
-      }
+      if (code === 'auth') return lostSession()
       if (code === null) net.online = false
-      if (code === 'not_paired' && !unpairedReported) {
-        unpairedReported = true
-        deps.onUnpaired?.()
+      if (code === 'not_paired' && !unpairedReported && !checking) {
+        net.online = true
+        checking = confirmUnpaired().finally(() => {
+          checking = null
+        })
       }
     },
   }
 }
 
-/** Add seconds to the outbox, never more than the server balance allows. */
+/**
+ * Add seconds to the outbox, never more than the server balance allows. Each segment remembers when its
+ * last second was played (server clock) for `p_at`. With a daily play cap set, this device also counts
+ * what it played today (a floor for the cap between pulls).
+ */
 export function queueSpend(core: Core, seconds: number, kind: SpendKind | null, ref: string | null): void {
   const state = core.state()
   if (seconds <= 0 || !state) return
+  const now = core.deps.now()
+  const at = new Date(now.getTime() + state.serverOffsetMs).toISOString()
+  let added = 0
   core.updateOutbox((o) => {
     const queued = o.pending.reduce((sum, s) => sum + s.seconds, 0)
     const room = Math.max(0, state.child.balance_seconds - (o.inflight?.seconds ?? 0) - queued)
-    return { ...o, pending: addSpend(o.pending, Math.min(room, Math.floor(seconds)), kind, ref) }
+    added = Math.min(room, Math.floor(seconds))
+    return { ...o, pending: addSpend(o.pending, added, kind, ref, at) }
   })
+  if (added <= 0 || state.child.play_cap_minutes === null) return
+  const day = snapshotDay(state, now)
+  core.setState({ ...state, played: { date: day, seconds: Math.min(86_400, playedOn(state.played, day) + added) } })
 }
 
 /** Move up to one chunk of unsent seconds into a batch with its own id. */
@@ -219,7 +295,7 @@ function takeChunk(newId: () => string): (outbox: Outbox) => Outbox {
     if (o.inflight) return o
     const { taken, rest } = takeSpend(o.pending, MAX_SPEND_CHUNK)
     if (!taken) return o
-    return { ...o, pending: rest, inflight: { batch: newId(), seconds: taken.seconds, kind: taken.kind, ref: taken.ref } }
+    return { ...o, pending: rest, inflight: { batch: newId(), seconds: taken.seconds, kind: taken.kind, ref: taken.ref, endedAt: taken.endedAt } }
   }
 }
 
@@ -237,6 +313,9 @@ export async function sendSpend(core: Core): Promise<void> {
     if (!sent) return
     const args: Record<string, unknown> = { p_seconds: sent.seconds, p_batch: sent.batch }
     if (sent.kind && sent.ref) Object.assign(args, { p_kind: sent.kind, p_ref: sent.ref })
+    // The real end of the batch (API 14.3), so time played into a block is judged at that moment. Only a
+    // server that lists `late_play` has the parameter (an older one would refuse the call every time).
+    if (sent.endedAt && core.state()?.features.includes('late_play')) args.p_at = sent.endedAt
     const res = await rpc<number>('spend_time', args)
     if (!res.ok) {
       if (codeFrom(res) === 'invalid_input') {
@@ -302,6 +381,25 @@ export async function pull(core: Core): Promise<void> {
   core.net.lastSyncAt = core.deps.now().getTime()
   const old = core.state()
   const day = snapshotDay(fresh, core.deps.now())
-  // Pass days are this device's own memory; the server does not send them.
-  core.setState({ ...fresh, passDays: prunePassDays([...(old?.passDays ?? []), ...fresh.passDays], day) })
+  // Pass days and the played count are this device's own memory; the server does not send them.
+  const played = reconcilePlayed(fresh, old?.played ?? null, day, unsentSpend(core.outbox()))
+  core.setState({ ...fresh, passDays: prunePassDays([...(old?.passDays ?? []), ...fresh.passDays], day), played })
+  core.deps.onSynced?.()
+}
+
+/**
+ * Keep this device's played count for today, unless it says the cap is reached while the server, with
+ * every spent second already reported, says play is open (`ok` or `empty`): then the server is right and
+ * the count is set just below the cap. During a pause, bedtime or outside play hours the server ranks
+ * those blocks above `play_cap` and can't tell us about the cap, so the count is kept.
+ */
+export function reconcilePlayed(fresh: KidSnapshot, played: PlayedToday | null, day: string, unsent: number): PlayedToday | null {
+  const seconds = playedOn(played, day)
+  if (seconds === 0) return null
+  const cap = fresh.child.play_cap_minutes
+  const open = fresh.serverBlock === 'ok' || fresh.serverBlock === 'empty'
+  if (cap !== null && seconds >= cap * 60 && unsent === 0 && open) {
+    return { date: day, seconds: Math.max(0, cap * 60 - PLAY_CAP_SLACK_SECONDS) }
+  }
+  return { date: day, seconds }
 }

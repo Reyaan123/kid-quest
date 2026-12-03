@@ -13,7 +13,7 @@ import { kidDemo, type KidDemo } from './demo'
 import { DEFAULT_DEVICE, DEVICE_KEY, loadDevice, resolveStartMode, saveDevice } from './device'
 import { installErrorHooks, report } from './errors'
 import { renderHome } from './home'
-import { renderLink, renderInstall, shouldInstallFirst } from './link'
+import { currentUserId, renderLink, renderInstall, shouldInstallFirst } from './link'
 import { startPairedStore } from './pairedRuntime'
 import { renderPinSetup } from './pinSetup'
 import { renderPlay } from './play'
@@ -237,7 +237,22 @@ function settleStoppedSet(childId: string, band: 1 | 2 | 3): void {
     .catch((err: unknown) => report('stopped-set', err))
 }
 
-function bootPaired(root: HTMLElement, childId: string, demo: KidDemo | null): void {
+/**
+ * A pairing made by an older build has no user id: remember the session's user after the first good sync
+ * (a sync that worked proves the session is the paired one).
+ */
+function rememberPairedUser(childId: string): void {
+  const device = loadDevice(window.localStorage)
+  if (!device || device.mode !== 'paired' || device.childId !== childId || device.userId) return
+  void currentUserId()
+    .then((userId) => {
+      const now = loadDevice(window.localStorage)
+      if (userId && now && now.mode === 'paired' && now.childId === childId && !now.userId) saveDevice(window.localStorage, { ...now, userId })
+    })
+    .catch((err: unknown) => report('remember-user', err))
+}
+
+function bootPaired(root: HTMLElement, childId: string, userId: string | null, demo: KidDemo | null): void {
   let app: App | null = null
   let gone = false
   const leave = (notice: string) => {
@@ -245,7 +260,12 @@ function bootPaired(root: HTMLElement, childId: string, demo: KidDemo | null): v
     gone = true
     forgetPairing(app, store, notice)
   }
-  const store: PairedStore = startPairedStore(childId, { onUnpaired: () => leave(UNLINKED_NOTICE), onRelink: () => leave(RELINK_NOTICE) })
+  const store: PairedStore = startPairedStore(childId, {
+    userId: demo ? null : userId,
+    onUnpaired: () => leave(UNLINKED_NOTICE),
+    onRelink: () => leave(RELINK_NOTICE),
+    onSynced: demo ? undefined : () => rememberPairedUser(childId),
+  })
   const launch = () => {
     if (gone) return
     app = createApp(root, store, demo)
@@ -311,13 +331,13 @@ function boot(notice = ''): void {
     statusScreen(root, 'Minute Jar isn’t set up yet', 'This copy of the app has no server to link to.')
     return
   }
-  if (mode === 'paired' && device?.childId) return bootPaired(root, device.childId, demo)
+  if (mode === 'paired' && device?.childId) return bootPaired(root, device.childId, device.userId, demo)
   const link = () => {
     stopLink = renderLink(
       root,
       {
-        onPaired(childId) {
-          saveDevice(window.localStorage, { ...DEFAULT_DEVICE, mode: 'paired', childId })
+        onPaired(childId, userId) {
+          saveDevice(window.localStorage, { ...DEFAULT_DEVICE, mode: 'paired', childId, userId })
           boot()
         },
       },

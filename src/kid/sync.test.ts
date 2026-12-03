@@ -248,7 +248,7 @@ describe('spending', () => {
     const a = setup({ kid_state: () => ok(kidState({ balance_seconds: 100 })), spend_time: () => fail(OFFLINE) }, storage)
     await a.store.refresh()
     a.store.spend(30)
-    expect(readOutbox(storage).pending).toEqual([{ kind: null, ref: null, seconds: 30 }])
+    expect(readOutbox(storage).pending).toEqual([{ kind: null, ref: null, seconds: 30, endedAt: NOW.toISOString() }])
     const b = setup({}, storage)
     expect(b.store.model().balanceSeconds).toBe(70)
   })
@@ -343,11 +343,14 @@ describe('contract: tokens, batches and pairing', () => {
     expect(store.model().balanceSeconds).toBe(80)
   })
 
-  it('tells the app once when the server says the device is not paired', async () => {
+  it('tells the app once when the server says the device is not paired (twice in a row)', async () => {
     const onUnpaired = vi.fn()
-    const { store } = setup({ kid_state: () => fail('This device is not linked.', 'not_paired') }, new MemoryStorage(), { onUnpaired })
+    const { store } = setup({ kid_state: () => fail('This device is not linked.', 'not_paired') }, new MemoryStorage(), { onUnpaired, confirmUnpairedMs: 0 })
     await store.refresh()
     await store.refresh()
+    await vi.waitFor(() => expect(onUnpaired).toHaveBeenCalledTimes(1))
+    await store.refresh()
+    await new Promise((r) => setTimeout(r, 10))
     expect(onUnpaired).toHaveBeenCalledTimes(1)
   })
 

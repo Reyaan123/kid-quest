@@ -1,15 +1,26 @@
 /**
  * Spelling word list (PRODUCT P10.1, critique M7). Real school lists arrive as "Week 14 spelling
  * words:" followed by "1. because" lines: numbering and headings are dropped, not reported as
- * errors. The database stores lowercase single words (BACKEND-TODO 4), so capitals are folded
- * and two-word items are listed as "not added yet". Pure.
+ * errors. Servers with the features 'word_case' and 'word_multiword' (API.md 14.4) keep capitals
+ * ("Wednesday") and two-word items ("ice cream"); older ones store lowercase single words, so there
+ * capitals are folded and two-word items are listed as "not added yet". Pure.
  */
 export const MAX_WORDS = 30
 const WORD_RE = /^[a-z][a-z'-]{1,19}$/
+/** API.md 14.4: one or two words, letters with ' and - inside, starting and ending with a letter, 2..30 characters. */
+const PART = "[A-Za-z](?:[A-Za-z'-]*[A-Za-z])?"
+const WORD_RE_2 = new RegExp(`^${PART}(?: ${PART})?$`)
 
-/** Flip when the database accepts capitals / two-word items (docs/overhaul/BACKEND-TODO.md 4). */
-export const CASE_SUPPORTED = false
-export const MULTIWORD_SUPPORTED = false
+export interface WordRules {
+  /** Capitals are kept (feature 'word_case'). */
+  readonly caps: boolean
+  /** Two-word items are allowed (feature 'word_multiword'). */
+  readonly multi: boolean
+}
+
+export const OLD_WORD_RULES: WordRules = { caps: false, multi: false }
+
+export const wordRulesFor = (features: readonly string[]): WordRules => ({ caps: features.includes('word_case'), multi: features.includes('word_multiword') })
 
 export interface ParsedWords {
   /** Lowercased, trimmed, deduplicated, valid, at most 30 (in typed order). */
@@ -52,23 +63,30 @@ function items(text: string): { items: string[]; skipped: number } {
   return { items: out, skipped }
 }
 
-export function parseWords(text: string): ParsedWords {
+function validWord(w: string, rules: WordRules): boolean {
+  if (!rules.caps && !rules.multi) return WORD_RE.test(w)
+  return w.length >= 2 && w.length <= 30 && WORD_RE_2.test(w) && (rules.multi || !w.includes(' ')) && (rules.caps || w === w.toLowerCase())
+}
+
+export function parseWords(text: string, rules: WordRules = OLD_WORD_RULES): ParsedWords {
   const parsed = items(text)
   const words: string[] = []
   const invalid: string[] = []
   const multi: string[] = []
   let overflow = 0
-  for (const raw of parsed.items) {
-    if (/\s/.test(raw)) {
+  for (const item of parsed.items) {
+    const raw = item.replace(/\s+/g, ' ')
+    if (raw.includes(' ') && !rules.multi) {
       if (!multi.includes(raw)) multi.push(raw)
       continue
     }
-    const w = raw.toLowerCase()
-    if (!WORD_RE.test(w)) {
+    const w = rules.caps ? raw : raw.toLowerCase()
+    if (!validWord(w, rules)) {
       if (!invalid.includes(raw)) invalid.push(raw)
       continue
     }
-    if (words.includes(w)) continue
+    // Distinct ignoring case, like the database: "Friend" and "friend" are one word.
+    if (words.some((x) => x.toLowerCase() === w.toLowerCase())) continue
     if (words.length >= MAX_WORDS) overflow++
     else words.push(w)
   }
@@ -76,13 +94,14 @@ export function parseWords(text: string): ParsedWords {
 }
 
 /** DESIGN 3.2: These weren't added: "don't!", "x". Use letters only. */
-export function invalidLine(invalid: readonly string[]): string {
+export function invalidLine(invalid: readonly string[], rules: WordRules = OLD_WORD_RULES): string {
   const list = invalid
     .slice(0, 6)
     .map((w) => `“${w.slice(0, 24)}”`)
     .join(', ')
   const more = invalid.length > 6 ? ` and ${invalid.length - 6} more` : ''
-  return `These weren’t added: ${list}${more}. Use letters only, 2 to 20 of them.`
+  const how = rules.multi ? 'Use letters only: one or two words, 2 to 30 letters.' : 'Use letters only, 2 to 20 of them.'
+  return `These weren’t added: ${list}${more}. ${how}`
 }
 
 export function multiLine(multi: readonly string[]): string {

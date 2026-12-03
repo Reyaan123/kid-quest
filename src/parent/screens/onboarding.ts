@@ -123,14 +123,16 @@ function mountStepLock(host: HTMLElement, session: Session, child: ChildRecord, 
 
 async function currentChild(session: Session): Promise<{ ok: true; child: ChildRecord | null } | { ok: false }> {
   const progress = readProgress(session.userId)
-  const list = await api.listChildren()
+  // Own children only: a grown-up helping in another family can read that family's children too.
+  const list = await api.listChildren(session.userId)
   if (!list.ok) return { ok: false }
   return { ok: true, child: list.data.find((c) => c.id === progress?.childId) ?? list.data[0] ?? null }
 }
 
 export const mountOnboarding: Mount = (host, session, route, scope) => {
   if (route.name !== 'onboarding') return
-  if (session.profile().onboarded) {
+  // Set up already, unless the family has no children left (the last one removed, or left a family).
+  if (session.profile().onboarded && (session.store.today === null || session.store.today.length > 0)) {
     session.go('#today')
     return
   }

@@ -184,3 +184,10 @@ h2.pin-pad__title {
   font: var(--k-body);
   max-width: 30ch;
 }
+
+/* The grown-up's note on an answer ("Mom says: Do a set first."), first in the outcome line. */
+.kid-ask__note {
+  display: block;
+  font-weight: 700;
+  margin-bottom: var(--s-1);
+}

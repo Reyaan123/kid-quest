@@ -4,9 +4,10 @@
  */
 import { esc } from '../../shared/dom'
 import { Link, LockOpen, Lock, TabletSmartphone } from '../../shared/icons'
-import { button, confirmSheet, iconSquare, list, listRow, openSheet, sectionFooter, sectionLabel, showToast } from '../../shared/ui'
+import { button, confirmSheet, iconSquare, list, listRow, openSheet, sectionFooter, sectionLabel, setBusy, showToast, textField } from '../../shared/ui'
 import { createScope } from '../app/scope'
 import * as api from '../data/api'
+import { can, hasFeature, notAllowedLine } from '../lib/access'
 import { agoText, localDay, shortDate } from '../lib/format'
 import type { Device } from '../lib/model'
 import type { ChildMount } from './child'
@@ -14,7 +15,55 @@ import { backLink, header, mountSkeleton, showError } from './common'
 import { mountLinkPanel } from './parts/linkDevice'
 import { bindLockdown, defaultPlatform, lockdownDone, lockdownMarkup, setLockdownDone } from './parts/lockdown'
 
+const LABEL_MAX = 40
+
+/** "Rename" sheet: resolves the new label once saved, or null. */
+function renameSheet(d: { userId: string; label: string }): Promise<string | null> {
+  return new Promise((resolve) => {
+    let saved: string | null = null
+    const sheet = openSheet({
+      title: `Rename ${d.label}`,
+      body:
+        `<p class="sheet__line">A name you’ll recognise, like “Maya’s iPad” or “Kitchen tablet”.</p>` +
+        textField({ label: 'Device name', name: 'label', value: d.label, maxlength: LABEL_MAX, autocomplete: 'off' }) +
+        `<p class="pp-sheet-error" role="alert" hidden></p>` +
+        `<div class="sheet__actions">${button({ label: 'Save name', variant: 'primary', size: 'L', block: true, attrs: { 'data-rename-go': '' } })}</div>`,
+      onClose: () => resolve(saved),
+    })
+    const input = sheet.body.querySelector<HTMLInputElement>('input[name="label"]')
+    const go = sheet.body.querySelector<HTMLElement>('[data-rename-go]')
+    const err = sheet.body.querySelector<HTMLElement>('.pp-sheet-error')
+    const submit = async () => {
+      if (!go || go.getAttribute('aria-busy') === 'true') return
+      const label = (input?.value ?? '').trim().replace(/\s+/g, ' ').slice(0, LABEL_MAX)
+      if (!label || /[<>]/.test(label)) {
+        if (err) ((err.textContent = label ? 'Use letters, numbers and spaces only.' : 'Type a name for this device.'), (err.hidden = false))
+        return
+      }
+      setBusy(go, true)
+      const r = await api.renameDevice(d.userId, label)
+      setBusy(go, false)
+      if (!r.ok) {
+        if (err) ((err.textContent = r.error), (err.hidden = false))
+        return
+      }
+      saved = label
+      await sheet.close()
+    }
+    go?.addEventListener('click', () => void submit())
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        void submit()
+      }
+    })
+  })
+}
+
 export const mountChildDevices: ChildMount = (host, session, child, scope) => {
+  const access = session.store.child(child.id)
+  const manage = can(access, 'devices')
+  const rename = manage && hasFeature(access, 'rename_device')
   const lockRow = () =>
     list([
       listRow({
@@ -30,7 +79,11 @@ export const mountChildDevices: ChildMount = (host, session, child, scope) => {
     backLink(child.nickname, `#child/${child.id}`) +
     header('Devices') +
     `<section class="pp-group">${sectionLabel(`${child.nickname}’s devices`)}<div data-list></div>` +
-    list([listRow({ title: 'Link a device', lead: iconSquare(Link), action: true, className: 'pp-row--link', attrs: { 'data-link': '' } })]) +
+    (manage
+      ? list([listRow({ title: 'Link a device', lead: iconSquare(Link), action: true, className: 'pp-row--link', attrs: { 'data-link': '' } })])
+      : access
+        ? sectionFooter(notAllowedLine(access, 'edit'))
+        : '') +
     `</section>` +
     `<section class="section pp-group">${sectionLabel('Lock it down')}<div data-lockrow>${lockRow()}</div>` +
     sectionFooter(`Minute Jar only controls itself. Screen Time or Guided Access keeps ${child.nickname} from swiping away to other apps.`) +
@@ -44,7 +97,13 @@ export const mountChildDevices: ChildMount = (host, session, child, scope) => {
     return (
       `<li><div class="list-row"><span class="list-row__lead">${iconSquare(TabletSmartphone)}</span>` +
       `<span class="list-row__main"><span class="list-row__text"><span class="list-row__title">${esc(d.label)}</span><span class="list-row__sub">${esc([active, linked].filter(Boolean).join(' · '))}</span></span>` +
-      `<span class="list-row__trail">${button({ label: 'Unlink', size: 'S', variant: 'gray', attrs: { 'data-unlink': d.userId, 'data-label': d.label, 'aria-label': `Unlink ${d.label}` } })}</span></span></div></li>`
+      (manage
+        ? `<span class="list-row__trail pp-device-actions">` +
+          (rename ? button({ label: 'Rename', size: 'S', variant: 'gray', attrs: { 'data-rename': d.userId, 'data-label': d.label, 'aria-label': `Rename ${d.label}` } }) : '') +
+          button({ label: 'Unlink', size: 'S', variant: 'gray', attrs: { 'data-unlink': d.userId, 'data-label': d.label, 'aria-label': `Unlink ${d.label}` } }) +
+          `</span>`
+        : '') +
+      `</span></div></li>`
     )
   }
 
@@ -109,6 +168,13 @@ export const mountChildDevices: ChildMount = (host, session, child, scope) => {
     if (t.closest('[data-lock]')) openLock()
     const un = t.closest<HTMLElement>('[data-unlink]')
     if (un) void unlink(un)
+    const re = t.closest<HTMLElement>('[data-rename]')
+    if (re)
+      void renameSheet({ userId: re.dataset.rename ?? '', label: re.dataset.label ?? 'this device' }).then((label) => {
+        if (!label || scope.dead) return
+        showToast(`Renamed to ${label}.`)
+        void load()
+      })
   })
   scope.add(session.store.on((e) => e.type === 'topics' && e.topics.has('devices') && void load()))
   mountSkeleton(listHost, 'rows', scope)

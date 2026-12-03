@@ -16,6 +16,7 @@ import { skillHint, skillName } from '../lib/skills'
 import { accuracyDelta, daysLabel, deltaText, firstDays, hasPractice, requestsLine, streakLine, worthPractising, type PartialTotals } from '../lib/week'
 import { childSwitcher } from './activity'
 import { bindChart, dayChart } from './parts/dayChart'
+import { can, notAllowedLine } from '../lib/access'
 import { header, mountSkeleton, showError, whenFamily } from './common'
 
 const WEEKS_BACK = 16
@@ -133,6 +134,10 @@ const drawWeek: Mount = (host, session, route, scope) => {
   const body = host.querySelector<HTMLElement>('[data-body]') as HTMLElement
 
   const load = async () => {
+    if (!can(child, 'insights')) {
+      body.innerHTML = emptyState({ icon: CalendarDays, title: 'The week summary is private', line: notAllowedLine(child, 'insights') })
+      return
+    }
     mountSkeleton(body, 'panels', scope)
     const lastWeek = addDays(week, -7)
     const [r, prev] = await Promise.all([api.week(child.id, week), current && lastWeek >= '2000-01-03' ? api.week(child.id, lastWeek) : Promise.resolve(null)])
