@@ -4,7 +4,11 @@ import type { Args } from './args'
 import { activityFeed, childInsights, todayOverview, weeklySummary } from './readModels'
 import { awardQuest, cancelRequest, kidState, pairDevice, requestTime, spendTime, startQuest, unpairSelf } from './rpcKid'
 import {
-  addBonus, classRoster, consumeAiCall, consumeRate, createPairingCode, decideRequest, joinClass, listRequests, setPause,
+  acceptInvite, createInvite, exportFamily, leaveFamily, listFamily, removeMember, revokeInvite, serverFeatures,
+} from './rpcFamily'
+import {
+  addBonus, adjustJar, classRoster, consumeAiCall, consumeRate, createPairingCode, decideRequest, joinClass, listRequests,
+  renameDevice, setPause,
 } from './rpcParent'
 import { DbError, type Json } from './types'
 
@@ -21,7 +25,7 @@ export const RPCS: Readonly<Record<string, RpcDef>> = {
   kid_state: def([], [], (ctx) => kidState(ctx)),
   start_quest: def(['p_subject'], ['p_lesson'], startQuest),
   award_quest: def(['p_quest', 'p_correct'], ['p_detail'], awardQuest),
-  spend_time: def(['p_seconds', 'p_batch'], ['p_kind', 'p_ref'], spendTime),
+  spend_time: def(['p_seconds', 'p_batch'], ['p_kind', 'p_ref', 'p_at'], spendTime),
   request_time: def(['p_minutes', 'p_reason'], [], requestTime),
   cancel_request: def(['p_id'], [], cancelRequest),
   pair_device: def(['p_code'], ['p_label'], pairDevice),
@@ -32,9 +36,19 @@ export const RPCS: Readonly<Record<string, RpcDef>> = {
   activity_feed: def([], ['p_child', 'p_day'], activityFeed),
   weekly_summary: def(['p_child', 'p_week_start'], [], weeklySummary),
   child_insights: def(['p_child'], [], childInsights),
-  decide_request: def(['p_id', 'p_approve'], ['p_minutes'], decideRequest),
+  decide_request: def(['p_id', 'p_approve'], ['p_minutes', 'p_note'], decideRequest),
   set_pause: def(['p_child', 'p_mode'], [], setPause),
   add_bonus: def(['p_child', 'p_minutes'], [], addBonus),
+  adjust_jar: def(['p_child', 'p_minutes'], ['p_reason'], adjustJar),
+  rename_device: def(['p_user', 'p_label'], [], renameDevice),
+  create_invite: def([], ['p_role'], createInvite),
+  accept_invite: def(['p_code'], [], acceptInvite),
+  list_family: def([], [], (ctx) => listFamily(ctx)),
+  remove_member: def(['p_member'], [], removeMember),
+  leave_family: def(['p_owner'], [], leaveFamily),
+  revoke_invite: def(['p_code'], [], revokeInvite),
+  export_family: def([], [], (ctx) => exportFamily(ctx)),
+  server_features: def([], [], () => serverFeatures()),
   create_pairing_code: def(['p_child'], [], createPairingCode),
   join_class: def(['p_code', 'p_child'], [], joinClass),
   class_roster: def(['p_class'], [], classRoster),
@@ -48,6 +62,8 @@ const INTERNAL = new Set([
   'expire_requests', 'expire_my_requests', 'finish_expired_pause', 'activity_json', 'request_json', 'device_child',
   'require_grownup', 'record_pair_failure', 'assert_not_rate_limited', 'iso_ts', 'local_day_start', 'jsonb_flatten',
   'jsonb_diff_flat', 'cap_changes', 'handle_new_user', 'block_device_upgrade', 'children_audit', 'devices_after_delete',
+  'roll_day', 'resolve_expired_requests', 'child_role', 'child_access_ok', 'assert_child_access', 'visible_child_ids',
+  'spend_time_core', 'kid_state_core', 'device_hit', 'purge_expired',
 ])
 
 export function callRpc(ctx: Ctx, name: string, args: Args): Json {

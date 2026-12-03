@@ -16,6 +16,38 @@ export const isDevice = (ctx: Ctx): boolean => ctx.uid !== null && ctx.doc.table
 export const ownsChild = (ctx: Ctx, childId: unknown): boolean =>
   ctx.uid !== null && ctx.doc.tables.children.some((c) => c.id === childId && c.owner_id === ctx.uid)
 
+export type ChildRole = 'owner' | 'full' | 'requests'
+export type AccessLevel = 'full' | 'requests'
+
+/** `child_role(uid, child)`: owner of the child, or the role of an invited member of the owner's family. */
+export function childRole(ctx: Ctx, uid: string | null, childId: unknown): ChildRole | null {
+  if (uid === null) return null
+  const c = ctx.doc.tables.children.find((x) => x.id === childId)
+  if (!c) return null
+  if (c.owner_id === uid) return 'owner'
+  return ctx.doc.tables.family_members.find((m) => m.owner_id === c.owner_id && m.member_id === uid)?.role ?? null
+}
+
+/** `child_access_ok`: level 'full' = owner or full member; level 'requests' = also a requests-only member. */
+export function childAccessOk(ctx: Ctx, uid: string | null, childId: unknown, level: AccessLevel): boolean {
+  const role = childRole(ctx, uid, childId)
+  return role === 'owner' || role === 'full' || (role === 'requests' && level === 'requests')
+}
+
+/** `assert_child_access`: raises not_owner. */
+export function assertChildAccess(ctx: Ctx, uid: string, childId: unknown, level: AccessLevel): void {
+  if (!childAccessOk(ctx, uid, childId, level)) raise('not_owner')
+}
+
+/** RLS helpers `can_see_child` / `can_manage_child` (the caller is ctx.uid). */
+export const canSeeChild = (ctx: Ctx, childId: unknown): boolean => childRole(ctx, ctx.uid, childId) !== null
+export const canManageChild = (ctx: Ctx, childId: unknown, level: AccessLevel = 'full'): boolean =>
+  childAccessOk(ctx, ctx.uid, childId, level)
+
+/** `visible_child_ids(uid)`: own children plus the children of families the grown-up was invited to. */
+export const visibleChildIds = (ctx: Ctx, uid: string): string[] =>
+  ctx.doc.tables.children.filter((c) => childRole(ctx, uid, c.id) !== null).map((c) => c.id)
+
 export const isPairedChild = (ctx: Ctx, childId: unknown): boolean =>
   ctx.uid !== null && ctx.doc.tables.devices.some((d) => d.child_id === childId && d.user_id === ctx.uid)
 
@@ -38,8 +70,9 @@ export function requireGrownup(ctx: Ctx): string {
   return ctx.uid as string
 }
 
-/** `device_child()`: the child the calling device is paired to. */
+/** `device_child()`: the child the calling device is paired to. No session at all is `auth`, not `not_paired`. */
 export function deviceChild(ctx: Ctx): string {
+  if (ctx.uid === null) raise('auth')
   const device = ctx.uid === null ? undefined : ctx.doc.tables.devices.find((d) => d.user_id === ctx.uid)
   if (!device) raise('not_paired')
   return (device as { child_id: string }).child_id
@@ -75,18 +108,6 @@ export function logActivity(
   }
   ctx.doc.tables.activity_events.push(row)
   return row
-}
-
-/** `expire_requests(child)` */
-export function expireRequests(ctx: Ctx, childId: string): void {
-  for (const r of ctx.doc.tables.time_requests) {
-    if (r.child_id === childId && r.status === 'pending' && Date.parse(r.expires_at) <= ctx.now) r.status = 'expired'
-  }
-}
-
-/** `expire_my_requests(owner)` */
-export function expireMyRequests(ctx: Ctx, ownerId: string): void {
-  for (const c of ctx.doc.tables.children) if (c.owner_id === ownerId) expireRequests(ctx, c.id)
 }
 
 /** `finish_expired_pause(child)`: clean a pause that ran out and log `pause_ended`. */

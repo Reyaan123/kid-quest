@@ -194,13 +194,13 @@ select is((select count(*)::int
           'every foreign key in public has a covering index');
 select ok(not has_function_privilege('authenticated', 'public.device_hit(text, int, interval)', 'execute')
       and not has_function_privilege('authenticated', 'public.kid_state_core()', 'execute')
-      and not has_function_privilege('authenticated', 'public.spend_time_core(int, uuid, text, text)', 'execute')
+      and not has_function_privilege('authenticated', 'public.spend_time_core(int, uuid, text, text, timestamptz)', 'execute')
       and not has_function_privilege('authenticated', 'public.purge_expired()', 'execute')
       and not has_function_privilege('authenticated', 'public.enforce_children_cap()', 'execute'), 'new internals are not callable by clients');
 select ok(has_function_privilege('authenticated', 'public.kid_state()', 'execute')
-      and has_function_privilege('authenticated', 'public.spend_time(int, uuid, text, text)', 'execute')
+      and has_function_privilege('authenticated', 'public.spend_time(int, uuid, text, text, timestamptz)', 'execute')
       and not has_function_privilege('anon', 'public.kid_state()', 'execute')
-      and not has_function_privilege('anon', 'public.spend_time(int, uuid, text, text)', 'execute'), 'kid_state / spend_time keep their grants');
+      and not has_function_privilege('anon', 'public.spend_time(int, uuid, text, text, timestamptz)', 'execute'), 'kid_state / spend_time keep their grants');
 
 insert into public.pair_attempts (user_id, at) values ('c5000000-0000-0000-0000-000000000005', now() - interval '3 days');
 insert into public.rate_events (user_id, bucket, at) values ('a0000000-0000-0000-0000-000000000001', 'search-materials', now() - interval '3 days');

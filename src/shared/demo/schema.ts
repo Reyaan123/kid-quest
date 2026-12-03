@@ -5,7 +5,8 @@ import type { TableName } from './types'
 export const COLUMNS: Readonly<Record<TableName, readonly string[]>> = {
   profiles: ['id', 'display_name', 'created_at', 'timezone', 'teaching', 'onboarded'],
   children: ['id', 'owner_id', 'nickname', 'avatar', 'settings', 'videos', 'balance_seconds', 'earned_date', 'earned_seconds',
-    'stars', 'quests_done', 'locked', 'updated_at', 'schedule', 'word_list', 'locked_until', 'created_at'],
+    'stars', 'quests_done', 'locked', 'updated_at', 'schedule', 'word_list', 'locked_until', 'created_at', 'played_date', 'played_seconds',
+    'rolled_date'],
   devices: ['user_id', 'child_id', 'label', 'paired_at', 'last_seen'],
   pairing_codes: ['code', 'child_id', 'created_by', 'expires_at'],
   pair_attempts: ['user_id', 'at'],
@@ -15,13 +16,15 @@ export const COLUMNS: Readonly<Record<TableName, readonly string[]>> = {
   material_chunks: ['id', 'material_id', 'author_id', 'chunk_index', 'content', 'embedding'],
   lessons: ['id', 'author_id', 'title', 'text', 'questions', 'status', 'created_at', 'updated_at'],
   assignments: ['id', 'lesson_id', 'class_id', 'child_id', 'assigned_by', 'created_at'],
-  quest_log: ['id', 'child_id', 'lesson_id', 'subject', 'correct', 'total', 'seconds_awarded', 'created_at', 'passed', 'detail'],
+  quest_log: ['id', 'child_id', 'lesson_id', 'subject', 'correct', 'total', 'seconds_awarded', 'created_at', 'passed', 'detail', 'duration_s'],
   quest_tokens: ['id', 'child_id', 'subject', 'lesson_id', 'expected_total', 'started_at', 'expires_at', 'result'],
   spend_batches: ['batch_id', 'child_id', 'created_at'],
-  time_requests: ['id', 'child_id', 'minutes', 'reason', 'status', 'granted_minutes', 'created_at', 'expires_at', 'decided_at', 'decided_by'],
+  time_requests: ['id', 'child_id', 'minutes', 'reason', 'status', 'granted_minutes', 'created_at', 'expires_at', 'decided_at', 'decided_by', 'note'],
   activity_events: ['id', 'child_id', 'at', 'ended_at', 'kind', 'actor', 'actor_id', 'data'],
   rate_events: ['user_id', 'bucket', 'at'],
   ai_usage: ['author_id', 'day', 'calls'],
+  family_members: ['owner_id', 'member_id', 'role', 'created_at'],
+  invite_codes: ['code', 'owner_id', 'role', 'created_at', 'expires_at'],
 }
 
 export const PRIMARY_KEY: Readonly<Record<TableName, readonly string[]>> = {
@@ -29,6 +32,7 @@ export const PRIMARY_KEY: Readonly<Record<TableName, readonly string[]>> = {
   classes: ['id'], class_members: ['class_id', 'child_id'], materials: ['id'], material_chunks: ['id'], lessons: ['id'],
   assignments: ['id'], quest_log: ['id'], quest_tokens: ['id'], spend_batches: ['batch_id'], time_requests: ['id'],
   activity_events: ['id'], rate_events: ['user_id', 'bucket', 'at'], ai_usage: ['author_id', 'day'],
+  family_members: ['owner_id', 'member_id'], invite_codes: ['code'],
 }
 
 const TIMESTAMPS = new Set(['created_at', 'updated_at', 'locked_until', 'paired_at', 'last_seen', 'expires_at', 'at', 'ended_at',

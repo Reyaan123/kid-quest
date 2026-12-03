@@ -41,6 +41,11 @@ export interface ChildRecord {
   locked_until: string | null
   created_at: string
   updated_at: string
+  /** Family-local day the play counter belongs to, and the seconds played that day (daily play cap). */
+  played_date: string | null
+  played_seconds: number
+  /** Last family-local day the carry-over trim ran. */
+  rolled_date: string | null
 }
 
 export interface DeviceRow {
@@ -132,6 +137,7 @@ export interface QuestLogRow {
   created_at: string
   passed: boolean | null
   detail: DetailEntry[] | null
+  duration_s: number | null
 }
 
 export interface QuestTokenRow {
@@ -164,6 +170,7 @@ export interface TimeRequestRow {
   expires_at: string
   decided_at: string | null
   decided_by: string | null
+  note: string | null
 }
 
 export interface ActivityRow {
@@ -189,6 +196,23 @@ export interface AiUsageRow {
   calls: number
 }
 
+export type FamilyRole = 'full' | 'requests'
+
+export interface FamilyMemberRow {
+  owner_id: string
+  member_id: string
+  role: FamilyRole
+  created_at: string
+}
+
+export interface InviteCodeRow {
+  code: string
+  owner_id: string
+  role: FamilyRole
+  created_at: string
+  expires_at: string
+}
+
 export interface Tables {
   profiles: ProfileRow[]
   children: ChildRecord[]
@@ -208,6 +232,8 @@ export interface Tables {
   activity_events: ActivityRow[]
   rate_events: RateEventRow[]
   ai_usage: AiUsageRow[]
+  family_members: FamilyMemberRow[]
+  invite_codes: InviteCodeRow[]
 }
 
 export type TableName = keyof Tables

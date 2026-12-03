@@ -62,6 +62,16 @@ describe('attempt', () => {
     }
   })
 
+  it('reports a request with no signed-in user as code auth (not not_paired), and never matches words that merely contain "auth"', async () => {
+    fakeDb.rpc.mockResolvedValue({ data: null, error: { message: 'auth' } })
+    expect(await rpc('kid_state')).toMatchObject({ ok: false, code: 'auth' })
+    fakeDb.rpc.mockResolvedValue({ data: null, error: { message: 'permission denied: author not authenticated' } })
+    const res = await rpc('kid_state')
+    expect(res).toMatchObject({ ok: false })
+    expect((res as { code?: string }).code).toBeUndefined()
+    expect(friendlyError('auth')).toMatch(/session/i)
+  })
+
   it('passes the server error code through', async () => {
     fakeDb.rpc.mockResolvedValue({ data: null, error: { message: 'too_fast' } })
     const res = await rpc('award_quest', { p_quest: 'q', p_correct: 1 })

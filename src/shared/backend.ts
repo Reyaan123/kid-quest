@@ -115,8 +115,13 @@ const FRIENDLY: Record<string, string> = {
   try_again: 'Please try again.',
 }
 
+/** The database says exactly `auth` when a request arrives with no signed-in user (a lost session, not an unlinked device). */
+const isAuthMessage = (text: string): boolean => /^(P0001: )?auth$/.test(text.trim())
+const AUTH_COPY = 'Your session ended. Reconnecting…'
+
 export function friendlyError(raw: unknown): string {
   const text = raw instanceof Error ? raw.message : typeof raw === 'string' ? raw : ''
+  if (isAuthMessage(text)) return AUTH_COPY
   for (const [code, message] of Object.entries(FRIENDLY)) if (text.includes(code)) return message
   if (/fetch|network|Failed to fetch|Load failed|timed out/i.test(text)) return 'Can’t reach the server. Check the internet connection.'
   return text ? `Something went wrong: ${text.slice(0, 140)}` : 'Something went wrong. Please try again.'
@@ -294,6 +299,7 @@ type Failure = { readonly ok: false; readonly error: string; readonly code?: str
 
 function failure(raw: unknown, details?: string | null): Failure {
   const text = raw instanceof Error ? raw.message : typeof raw === 'string' ? raw : ''
+  if (isAuthMessage(text)) return { ok: false, error: AUTH_COPY, code: 'auth' }
   const code = codeOf(text)
   if (!code) return { ok: false, error: friendlyError(raw) }
   return details ? { ok: false, error: friendlyError(text), code, details } : { ok: false, error: friendlyError(text), code }

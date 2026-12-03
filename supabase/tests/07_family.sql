@@ -100,13 +100,13 @@ select ok(not public.valid_schedule('[]'::jsonb) and not public.valid_schedule('
 select ok(not public.valid_hhmm('"24:00"') and not public.valid_hhmm('5') and public.valid_hhmm('"23:55"'), 'valid_hhmm');
 
 select ok(public.valid_word_list('["cat","dog","don''t","well-known"]'), 'a normal word list is valid');
-select ok(not public.valid_word_list('["Cat"]'), 'uppercase words are rejected');
+select ok(public.valid_word_list('["Cat","Ice cream"]') and not public.valid_word_list('["Cat","cat"]'), 'capitals and two-word items are kept; distinct ignoring case (family 2)');
 select ok(not public.valid_word_list('["a"]'), 'one-letter words are rejected');
 select ok(not public.valid_word_list('["dog","dog"]'), 'duplicate words are rejected');
 select ok(not public.valid_word_list('["ok!"]') and not public.valid_word_list('[1]') and not public.valid_word_list('{}'), 'bad characters and shapes are rejected');
 select ok(public.valid_word_list((select jsonb_agg(chr(97 + g / 26) || chr(97 + g % 26)) from generate_series(1, 30) g)), '30 words are allowed');
 select ok(not public.valid_word_list((select jsonb_agg(chr(97 + g / 26) || chr(97 + g % 26)) from generate_series(1, 31) g)), '31 words are rejected');
-select ok(public.valid_word_list(jsonb_build_array(repeat('a', 20))) and not public.valid_word_list(jsonb_build_array(repeat('a', 21))), 'words are at most 20 characters');
+select ok(public.valid_word_list(jsonb_build_array(repeat('a', 30))) and not public.valid_word_list(jsonb_build_array(repeat('a', 31))), 'words are at most 30 characters (family 2)');
 
 select ok(public.valid_settings('{"minutesPerQuest":10,"dailyMaxMinutes":60,"questionsPerQuest":5,"passMark":4,"difficulty":1}'), 'settings without subjects are valid (= all four)');
 select ok(public.valid_settings('{"minutesPerQuest":10,"dailyMaxMinutes":60,"questionsPerQuest":5,"passMark":4,"difficulty":1,"subjects":["math","reading"]}'), 'a subject subset is valid');
@@ -134,7 +134,7 @@ reset role;
 select set_config('request.jwt.claims', '{"sub":"a0000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":false}', true);
 set local role authenticated;
 select throws_ok($$update public.children set schedule = '{"v":1}' where id = '11111111-0000-0000-0000-000000000001'$$, '23514', null, 'an invalid schedule is refused by the database');
-select throws_ok($$update public.children set word_list = '["BAD"]' where id = '11111111-0000-0000-0000-000000000001'$$, '23514', null, 'an invalid word list is refused by the database');
+select throws_ok($$update public.children set word_list = '["B@D"]' where id = '11111111-0000-0000-0000-000000000001'$$, '23514', null, 'an invalid word list is refused by the database');
 select throws_ok($$update public.children set settings = settings || '{"subjects":[]}' where id = '11111111-0000-0000-0000-000000000001'$$, '23514', null, 'empty subjects are refused by the database');
 select lives_ok($$update public.children set schedule = public.t_base_sched() || '{"enabled":true}', word_list = '["cat","dog"]' where id = '11111111-0000-0000-0000-000000000001'$$, 'a valid schedule and word list are accepted');
 select throws_ok($$update public.children set balance_seconds = 86400 where id = '11111111-0000-0000-0000-000000000001'$$, '42501', null, 'a parent cannot write the jar directly');
@@ -174,15 +174,15 @@ select ok(not has_function_privilege('authenticated', 'public.play_state(uuid)',
       and not has_function_privilege('authenticated', 'public.streak_days_at(uuid, date)', 'execute')
       and not has_function_privilege('authenticated', 'public.child_today(uuid)', 'execute'), 'internal helpers are not callable by clients');
 select ok(has_function_privilege('authenticated', 'public.request_time(int, text)', 'execute')
-      and has_function_privilege('authenticated', 'public.decide_request(uuid, boolean, int)', 'execute')
+      and has_function_privilege('authenticated', 'public.decide_request(uuid, boolean, int, text)', 'execute')
       and has_function_privilege('authenticated', 'public.weekly_summary(uuid, date)', 'execute')
       and has_function_privilege('authenticated', 'public.set_pause(uuid, text)', 'execute'), 'the client RPCs are callable by signed-in users');
 select ok(not has_function_privilege('anon', 'public.request_time(int, text)', 'execute')
       and not has_function_privilege('anon', 'public.today_overview()', 'execute')
-      and not has_function_privilege('anon', 'public.decide_request(uuid, boolean, int)', 'execute')
+      and not has_function_privilege('anon', 'public.decide_request(uuid, boolean, int, text)', 'execute')
       and not has_function_privilege('anon', 'public.kid_state()', 'execute')
       and not has_function_privilege('anon', 'public.award_quest(uuid, int, jsonb)', 'execute')
-      and not has_function_privilege('anon', 'public.spend_time(int, uuid, text, text)', 'execute'), 'the signed-out role cannot call any RPC');
+      and not has_function_privilege('anon', 'public.spend_time(int, uuid, text, text, timestamptz)', 'execute'), 'the signed-out role cannot call any RPC');
 select is((select count(*)::int from pg_publication_tables
            where pubname = 'supabase_realtime' and schemaname = 'public'
              and tablename in ('children', 'time_requests', 'activity_events', 'devices')), 4, 'the four live tables are in the realtime publication');
@@ -718,8 +718,8 @@ select is((select detail is not null from public.quest_log where child_id = '111
 select is((select detail is null from public.quest_log where child_id = '11111111-0000-0000-0000-000000000001' and subject = 'spelling'), true, 'and is null when not sent');
 select is((select array_agg(passed order by id) from public.quest_log where child_id = '11111111-0000-0000-0000-000000000001'), array[true, false, true], 'quest_log.passed is stored');
 select is((select count(*)::int from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'practice'), 3, 'each set logs a practice event');
-select is((select data - 'quest_log_id' from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'practice' order by id limit 1),
-          '{"subject":"math","correct":5,"total":5,"passed":true,"seconds_awarded":600,"capped":false}'::jsonb, 'the practice event has the agreed shape');
+select is((select data - 'quest_log_id' - 'duration_s' from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'practice' order by id limit 1),
+          '{"subject":"math","correct":5,"total":5,"passed":true,"seconds_awarded":600,"capped":false}'::jsonb, 'the practice event has the agreed shape (duration_s is checked in 09)');
 select is((select (data ->> 'quest_log_id')::bigint from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'practice' order by id limit 1),
           (select id from public.quest_log where child_id = '11111111-0000-0000-0000-000000000001' and subject = 'math'), 'and points at its quest_log row');
 select is((select data ->> 'passed' from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'practice' and data ->> 'subject' = 'spelling'), 'false', 'a failed set is logged as not passed');

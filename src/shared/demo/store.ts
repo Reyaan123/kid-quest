@@ -161,6 +161,24 @@ function diff(before: Snapshot, after: Snapshot, at: string): RowChange[] {
   return changes
 }
 
+/**
+ * A document saved by an older build gets the columns and tables added since (family layer 2), so a returning visitor's
+ * demo keeps working without a reset. Idempotent.
+ */
+export function upgradeDoc(doc: DemoDoc): DemoDoc {
+  const t = doc.tables as unknown as Record<string, unknown[]>
+  t.family_members ??= []
+  t.invite_codes ??= []
+  for (const c of doc.tables.children) {
+    c.played_date ??= null
+    c.played_seconds ??= 0
+    c.rolled_date ??= null
+  }
+  for (const r of doc.tables.time_requests) r.note ??= null
+  for (const q of doc.tables.quest_log) q.duration_s ??= null
+  return doc
+}
+
 function isDoc(v: unknown): v is DemoDoc {
   const d = v as DemoDoc | null
   return typeof d === 'object' && d !== null && d.v === DEMO_DOC_VERSION && typeof d.tables === 'object' && Array.isArray(d.users)
@@ -193,7 +211,7 @@ export function createDemoStore(options: DemoStoreOptions = {}): DemoStore {
     if (raw) {
       try {
         const parsed: unknown = JSON.parse(raw)
-        if (isDoc(parsed)) return parsed
+        if (isDoc(parsed)) return upgradeDoc(parsed)
       } catch {
         /* corrupt: reseed below */
       }

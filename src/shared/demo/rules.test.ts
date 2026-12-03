@@ -106,7 +106,7 @@ describe('validators', () => {
     expect(validSettings({ ...s, subjects: ['art'] })).toBe(false)
     expect(validSettings({ ...s, dailyMaxMinutes: 4 })).toBe(false)
     expect(validWordList(['cat', "don't", 'ice-cream'])).toBe(true)
-    expect(validWordList(['Cat'])).toBe(false)
+    expect(validWordList(['Cat', 'cat'])).toBe(false)
     expect(validWordList(['cat', 'cat'])).toBe(false)
     expect(validQuestDetail([{ s: 'math.add10', ok: true, q: '1 + 1 = ?', a: '2', c: '2' }])).toBe(true)
     expect(validQuestDetail([{ s: 'math.add10', ok: true, q: '1 < 2?', a: 'yes', c: 'yes' }])).toBe(false)

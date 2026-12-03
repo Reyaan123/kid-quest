@@ -3,8 +3,8 @@
  * the restrictive no-device policies), CHECK constraints, column defaults, triggers and ON DELETE cascades.
  */
 import {
-  isAnon, isClassTeacher, isDevice, isGrownupSession, isPairedChild, lessonAssignedToMyChild, logActivity, nowIso, ownsChild,
-  parentInClass, type Ctx,
+  canManageChild, canSeeChild, isAnon, isClassTeacher, isDevice, isGrownupSession, isPairedChild, lessonAssignedToMyChild, logActivity,
+  nowIso, ownsChild, parentInClass, type Ctx,
 } from './access'
 import { genCode } from './ids'
 import { DEFAULT_SCHEDULE, DEFAULT_SETTINGS, AVATARS, rulesChangePayload, validDisplayName, validQuestions, validSchedule, validSettings, validVideos, validWordList } from './rules'
@@ -78,8 +78,13 @@ function childAudit(ctx: Ctx, prev: Row, next: Row): void {
   const b = next as unknown as ChildRecord
   const actor = ctx.uid === null ? 'system' : 'parent'
   if (JSON.stringify(a.settings) !== JSON.stringify(b.settings) || JSON.stringify(a.schedule) !== JSON.stringify(b.schedule)) {
-    const payload = rulesChangePayload(a.settings, b.settings, a.schedule, b.schedule)
-    if (payload) logActivity(ctx, b.id, 'rules', actor, ctx.uid, payload)
+    let payload = rulesChangePayload(a.settings, b.settings, a.schedule, b.schedule)
+    if (payload) {
+      // The first rules save within an hour of creating the child is setup, not a change.
+      const first = !ctx.doc.tables.activity_events.some((e) => e.child_id === b.id && e.kind === 'rules')
+      if (first && Date.parse(b.created_at) > ctx.now - 3_600_000) payload = { ...payload, setup: true }
+      logActivity(ctx, b.id, 'rules', actor, ctx.uid, payload)
+    }
   }
   if (JSON.stringify(a.word_list) !== JSON.stringify(b.word_list)) {
     logActivity(ctx, b.id, 'words', actor, ctx.uid, { count: b.word_list.length })
@@ -126,21 +131,22 @@ export const POLICIES: Readonly<Record<TableName, TablePolicy>> = {
     },
   },
   children: {
-    select: (ctx, r) => r.owner_id === ctx.uid || isPairedChild(ctx, r.id),
+    select: (ctx, r) => r.owner_id === ctx.uid || canSeeChild(ctx, r.id) || isPairedChild(ctx, r.id),
     insert: {
       columns: ['id', 'owner_id', 'nickname', 'avatar', 'settings', 'schedule', 'word_list', 'videos'],
       defaults: (ctx) => ({
         id: ctx.newId(), avatar: 'blue', settings: { ...DEFAULT_SETTINGS }, schedule: JSON.parse(JSON.stringify(DEFAULT_SCHEDULE)) as JsonObject,
         word_list: [], videos: [], balance_seconds: 0, earned_date: null, earned_seconds: 0, stars: 0, quests_done: 0,
         locked: false, locked_until: null, created_at: nowIso(ctx), updated_at: nowIso(ctx),
+        played_date: null, played_seconds: 0, rolled_date: null,
       }),
       check: (ctx, r) => r.owner_id === ctx.uid && notAnonOrDevice(ctx),
       validate: validateChild,
     },
     update: {
       columns: ['nickname', 'avatar', 'settings', 'schedule', 'word_list', 'videos'],
-      using: (ctx, r) => r.owner_id === ctx.uid && notAnonOrDevice(ctx),
-      check: (ctx, r) => r.owner_id === ctx.uid,
+      using: (ctx, r) => canManageChild(ctx, r.id, 'full') && notAnonOrDevice(ctx),
+      check: (ctx, r) => canManageChild(ctx, r.id, 'full'),
       validate: validateChild,
       before: touch,
       after: childAudit,
@@ -151,9 +157,9 @@ export const POLICIES: Readonly<Record<TableName, TablePolicy>> = {
     },
   },
   devices: {
-    select: (ctx, r) => r.user_id === ctx.uid || ownsChild(ctx, r.child_id),
+    select: (ctx, r) => r.user_id === ctx.uid || canSeeChild(ctx, r.child_id),
     delete: {
-      using: (ctx, r) => ownsChild(ctx, r.child_id),
+      using: (ctx, r) => canManageChild(ctx, r.child_id, 'full'),
       remove: (ctx, rows) => void deleteDevices(ctx, (d) => rows.some((r) => r.user_id === d.user_id)),
     },
   },
@@ -258,13 +264,15 @@ export const POLICIES: Readonly<Record<TableName, TablePolicy>> = {
     },
     delete: { using: (ctx, r) => r.assigned_by === ctx.uid && notAnonOrDevice(ctx) },
   },
-  quest_log: { select: (ctx, r) => ownsChild(ctx, r.child_id) },
+  quest_log: { select: (ctx, r) => canManageChild(ctx, r.child_id, 'full') },
   quest_tokens: {},
   spend_batches: {},
-  time_requests: { select: (ctx, r) => ownsChild(ctx, r.child_id) || isPairedChild(ctx, r.child_id) },
-  activity_events: { select: (ctx, r) => ownsChild(ctx, r.child_id) && isGrownupSession(ctx) },
+  time_requests: { select: (ctx, r) => canSeeChild(ctx, r.child_id) || isPairedChild(ctx, r.child_id) },
+  activity_events: { select: (ctx, r) => canSeeChild(ctx, r.child_id) && isGrownupSession(ctx) },
   rate_events: {},
   ai_usage: {},
+  family_members: {},
+  invite_codes: {},
 }
 
 /** Foreign keys a direct insert must satisfy (23503 otherwise). */

@@ -1,6 +1,6 @@
 /** JSON views shared by several RPCs: request_json, activity_json, play_state, streak_days_at. */
 import { familyTz, type Ctx } from './access'
-import { playStateAt, streakDaysAt, type PlayStateJson } from './rules'
+import { playStateAt, scheduleOverridden, streakDaysAt, type PlayStateJson } from './rules'
 import { addDays, dayStart, isoTs, localDate, type DateStr } from './time'
 import type { ActivityRow, Json, JsonObject, TimeRequestRow } from './types'
 
@@ -10,7 +10,7 @@ export const tsJson = (iso: string | null): string | null => (iso === null ? nul
 export function requestJson(r: TimeRequestRow): JsonObject {
   return {
     id: r.id, child_id: r.child_id, minutes: r.minutes, reason: r.reason, status: r.status,
-    granted_minutes: r.granted_minutes, created_at: tsJson(r.created_at), expires_at: tsJson(r.expires_at),
+    granted_minutes: r.granted_minutes, note: r.note ?? null, created_at: tsJson(r.created_at), expires_at: tsJson(r.expires_at),
     decided_at: tsJson(r.decided_at),
   }
 }
@@ -26,7 +26,9 @@ export function activityJson(ctx: Ctx, e: ActivityRow, nickname: string): JsonOb
   }
   return {
     id: e.id, child_id: e.child_id, nickname, at: tsJson(e.at), ended_at: tsJson(e.ended_at),
-    kind: e.kind, actor: e.actor, actor_id: e.actor_id, data,
+    kind: e.kind, actor: e.actor, actor_id: e.actor_id,
+    actor_name: e.actor === 'parent' ? (ctx.doc.tables.profiles.find((p) => p.id === e.actor_id)?.display_name.trim() || null) : null,
+    data,
   }
 }
 
@@ -56,7 +58,8 @@ export function streakDays(ctx: Ctx, childId: string, day: DateStr): number {
     const t = Date.parse(q.created_at)
     if (t >= from && t < to) passed.add(localDate(t, tz))
   }
-  return streakDaysAt(passed, schoolDays, day)
+  const schedule = c?.schedule ?? {}
+  return streakDaysAt(passed, schoolDays, day, (d) => scheduleOverridden(schedule, d))
 }
 
 /** Rows whose timestamp falls in [from, to). */

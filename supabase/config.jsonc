@@ -233,8 +233,10 @@
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
       // Raised for LOCAL development only so repeated e2e runs (one anonymous device per run) do not hit the limit.
-      // The hosted project keeps Supabase's own limits; this file is not applied there.
-      "anonymous_users": 100,
+      // The hosted project keeps Supabase's own limits: this file is only read by `supabase start`. NEVER run
+      // `supabase config push` from this file (our deploy is `supabase db push` only); if you ever must, set this back
+      // to 100 first. Takes effect after `supabase stop && supabase start`.
+      "anonymous_users": 1000,
       // Number of sessions that can be refreshed in a 5 minute interval per IP address.
       "token_refresh": 150,
       // Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).

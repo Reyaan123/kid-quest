@@ -30,26 +30,31 @@ profiles(id uuid pk → auth.users, display_name text(≤60), created_at,
          timezone text default 'America/New_York'  -- IANA, validated by trigger (invalid_timezone)
          teaching boolean, onboarded boolean)
 children(id uuid pk, owner_id → profiles, nickname text(≤20), avatar text  -- colour name
-         settings jsonb   -- Rules: minutesPerQuest, dailyMaxMinutes, questionsPerQuest, passMark, difficulty, subjects?
-         schedule jsonb   -- {v:1, enabled, schoolDays[], school{playFrom,playUntil,bedtime}, free{...}, wake}; valid_schedule()
-         word_list jsonb  -- ≤30 lowercase words; valid_word_list()
+         settings jsonb   -- Rules: minutesPerQuest, dailyMaxMinutes, questionsPerQuest, passMark, difficulty, subjects?,
+                          --  autoAnswer? {mode, upTo, ifPassedToday}, dailyPlayMaxMinutes? (15..300), carryOverMaxMinutes? (0..120)
+         schedule jsonb   -- {v:1, enabled, schoolDays[], school{playFrom,playUntil,bedtime}, free{...}, wake, overrides? [{from,to,type:'free'}] ≤10}; valid_schedule() (≤1200 bytes)
+         word_list jsonb  -- ≤30 entries of 1-2 words, capitals kept, distinct ignoring case; valid_word_list()
          videos jsonb     -- Video[] (default [])
          balance_seconds int 0..86400, earned_date date  -- family-local day, earned_seconds int,
-         stars int, quests_done int, locked boolean, locked_until timestamptz, created_at, updated_at)
+         stars int, quests_done int, locked boolean, locked_until timestamptz, created_at, updated_at,
+         played_date date, played_seconds int, rolled_date date)  -- daily play-cap counter and the carry-over day marker (RPC-written)
 devices(user_id uuid pk → auth.users (anonymous), child_id → children on delete cascade, label, paired_at, last_seen)
 pairing_codes(code pk (8 chars, ABCDEFGHJKLMNPQRSTUVWXYZ23456789), child_id, created_by, expires_at (+15 min))
 pair_attempts(user_id, at)  -- rate limit: 10 failures / hour / user
 classes, class_members, materials, material_chunks, lessons, assignments   -- teaching layer, unchanged
 quest_tokens(id, child_id, subject, lesson_id, expected_total, started_at, expires_at, result jsonb)  -- RPC only
 quest_log(id bigserial, child_id, lesson_id, subject, correct, total, seconds_awarded, created_at,
-          passed boolean, detail jsonb  -- [{s, ok, q, a, c}], cleared after 120 days)
+          passed boolean, detail jsonb  -- [{s, ok, q, a, c}], cleared after 120 days, duration_s int)
 spend_batches, rate_events, ai_usage, ai_global_usage                        -- RPC only
 time_requests(id uuid, child_id, minutes in (5,10,15), reason (5 fixed values),
               status pending|approved|denied|expired|cancelled, granted_minutes, created_at,
-              expires_at (+10 min), decided_at, decided_by)  -- one pending per child (partial unique index)
+              expires_at (+10 min), decided_at, decided_by, note in (do_a_set, dinner, homework, bedtime_soon))
+              -- one pending per child (partial unique index); a lapsed one is settled lazily, with settings.autoAnswer
+family_members(owner_id → profiles, member_id → profiles, role full|requests, created_at)   -- RPC only
+invite_codes(code pk (8 chars), owner_id → profiles, role, expires_at (+24 h))               -- RPC only
 device_rate(user_id → auth.users, bucket, window_start, n)  -- per-device fixed-window counters behind the kid_state / spend_time rate limit (RPC only)
 activity_events(id bigserial, child_id, at, ended_at, kind, actor child|parent|system, actor_id, data jsonb ≤1500 bytes)
-              -- kinds: practice play bonus request decision pause resume pause_ended rules words device_linked device_unlinked
+              -- kinds: practice play bonus request decision pause resume pause_ended rules words device_linked device_unlinked adjust
 ```
 
 ### RLS summary
@@ -57,17 +62,17 @@ activity_events(id bigserial, child_id, at, ended_at, kind, actor child|parent|s
 | Table | Grown-up (owner/author/teacher) | Kid device (anonymous) |
 |---|---|---|
 | profiles | read own row; update only `display_name, timezone, teaching, onboarded` | — |
-| children | select/delete own; insert `id, owner_id, nickname, avatar, settings, schedule, word_list, videos`; update `nickname, avatar, settings, schedule, word_list, videos`. The jar, stars, ledger, pause and `created_at` are RPC-only | **select** own child (via `devices`) |
-| devices | select/delete for own children | select own row |
+| children | select: own and invited-to families (`can_see_child`); delete own only; insert own only (`id, owner_id, nickname, avatar, settings, schedule, word_list, videos`); update `nickname, avatar, settings, schedule, word_list, videos` for the owner and `full` members (`can_manage_child`). The jar, stars, ledger, pause, play counters and `created_at` are RPC-only | **select** own child (via `devices`) |
+| devices | select for own and invited-to children, delete for the owner and `full` members | select own row |
 | classes | teacher select/insert(`name`)/update(`name`)/delete own; parents read classes their children are in | — |
 | class_members | teacher of class select/delete; child owner select/delete | — |
 | materials, material_chunks | author only | — |
 | lessons | author CRUD; child owner may **select** lessons assigned to their child or child's classes | via `kid_state()` only |
 | assignments | assigned_by insert/select/delete (no update); teacher of class; child owner select | via `kid_state()` only |
-| quest_log | child owner select | via `award_quest()` only |
-| time_requests | child owner **select** | **select** own child's rows; writes only via `request_time` / `cancel_request` |
-| activity_events | child owner **select** | **nothing** (restrictive no-device policy) |
-| pairing_codes, pair_attempts, ai_usage, ai_global_usage, quest_tokens, spend_batches, rate_events | none (RPC only) | none |
+| quest_log | owner and `full` members select (a `requests` member reads Today/Activity only) | via `award_quest()` only |
+| time_requests | owner and members **select** | **select** own child's rows; writes only via `request_time` / `cancel_request` |
+| activity_events | owner and members **select** | **nothing** (restrictive no-device policy) |
+| pairing_codes, pair_attempts, ai_usage, ai_global_usage, quest_tokens, spend_batches, rate_events, family_members, invite_codes | none (RPC only) | none |
 
 Anonymous users (`auth.jwt()->>'is_anonymous' = 'true'`) must never be able to create children, classes, materials or lessons. This is enforced twice: permissive policies, plus RESTRICTIVE `*_no_device_*` policies (`not is_anon() and not is_device()`) on children, classes, materials, material_chunks, lessons and assignments (and a restrictive select policy on `activity_events`). A device account (anyone with a `devices` row) can never become a grown-up: the `block_device_upgrade` trigger on `auth.users` raises `device_accounts_cannot_upgrade`, `pair_device` refuses profile holders, and `require_grownup()` rejects device users. `authenticated` has no TRUNCATE/TRIGGER/REFERENCES on public tables; `anon` has no privileges on any table or function. Internal helpers (`play_state`, `play_state_at`, `family_tz`, `family_day`, `log_activity`, `streak_days_at`, `child_today`, ...) have EXECUTE revoked from clients.
 
@@ -82,23 +87,30 @@ Full argument/return/error detail with examples is in **`docs/overhaul/API.md`**
 | `create_pairing_code(p_child) → {code, expires_at}` | child owner | new 8-char code, 15 min |
 | `pair_device(p_code, p_label) → uuid \| null` | any signed-in anonymous user | consumes code, upserts `devices`, logs `device_linked`. Rate limited (`rate_limited`); wrong code returns null |
 | `join_class(p_code, p_child) → {class_id, name} \| null` | child owner | adds child to class |
-| `kid_state() → json` | kid device | child (incl. schedule, word list, `locked_until`), published lessons, `family {timezone, parent_name}`, `play_state`, `streak_days`, `earned_today_seconds`, `pending_request`, `last_request`, `requests_today`, `server_now`. Ends an expired pause and expires stale requests first |
+| `kid_state() → json` | kid device | child (incl. schedule, word list, `locked_until`), published lessons, `family {timezone, parent_name}`, `play_state` (block also `play_cap`), `streak_days`, `earned_today_seconds`, `pending_request`, `last_request` (with `note`), `requests_today`, `features`, `server_now`. Ends an expired pause, settles lapsed requests (auto-answer) and applies the carry-over trim first |
 | `start_quest(p_subject, p_lesson) → {quest_id, total}` | kid device | token (3 h). Refuses at bedtime (`bedtime`) and for switched-off subjects (`subject_off`), plus the old `invalid_input` / `not_assigned` / `rate_limited` |
 | `award_quest(p_quest, p_correct, p_detail default null) → {passed, stars, seconds_awarded, capped, balance_seconds, streak_days, earned_today_seconds}` | kid device | idempotent per token; `too_fast` under 3 s/question; cap on the **family-local day**; stores `passed` and per-question `detail`; logs a `practice` event |
-| `spend_time(p_seconds, p_batch, p_kind default null, p_ref default null) → int` | kid device | idempotent per batch; ≤120 s per call; logs/merges `play` sessions (120 s gap rule); never refuses |
+| `spend_time(p_seconds, p_batch, p_kind default null, p_ref default null, p_at default null) → int` | kid device | idempotent per batch; ≤120 s per call; logs/merges `play` sessions (120 s gap rule), flags batches that ended inside a block `late`; counts toward the daily play cap; never refuses |
 | `request_time(p_minutes, p_reason) → request json` | kid device | one pending at a time; `not_now` unless play state is ok/empty and jar < 5 min; 5/family-local day (`daily_limit`) |
 | `cancel_request(p_id) → void` | kid device | own pending request → cancelled (`not_found`) |
-| `decide_request(p_id, p_approve, p_minutes) → {status, granted_minutes, balance_seconds}` | child owner | approve (1..60 min, default asked) or deny; `not_pending` (detail = current status), `not_found`, `invalid_input`; logs `decision` |
-| `list_requests(p_days default 30) → setof json` | grown-up | requests of own children with nickname, newest first |
-| `set_pause(p_child, p_mode) → child row json` | child owner | `hour` / `tomorrow` / `indefinite` / `off`; logs `pause` / `resume`. A pause that ran out is cleared and logged `pause_ended` lazily |
-| `add_bonus(p_child, p_minutes) → int` | child owner | +minutes (1..120), logs `bonus`, returns balance |
-| `today_overview() → json[]` | grown-up | one entry per child: jar, today's counts (family-local), status, play state, pending request, streak, last 3 events |
+| `decide_request(p_id, p_approve, p_minutes, p_note) → {status, granted_minutes, balance_seconds}` | owner or member (either role) | approve (1..60 min, default asked) or deny, optional fixed-list note; `not_pending` (detail = current status, also `approved`/`denied` after an auto-answer), `not_found`, `invalid_input`; logs `decision` |
+| `list_requests(p_days default 30) → setof json` | grown-up | requests of every visible child with nickname, newest first |
+| `set_pause(p_child, p_mode) → child row json` | owner or member | `hour` / `tomorrow` / `indefinite` / `off`; logs `pause` / `resume`. A pause that ran out is cleared and logged `pause_ended` lazily |
+| `add_bonus(p_child, p_minutes) → int` | owner or member | +minutes (1..120), logs `bonus`, returns balance |
+| `adjust_jar(p_child, p_minutes, p_reason) → int` | owner or `full` member | take back 1..120 minutes (undo / consequence / mistake), floors at 0, logs `adjust`, leaves the earning cap alone |
+| `server_features() → json` | any signed-in session | the capability list (also `features` on `kid_state` and every `today_overview` row) |
+| `create_invite(p_role) / accept_invite(p_code) / list_family() / remove_member(p_member) / leave_family(p_owner) / revoke_invite(p_code)` | grown-ups (owner invites; any grown-up accepts) | the second-grown-up flow; 5 members per family, 3 families per grown-up, 5 live codes |
+| `rename_device(p_user, p_label)` | owner or `full` member | devices are not directly updatable |
+| `export_family() → json` | owner | one JSON document, bounded, 3 a minute |
+| `today_overview() → json[]` | grown-up | one entry per visible child: jar, today's counts (family-local), status (`playing` only while the play state is ok), play state, pending request, streak, last 3 events, `role`, `features` |
 | `activity_feed(p_child, p_day) → json[]` | grown-up | one family-local day of events (≤300), practice events with question detail |
 | `weekly_summary(p_child, p_week_start) → json` | child owner | Monday-based week: totals vs previous, per-day, subjects, weakest skills (≥4 answers), top 3 videos, requests, streak |
 | `child_insights(p_child) → json` | child owner | 4-week accuracy per subject, skills over 28 days |
 | `unpair_self() → void` | kid device | removes own device row |
 | `class_roster(p_class)` | class teacher | nicknames of members |
 | `consume_ai_call`, `consume_rate`, `replace_material_chunks`, `match_material_chunks` | as before | unchanged |
+
+Family layer 2 (`20261205000000_family2.sql`, section 14 of API.md): a request with no signed-in user is `auth` (not `not_paired`) in `device_child()` and `unpair_self()`; grown-up RPCs check `child_access_ok(uid, child, level)` (owner, `full` member, `requests` member) instead of `owner_id = uid`, with the child list from `visible_child_ids(uid)` in id order (no deadlocks between two grown-ups); RLS reads use `can_see_child`, edits `can_manage_child`. `roll_day` (carry-over) and `resolve_expired_requests` (auto-answer) run lazily inside the hot RPCs, after the child row is locked.
 
 Limits (hardening 2, `20261204000000_hardening2.sql`): 12 children per owner (`too_many_children`), 20 classes per teacher (`too_many_classes`), 6 devices per child (`too_many_devices`), enforced by `before insert` triggers under an advisory lock; word list ≤30 words, videos ≤60 (CHECK constraints); `kid_state` and `spend_time` allow 120 calls per device per minute (`rate_limited`); date arguments of `weekly_summary`, `activity_feed`, `streak_days_at` are bounded so no request can scan an unbounded range (a week is at most 14 days of data, insights 28); `consume_rate` only knows its four bucket names. `purge_expired()` (hourly via pg_cron when available, otherwise the same deletes run inline in the hot RPCs) is the retention sweep.
 
@@ -152,4 +164,4 @@ The kid app already registers `../sw.js` itself (`registerServiceWorker` in `src
 
 `.env.local` (not committed): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Edge function secrets: `AI_ENABLED`, `ANTHROPIC_API_KEY`, `AI_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT`, `ALLOWED_ORIGINS` (comma list; default `http://localhost:5179,http://127.0.0.1:5179`; the request origin is echoed only when listed, never `*`). **In production `ALLOWED_ORIGINS` must include the GitHub Pages origin** (the origin only, no path: `https://reyaan123.github.io`), or `delete-account` and the other functions fail CORS from the deployed apps. Add the Pages URLs to the Supabase Auth redirect list.
 
-Local development: `supabase/config.jsonc` raises the local-only auth rate limits (`anonymous_users` and `sign_in_sign_ups` to 300) so repeated end-to-end runs do not hit them; it does not affect the hosted project. `npx supabase db reset && npx supabase test db` must stay green (pgTAP files `01`–`07`; `07_family.sql` covers the family layer).
+Local development: `supabase/config.jsonc` raises the local-only auth rate limits (`anonymous_users` and `sign_in_sign_ups` to 300) so repeated end-to-end runs do not hit them; it does not affect the hosted project. `npx supabase db reset && npx supabase test db` must stay green (pgTAP files `01`–`09`; `07_family.sql` covers the family layer, `09_family2.sql` the second grown-up, auto-answer, take-back, late play and the rest of API.md section 14).

@@ -110,7 +110,7 @@ class Builder {
       id, child_id: child, minutes, reason, status: outcome,
       granted_minutes: outcome === 'approved' ? (granted ?? minutes) : null,
       created_at: iso(createdAt), expires_at: iso(createdAt + 10 * MS_PER_MINUTE),
-      decided_at: decidedAt === null ? null : iso(decidedAt), decided_by: decidedAt === null ? null : this.parentId,
+      decided_at: decidedAt === null ? null : iso(decidedAt), decided_by: decidedAt === null ? null : this.parentId, note: null,
     })
     this.event(child, createdAt, 'request', 'child', { request_id: id, minutes, reason })
     if (decidedAt !== null) {
@@ -151,7 +151,7 @@ function practiceSet(b: Builder, plan: ChildPlan, end: number, subject: string, 
   const award = Math.min(full, Math.max(0, capLeft))
   const log: Omit<QuestLogRow, 'id'> = {
     child_id: plan.id, lesson_id: lesson?.id ?? null, subject: lesson ? 'lesson' : subject, correct, total: plan.total,
-    seconds_awarded: award, created_at: iso(end), passed, detail,
+    seconds_awarded: award, created_at: iso(end), passed, detail, duration_s: null,
   }
   if (end > b.now) return 0
   b.pending.logs.push(log)
@@ -279,7 +279,7 @@ function child(ids: DemoIds, b: Builder, key: 'maya' | 'theo', settings: JsonObj
     id: ids[key], owner_id: ids.parent, nickname: key === 'maya' ? 'Maya' : 'Theo', avatar: key === 'maya' ? 'teal' : 'gold',
     settings, schedule, word_list: key === 'maya' ? [...MAYA_WORDS] : [], videos: (key === 'maya' ? DEMO_VIDEOS : THEO_VIDEOS).map((v) => ({ ...v })),
     balance_seconds: 0, earned_date: null, earned_seconds: 0, stars: 0, quests_done: 0, locked: false, locked_until: null,
-    created_at: created, updated_at: created,
+    created_at: created, updated_at: created, played_date: null, played_seconds: 0, rolled_date: null,
   }
 }
 
@@ -383,6 +383,8 @@ export function createSeed(now: number, tz: string): DemoDoc {
       activity_events: events,
       rate_events: [],
       ai_usage: [],
+      family_members: [],
+      invite_codes: [],
     },
   }
 }

@@ -1,7 +1,8 @@
 /** Grown-up read models: today_overview, activity_feed, weekly_summary, child_insights (same arithmetic as SQL). */
-import { expireMyRequests, familyTz, finishExpiredPause, profileTz, requireGrownup, type Ctx } from './access'
+import { assertChildAccess, childRole, familyTz, finishExpiredPause, profileTz, requireGrownup, visibleChildIds, type Ctx } from './access'
 import * as arg from './args'
-import { SUBJECTS } from './rules'
+import { expireMyRequests, rollDay } from './lifecycle'
+import { SERVER_FEATURES, SUBJECTS } from './rules'
 import { addDays, dayStart, isoDow, isoTs, localDate, mondayOf, MS_PER_MINUTE, MS_PER_SECOND, type DateStr } from './time'
 import { raise, type ActivityRow, type ChildRecord, type Json, type JsonObject, type QuestLogRow } from './types'
 import { activityJson, familyToday, newestFirst, playState, requestJson, streakDays, within } from './views'
@@ -16,16 +17,18 @@ const givenSeconds = (events: readonly ActivityRow[]) =>
 const playedSeconds = (events: readonly ActivityRow[]) =>
   events.filter((e) => e.kind === 'play').reduce((s, e) => s + num(e.data.seconds), 0)
 
-function childStatus(ctx: Ctx, c: ChildRecord): { status: string; detail: JsonObject; lastSeen: string | null } {
+function childStatus(ctx: Ctx, c: ChildRecord, block: string): { status: string; detail: JsonObject; lastSeen: string | null } {
   const t = ctx.doc.tables
   const lastSeen = t.devices.filter((d) => d.child_id === c.id).map((d) => d.last_seen).sort().pop() ?? null
   const playing = t.activity_events
-    .filter((e) => e.child_id === c.id && e.kind === 'play' && e.ended_at !== null && Date.parse(e.ended_at) > ctx.now - 90 * MS_PER_SECOND)
+    .filter((e) => e.child_id === c.id && e.kind === 'play' && e.ended_at !== null && Date.parse(e.ended_at) > ctx.now - 90 * MS_PER_SECOND
+      && e.data.late !== true)
     .sort((a, b) => (b.ended_at as string).localeCompare(a.ended_at as string))[0]
   const practising = t.quest_tokens
     .filter((q) => q.child_id === c.id && q.result === null && Date.parse(q.started_at) > ctx.now - 15 * MS_PER_MINUTE && Date.parse(q.expires_at) > ctx.now)
     .sort((a, b) => b.started_at.localeCompare(a.started_at))[0]
-  if (playing) return { status: 'playing', detail: { title: playing.data.title ?? null }, lastSeen }
+  // "Playing" needs play right now: a late batch or a blocked play state never counts.
+  if (playing && block === 'ok') return { status: 'playing', detail: { title: playing.data.title ?? null }, lastSeen }
   if (practising) return { status: 'practising', detail: { subject: practising.subject }, lastSeen }
   if (lastSeen !== null && Date.parse(lastSeen) > ctx.now - 10 * MS_PER_MINUTE) return { status: 'online', detail: {}, lastSeen }
   return { status: lastSeen !== null ? 'offline' : 'no_device', detail: {}, lastSeen }
@@ -38,7 +41,8 @@ function childToday(ctx: Ctx, c: ChildRecord): JsonObject {
   const t = ctx.doc.tables
   const logs = within(t.quest_log.filter((q) => q.child_id === c.id), (q) => q.created_at, a, b)
   const events = within(t.activity_events.filter((e) => e.child_id === c.id), (e) => e.at, a, b)
-  const { status, detail, lastSeen } = childStatus(ctx, c)
+  const state = playState(ctx, c.id)
+  const { status, detail, lastSeen } = childStatus(ctx, c, state.block)
   const pending = t.time_requests.find((r) => r.child_id === c.id && r.status === 'pending')
   const recent = t.activity_events.filter((e) => e.child_id === c.id).sort(newestFirst).slice(0, 3)
   return {
@@ -54,7 +58,7 @@ function childToday(ctx: Ctx, c: ChildRecord): JsonObject {
     played_today_seconds: playedSeconds(events),
     bonus_today_seconds: givenSeconds(events),
     status, status_detail: detail, last_seen: lastSeen === null ? null : isoTs(Date.parse(lastSeen)),
-    play_state: playState(ctx, c.id) as unknown as Json,
+    play_state: state as unknown as Json,
     pending_request: pending ? requestJson(pending) : null,
     streak_days: streakDays(ctx, c.id, today),
     recent: recent.map((e) => activityJson(ctx, e, c.nickname)),
@@ -63,12 +67,17 @@ function childToday(ctx: Ctx, c: ChildRecord): JsonObject {
 
 const byCreated = (a: ChildRecord, b: ChildRecord) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
 
+/** Every child the grown-up may see; each row says the caller's `role` and the server's `features`. */
 export function todayOverview(ctx: Ctx): Json {
   const uid = requireGrownup(ctx)
   expireMyRequests(ctx, uid)
-  const mine = ctx.doc.tables.children.filter((c) => c.owner_id === uid)
-  for (const c of mine) finishExpiredPause(ctx, c.id)
-  return mine.sort(byCreated).map((c) => childToday(ctx, c))
+  const visible = new Set(visibleChildIds(ctx, uid))
+  const mine = ctx.doc.tables.children.filter((c) => visible.has(c.id))
+  for (const c of mine) {
+    finishExpiredPause(ctx, c.id)
+    rollDay(ctx, c.id)
+  }
+  return mine.sort(byCreated).map((c) => ({ ...childToday(ctx, c), role: childRole(ctx, uid, c.id), features: [...SERVER_FEATURES] }))
 }
 
 export function activityFeed(ctx: Ctx, args: arg.Args): Json {
@@ -76,11 +85,14 @@ export function activityFeed(ctx: Ctx, args: arg.Args): Json {
   const childId = arg.uuid(args, 'p_child')
   const dayArg = arg.date(args, 'p_day')
   const t = ctx.doc.tables
-  if (childId !== null && !t.children.some((c) => c.id === childId && c.owner_id === uid)) raise('not_owner')
-  const tz = profileTz(ctx, uid)
+  if (childId !== null) assertChildAccess(ctx, uid, childId, 'requests')
+  // With a child the day is that child's family's; across all children it is the caller's own time zone.
+  const tz = childId !== null ? familyTz(ctx, childId) : profileTz(ctx, uid)
   const day = dayArg ?? localDate(ctx.now, tz)
   expireMyRequests(ctx, uid)
-  const names = new Map(t.children.filter((c) => c.owner_id === uid && (childId === null || c.id === childId)).map((c) => [c.id, c.nickname]))
+  if (day < '2000-01-01' || day > '2100-12-31') return []
+  const visible = new Set(visibleChildIds(ctx, uid))
+  const names = new Map(t.children.filter((c) => visible.has(c.id) && (childId === null || c.id === childId)).map((c) => [c.id, c.nickname]))
   return within(t.activity_events.filter((e) => names.has(e.child_id)), (e) => e.at, dayStart(tz, day), dayStart(tz, addDays(day, 1)))
     .sort(newestFirst)
     .slice(0, 300)
@@ -124,8 +136,9 @@ export function skillRows(logs: readonly QuestLogRow[]): JsonObject[] {
     .map(([skill, s]) => ({ skill, correct: s.correct, total: s.total }))
 }
 
+/** weekly_summary and child_insights are for the owner and full members (a requests-only member reads Today and Activity). */
 function ownedOrRaise(ctx: Ctx, uid: string, childId: string | null): string {
-  if (!ctx.doc.tables.children.some((c) => c.id === childId && c.owner_id === uid)) raise('not_owner')
+  assertChildAccess(ctx, uid, childId, 'full')
   return childId as string
 }
 

@@ -65,3 +65,11 @@ export function interval(args: Args, key: string): number | null {
   if (parts.length === 0) return syntax('interval', v)
   return parts.reduce((sum, m) => sum + Number(m[1]) * UNIT_MS[m[2]], 0)
 }
+
+/** A timestamptz argument (ISO 8601 or Postgres' own output) as epoch milliseconds. */
+export function timestamp(args: Args, key: string): number | null {
+  const v = args[key]
+  if (v === undefined || v === null) return null
+  const ms = typeof v === 'string' ? Date.parse(v) : Number.NaN
+  return Number.isNaN(ms) ? syntax('timestamp with time zone', v) : ms
+}

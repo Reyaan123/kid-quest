@@ -393,7 +393,7 @@ describe('bonus, overview and summaries (07_family sections 13-16)', () => {
       t.time_requests = t.time_requests.filter((r) => r.child_id !== m)
       let id = 1000
       const log = (subject: string, correct: number, secs: number, passed: boolean, detail: ReturnType<typeof det> | null, created: string) =>
-        t.quest_log.push({ id: ++id, child_id: m, lesson_id: null, subject, correct, total: 5, seconds_awarded: secs, created_at: created, passed, detail })
+        t.quest_log.push({ id: ++id, child_id: m, lesson_id: null, subject, correct, total: 5, seconds_awarded: secs, created_at: created, passed, detail, duration_s: null })
       log('math', 5, 600, true, [...det(3, 3, 'math.add10'), ...det(2, 2, 'math.sub100r')], at('2026-11-23', '10:00'))
       log('spelling', 4, 600, true, det(5, 4, 'words.spell'), at('2026-11-23', '23:30'))
       log('math', 2, 0, false, [...det(3, 0, 'math.sub100r'), ...det(2, 2, 'math.add10')], at('2026-11-24', '00:30'))
@@ -412,7 +412,7 @@ describe('bonus, overview and summaries (07_family sections 13-16)', () => {
       ev(at('2026-11-26', '12:00'), 'decision', { approved: true, minutes_granted: 5, minutes_requested: 10 })
       ev(at('2026-11-27', '12:00'), 'decision', { approved: false, minutes_granted: 0, minutes_requested: 5 })
       const req = (minutes: number, status: 'approved' | 'denied' | 'expired', created: string) =>
-        t.time_requests.push({ id: `r${++id}`, child_id: m, minutes, reason: 'weekend', status, granted_minutes: null, created_at: created, expires_at: created, decided_at: null, decided_by: null })
+        t.time_requests.push({ id: `r${++id}`, child_id: m, minutes, reason: 'weekend', status, granted_minutes: null, created_at: created, expires_at: created, decided_at: null, decided_by: null, note: null })
       req(10, 'approved', at('2026-11-26', '11:55'))
       req(5, 'denied', at('2026-11-27', '11:55'))
       req(5, 'expired', at('2026-11-28', '11:55'))

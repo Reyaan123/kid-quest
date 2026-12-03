@@ -2,7 +2,7 @@
  * Pure ports of the database rules (supabase/migrations/*.sql): validators behind the CHECK constraints,
  * play_state_at, streak_days_at and the rules-audit diff. Same inputs, same answers.
  */
-import { addDays, hhmmToSec, instantOf, isoDow, isoTs, localParts, type DateStr } from './time'
+import { addDays, dayStart, hhmmToSec, instantOf, isoDow, isoTs, localParts, type DateStr } from './time'
 import type { ChildRecord, Json, JsonObject } from './types'
 
 export const SUBJECTS = ['math', 'spelling', 'reading', 'patterns'] as const
@@ -33,15 +33,27 @@ function settingInRange(s: Record<string, unknown>, key: string, lo: number, hi:
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 9999 && v >= lo && v <= hi
 }
 
+/** `valid_auto_answer`: exactly {mode: deny|give, upTo: 5|10|15, ifPassedToday: boolean}. */
+export function validAutoAnswer(a: unknown): boolean {
+  return isObject(a) && onlyKeys(a, ['mode', 'upTo', 'ifPassedToday'])
+    && (a.mode === 'deny' || a.mode === 'give') && (a.upTo === 5 || a.upTo === 10 || a.upTo === 15)
+    && typeof a.ifPassedToday === 'boolean'
+}
+
 export function validSettings(s: unknown): boolean {
   if (!isObject(s)) return false
   const ranges = settingInRange(s, 'minutesPerQuest', 1, 60) && settingInRange(s, 'dailyMaxMinutes', 5, 300)
     && settingInRange(s, 'questionsPerQuest', 3, 10) && settingInRange(s, 'passMark', 1, 10) && settingInRange(s, 'difficulty', 1, 3)
   if (!ranges) return false
-  if (!('subjects' in s)) return true
-  const subjects = s.subjects
-  return Array.isArray(subjects) && subjects.length >= 1 && subjects.length <= 4
-    && subjects.every((x) => typeof x === 'string' && (SUBJECTS as readonly string[]).includes(x)) && distinct(subjects)
+  if ('subjects' in s) {
+    const subjects = s.subjects
+    if (!(Array.isArray(subjects) && subjects.length >= 1 && subjects.length <= 4
+      && subjects.every((x) => typeof x === 'string' && (SUBJECTS as readonly string[]).includes(x)) && distinct(subjects))) return false
+  }
+  if ('autoAnswer' in s && !validAutoAnswer(s.autoAnswer)) return false
+  if ('dailyPlayMaxMinutes' in s && !settingInRange(s, 'dailyPlayMaxMinutes', 15, 300)) return false
+  if ('carryOverMaxMinutes' in s && !settingInRange(s, 'carryOverMaxMinutes', 0, 120)) return false
+  return true
 }
 
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][05]$/
@@ -54,9 +66,35 @@ function validDayWindow(w: unknown): boolean {
   return from < until && until <= bed && bed >= hhmmToSec('18:00') && bed <= hhmmToSec('23:30')
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const MS_PER_DAY_N = 86_400_000
+
+/** `valid_overrides`: up to 10 {from, to, type:'free'} ranges of real YYYY-MM-DD dates, from <= to, at most 121 days. */
+export function validOverrides(o: unknown): boolean {
+  if (!Array.isArray(o) || o.length > 10) return false
+  return o.every((e) => {
+    if (!isObject(e) || !onlyKeys(e, ['from', 'to', 'type']) || e.type !== 'free') return false
+    if (typeof e.from !== 'string' || typeof e.to !== 'string' || !ISO_DATE.test(e.from) || !ISO_DATE.test(e.to)) return false
+    const [d1, d2] = [Date.parse(`${e.from}T00:00:00Z`), Date.parse(`${e.to}T00:00:00Z`)]
+    if (Number.isNaN(d1) || Number.isNaN(d2)) return false
+    if (new Date(d1).toISOString().slice(0, 10) !== e.from || new Date(d2).toISOString().slice(0, 10) !== e.to) return false
+    return d1 >= Date.parse('2020-01-01T00:00:00Z') && d2 <= Date.parse('2100-12-31T00:00:00Z') && d2 >= d1 && (d2 - d1) / MS_PER_DAY_N <= 120
+  })
+}
+
+/** `schedule_overridden(schedule, date)`: inside one of the holiday ranges (a free, non-school day). */
+export function scheduleOverridden(schedule: JsonObject, date: DateStr): boolean {
+  const o = schedule.overrides
+  return Array.isArray(o) && o.some((e) => {
+    const r = e as JsonObject
+    return typeof r.from === 'string' && typeof r.to === 'string' && date >= r.from && date <= r.to
+  })
+}
+
 export function validSchedule(s: unknown): boolean {
-  if (!isObject(s) || byteLength(s) > 600) return false
-  if (!onlyKeys(s, ['v', 'enabled', 'schoolDays', 'school', 'free', 'wake'])) return false
+  if (!isObject(s) || byteLength(s) > 1200) return false
+  if (!onlyKeys(s, ['v', 'enabled', 'schoolDays', 'school', 'free', 'wake', 'overrides'])) return false
+  if ('overrides' in s && !validOverrides(s.overrides)) return false
   if (s.v !== 1 || typeof s.enabled !== 'boolean') return false
   const days = s.schoolDays
   if (!Array.isArray(days) || days.length > 7) return false
@@ -66,9 +104,12 @@ export function validSchedule(s: unknown): boolean {
   return wake >= hhmmToSec('05:00') && wake <= hhmmToSec('09:30')
 }
 
+/** One or two words of letters (with ' and - inside), 2..30 characters, capitals kept, distinct ignoring case. */
 export function validWordList(w: unknown): boolean {
   return Array.isArray(w) && w.length <= 30
-    && w.every((e) => typeof e === 'string' && /^[a-z][a-z'-]{1,19}$/.test(e)) && distinct(w)
+    && w.every((e) => typeof e === 'string' && /^[A-Za-z][A-Za-z' -]{0,28}[A-Za-z]$/.test(e)
+      && !/ [ '-]|[ '-] /.test(e) && e.split(' ').length <= 2)
+    && distinct(w.map((e) => String(e).toLowerCase()))
 }
 
 export function validVideos(vs: unknown): boolean {
@@ -106,7 +147,7 @@ export const validDisplayName = (n: unknown): n is string => typeof n === 'strin
 // play_state_at
 // ---------------------------------------------------------------------------
 
-export type PlayBlock = 'ok' | 'bedtime' | 'paused' | 'before_window' | 'after_window' | 'empty'
+export type PlayBlock = 'ok' | 'bedtime' | 'paused' | 'before_window' | 'after_window' | 'play_cap' | 'empty'
 
 export interface PlayStateJson {
   readonly can_play: boolean
@@ -123,11 +164,12 @@ interface DayWindow {
 
 function windowFor(schedule: JsonObject, date: DateStr): DayWindow {
   const days = Array.isArray(schedule.schoolDays) ? (schedule.schoolDays as Json[]) : []
-  const key = days.includes(isoDow(date)) ? 'school' : 'free'
+  const key = days.includes(isoDow(date)) && !scheduleOverridden(schedule, date) ? 'school' : 'free'
   return schedule[key] as unknown as DayWindow
 }
 
 export type PlayStateChild = Pick<ChildRecord, 'schedule' | 'locked' | 'locked_until' | 'balance_seconds'>
+  & Partial<Pick<ChildRecord, 'settings' | 'played_date' | 'played_seconds'>>
 
 /** `play_state_at(child, at)` in the family zone `tz`. */
 export function playStateAt(child: PlayStateChild, tz: string, at: number): PlayStateJson {
@@ -161,6 +203,13 @@ export function playStateAt(child: PlayStateChild, tz: string, at: number): Play
       until = instantOf(tomorrow, hhmmToSec(windowFor(sched, tomorrow).playFrom), tz)
     }
   }
+  // Daily play cap: seconds played on the family-local day of `at` reached settings.dailyPlayMaxMinutes.
+  const cap = child.settings?.dailyPlayMaxMinutes
+  if (block === 'ok' && typeof cap === 'number'
+    && (child.played_date === local.date ? child.played_seconds ?? 0 : 0) >= cap * 60) {
+    block = 'play_cap'
+    until = dayStart(tz, addDays(local.date, 1))
+  }
   if (block === 'ok' && child.balance_seconds === 0) {
     block = 'empty'
     until = null
@@ -178,14 +227,16 @@ const STREAK_LOOKBACK_DAYS = 400
  * Consecutive school days with a passed set ending at `day` or the day before. `passedDays` are the
  * family-local dates of passed sets; `schoolDays` the schedule's ISO weekdays (empty = every day).
  */
-export function streakDaysAt(passedDays: ReadonlySet<DateStr>, schoolDays: readonly number[], day: DateStr): number {
+export function streakDaysAt(
+  passedDays: ReadonlySet<DateStr>, schoolDays: readonly number[], day: DateStr, isHoliday: (d: DateStr) => boolean = () => false,
+): number {
   let n = 0
   let d = day
   for (let i = 0; i <= STREAK_LOOKBACK_DAYS; i++) {
     if (passedDays.has(d)) {
       n += 1
     } else {
-      const school = schoolDays.length === 0 || schoolDays.includes(isoDow(d))
+      const school = (schoolDays.length === 0 || schoolDays.includes(isoDow(d))) && !isHoliday(d)
       if (school && d !== day) break
     }
     d = addDays(d, -1)
@@ -240,3 +291,9 @@ export function rulesChangePayload(oldSettings: JsonObject, newSettings: JsonObj
     if (byteLength(candidate) <= RULES_PAYLOAD_LIMIT || n <= 1) return candidate
   }
 }
+
+/** `feature_list()`: what this server supports (docs/overhaul/BACKEND-TODO.md). Keep in step with the migration. */
+export const SERVER_FEATURES = [
+  'auto_answer', 'jar_adjust', 'late_play', 'word_case', 'word_multiword', 'request_note', 'family_members', 'rename_device',
+  'practice_duration', 'play_cap', 'carry_over', 'holidays', 'export_family', 'setup_event',
+] as const

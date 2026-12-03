@@ -81,7 +81,7 @@ describe('from(): writes with grants, checks and triggers', () => {
     expect((await h.parent.from('children').update({ locked: true }).eq('id', h.ids.maya)).error?.code).toBe('42501')
     const badSchedule = { ...h.doc().tables.children[0].schedule, wake: '04:00' }
     expect((await h.parent.from('children').update({ schedule: badSchedule }).eq('id', h.ids.maya)).error?.code).toBe('23514')
-    expect((await h.parent.from('children').update({ word_list: ['Bad Word'] }).eq('id', h.ids.maya)).error?.code).toBe('23514')
+    expect((await h.parent.from('children').update({ word_list: ['Bad Word!'] }).eq('id', h.ids.maya)).error?.code).toBe('23514')
     const asKid = await h.kid.from('children').update({ nickname: 'Hacker' }).eq('id', h.ids.maya).select()
     expect(asKid.data).toEqual([])
     expect(h.doc().tables.children[0].nickname).toBe('Maya')

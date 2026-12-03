@@ -2,7 +2,7 @@
 
 The exact client contract for `src/shared/api/parentApi.ts`, `src/shared/api/kidApi.ts` and the demo adapter (`src/shared/demo/*`). Everything here is implemented by `supabase/migrations/20261203000000_family.sql` (on top of the init and hardening migrations) and proven by `supabase/tests/07_family.sql`. Behaviour comes from `docs/overhaul/PRODUCT.md` section 12; where this document and PRODUCT.md differ, this document is what the database actually does (differences are listed in section 11).
 
-Contents: 1 conventions, 2 who can do what, 3 tables the client reads, 4 kid RPCs, 5 parent RPCs, 6 realtime, 7 play state and day rules, 8 data shapes, 9 error codes, 10 edge function, 11 deviations and client duties, 12 demo adapter checklist, 13 local development.
+Contents: 1 conventions, 2 who can do what, 3 tables the client reads, 4 kid RPCs, 5 parent RPCs, 6 realtime, 7 play state and day rules, 8 data shapes, 9 error codes, 10 edge function, 11 deviations and client duties, 12 demo adapter checklist, 13 local development, **14 family layer 2** (`supabase/migrations/20261205000000_family2.sql`, pgTAP `09_family2.sql`: auto-answer, take time back, late play, request notes, a second grown-up, device names, play cap, carry-over, holidays, export, feature list). Section 14 supersedes the older sections where they differ (`decide_request` and `spend_time` gained a parameter, `play_state.block` gained `play_cap`, grown-up RPCs accept invited members).
 
 ---
 
@@ -182,7 +182,7 @@ Practice is allowed in every block except bedtime (before/after window, paused a
 - `streak_days` includes this set when it passed.
 - Errors: `invalid_quest` (not this device's token), `quest_expired`, `too_fast` (finished faster than 3 s per question), `invalid_input`, `rate_limited` (30 sets/hour).
 
-### 4.4 `spend_time(p_seconds int, p_batch uuid, p_kind text default null, p_ref text default null) -> int`
+### 4.4 `spend_time(p_seconds int, p_batch uuid, p_kind text default null, p_ref text default null, p_at timestamptz default null) -> int`  (`p_at`: see 14.3)
 
 Returns the new balance in seconds. Send a batch about every 30 s while a video plays or a game is active, and on pause/exit. `p_batch` is a client-generated uuid; a repeated one is ignored (the current balance comes back). At most 120 seconds are taken per call; the jar floors at 0. `p_batch` null is `invalid_input`.
 
@@ -305,7 +305,7 @@ Returns a JSON **array** of events for one child (or all own children when `p_ch
 
 `subjects` always lists the four subjects in the order `math, spelling, reading, patterns`, each with exactly four weeks, **oldest first, current week last** (family-local Monday starts). `skills`: skills with at least 4 answers in the last 28 family-local days (today and the 27 days before), weakest first.
 
-### 5.6 `decide_request(p_id uuid, p_approve boolean, p_minutes int default null) -> json`
+### 5.6 `decide_request(p_id uuid, p_approve boolean, p_minutes int default null, p_note text default null) -> json`  (`p_note`: see 14.5)
 
 Returns `{"status": "approved", "granted_minutes": 10, "balance_seconds": 600}` or `{"status": "denied", "granted_minutes": null, "balance_seconds": 100}`.
 
@@ -468,7 +468,8 @@ All are raised as `P0001` with `message = code` unless noted.
 | Code | Raised by | Meaning / what to show |
 |---|---|---|
 | `not_owner` | every grown-up RPC (`set_pause`, `add_bonus`, `activity_feed`, `weekly_summary`, `child_insights`, `list_requests`, `today_overview`, `decide_request`) when the caller is a device or anonymous session, or the child is not yours | "You don't have access to that." (`decide_request` on someone else's request is `not_found` instead.) |
-| `not_paired` | every device RPC | This device isn't linked (unlink handling: show the link screen). Also what a grown-up gets from a device RPC. |
+| `not_paired` | every device RPC | This device isn't linked: a signed-in user with **no `devices` row** (unlink handling: show the link screen). Also what a grown-up gets from a device RPC. A request with **no signed-in user at all** is now `auth` (below), so a lost session can never be mistaken for an unlinked device. |
+| `auth` | `device_child()`, so `kid_state`, `start_quest`, `award_quest`, `spend_time`, `request_time`, `cancel_request`, `unpair_self` | The request reached the database with no user (`auth.uid()` is null). Refresh the session; relink only if the refresh is definitely rejected. (A request carrying only the anon key never gets this far: the `anon` role cannot execute these functions and PostgREST answers `42501`.) Grown-up RPCs keep `not_owner` for the same case. `backend.ts` maps the exact message `auth` to `code: 'auth'`. |
 | `invalid_input` | most RPCs | Bad argument (minutes/reason not in the allowed set, week start not a Monday, bonus out of range, bad pause mode, award detail mismatch, ...) |
 | `bedtime` | `start_quest` | The schedule says it is bedtime. Show the bedtime screen. |
 | `subject_off` | `start_quest` | That subject is switched off by the parent. Refresh rules. |
@@ -482,7 +483,10 @@ All are raised as `P0001` with `message = code` unless noted.
 | `too_many_children` | insert into `children` | An owner may have 12 children. "You've reached the limit of 12 children." |
 | `too_many_classes` | insert into `classes` | A teacher may have 20 classes. |
 | `too_many_devices` | `pair_device`, device (re)assignment | A child may have 6 linked devices. "Unlink a device first." |
-| `try_again` | `create_pairing_code` | Unchanged. |
+| `try_again` | `create_pairing_code`, `create_invite` | Unchanged. |
+| `too_many_invites` | `create_invite` | An owner may have 5 live invite codes. |
+| `too_many_members` | `accept_invite` | A family may have 5 invited grown-ups. |
+| `too_many_families` | `accept_invite` | A grown-up may belong to 3 other families. |
 | `device_accounts_cannot_upgrade` | auth sign-up on a device session | Unchanged. |
 
 Non-`P0001` database errors you can meet: `42501` permission denied (a forbidden column write or a function a role may not call), `23514` check violation (invalid `schedule`, `word_list`, `settings`, `videos`), `23505` unique violation.
@@ -543,7 +547,83 @@ The demo must behave exactly like the database. Implement with `src/logic/**` pu
 
 ## 13. Local development and testing
 
-- `npx supabase start` (Docker), `npx supabase db reset` (applies every migration), `npx supabase test db` (all pgTAP files; `07_family.sql` is this contract's test, 336 assertions; `08_hardening2.sql` covers the round-2 hardening, 67 assertions; 629 across all files). The local auth rate limits for anonymous sign-ins and sign-ups are raised to 300 per hour in `supabase/config.jsonc` (local only, applied on `supabase stop` / `start`), so end-to-end runs that create one anonymous device per run do not hit the limit.
+- `npx supabase start` (Docker), `npx supabase db reset` (applies every migration), `npx supabase test db` (all pgTAP files; `07_family.sql` is this contract's test, 336 assertions; `08_hardening2.sql` covers the round-2 hardening, 67 assertions; `09_family2.sql` covers section 14, 266 assertions; 895 across all files). The local auth rate limits for anonymous sign-ins and sign-ups are raised in `supabase/config.jsonc` (anonymous sign-ins to 1000 per hour, sign-ups to 100 per 5 minutes; local only, applied on `supabase stop` / `start`; never `supabase config push` that file to the hosted project), so end-to-end runs that create one anonymous device per run do not hit the limit.
 - Edge functions are served by the local stack at `http://127.0.0.1:54321/functions/v1/<name>`; a **new** function directory needs `supabase stop` then `start` before it is served.
 - Manual poking: sign up a throwaway parent with `supabase.auth.signUp`, insert a child, call `create_pairing_code`, then sign a second client in with `signInAnonymously()` and `pair_device`. The same flow, as a script, is what the backend track used for the smoke test (parent + device + both realtime channels).
 - Tests can steer local time without a fake clock: the schedule logic reads the family time zone, so a test sets `profiles.timezone` to a whole-hour `Etc/GMT±n` zone in which "now" is the wanted local hour, and `play_state_at(child, instant)` (an internal function for tests and tools, not callable by clients) evaluates fixed instants.
+
+---
+
+## 14. Family layer 2
+
+Everything here is in `20261205000000_family2.sql` and `supabase/tests/09_family2.sql`; the demo adapter mirrors it (`src/shared/demo/lifecycle.ts`, `rpcFamily.ts`, ..., tests in `family2.test.ts`).
+
+### 14.1 Feature detection
+
+- `server_features() -> json` (any signed-in session, grown-up or device; the signed-out role is refused): `["auto_answer","jar_adjust","late_play","word_case","word_multiword","request_note","family_members","rename_device","practice_duration","play_cap","carry_over","holidays","export_family","setup_event"]`.
+- The same array is `features` on **every `today_overview()` row** and on `kid_state()` (top level). A client checks `features.includes('jar_adjust')` etc.; an old server simply lacks the key.
+- Every `today_overview()` row also has `role`: `owner | full | requests` (the caller's role for that child; see 14.7).
+
+### 14.2 "If I don't answer" (`auto_answer`)
+
+`children.settings.autoAnswer = {"mode": "deny"|"give", "upTo": 5|10|15, "ifPassedToday": boolean}` (all three keys, nothing else; `valid_settings` rejects anything else with `23514`). Off = the key is absent.
+
+Lazy, at the moment any RPC touches the child (`kid_state`, `request_time`, `decide_request`, `list_requests`, `today_overview`, `activity_feed`), each pending request whose `expires_at` has passed is settled **as of `expires_at`**:
+
+- no rule: `expired`, as before;
+- `give` and (`ifPassedToday` is false, or a set was passed on the family-local day of `expires_at`, at or before `expires_at`): `approved`, `granted_minutes = least(asked, upTo)`, jar `+= that` (24 h cap; the event records the minutes that really fit), `decided_at = expires_at`, `decided_by = null`;
+- otherwise (`deny`, or `give` without a pass): `denied`, `decided_at = expires_at`, `decided_by = null`.
+
+A `decision` event is logged with `actor = 'system'`, `actor_id = null`, `at = expires_at` and `data = {request_id, approved, minutes_requested, minutes_granted, auto: true}`. Cancelled and unexpired requests are never touched. `decide_request` on a request that auto-answered is `not_pending` with `details` = `approved` or `denied`. The kid app's 60 s `kid_state` poll means the rule fires at most a minute late. Activity copy for the parent app: "Answered for you: gave 10 minutes" when `data.auto` is true.
+
+### 14.3 Take minutes back, late play
+
+`adjust_jar(p_child uuid, p_minutes int, p_reason text default null) -> int` (owner or full member; `not_owner` otherwise, including requests-only members and devices). `p_minutes` -120..-1 (`invalid_input`), `p_reason` in `null | 'undo' | 'consequence' | 'mistake'`. Floors the jar at 0, returns the new balance (seconds), logs an `adjust` event (`actor parent`, `data {minutes: -10, reason}`; `minutes` is what was really taken, `reason` omitted when null; nothing is logged when nothing was taken). `earned_seconds` is untouched, so the daily earning cap is unaffected. The "given today" totals are not reduced by a take-back.
+
+`spend_time(..., p_at timestamptz default null)`: `p_at` is the real end of the batch, clamped to `now() - 10 min .. now()` (null = now). The time is **always** taken from the jar. When the play state at that moment (before this batch is counted) is not `ok`/`empty`, the play event is created with `data.late = true`: late batches merge only with other late batches, never extend an ordinary session, and never make Today say "playing". They still count in `played_today_seconds`. A pause is judged as it stands now (the database does not keep when it began). `today_overview().status` is `playing` only when `play_state.block = 'ok'` and a non-late play event ended within 90 s. Kid-side duty: see BACKEND-TODO item 3.
+
+### 14.4 Word lists
+
+`children.word_list`: up to 30 entries, each one or two words (one space at most) of letters with `'` and `-` inside, 2..30 characters, starting and ending with a letter, capitals kept, distinct ignoring case. Every list the old rule accepted is still valid.
+
+### 14.5 Answering with intent
+
+`decide_request(..., p_note text default null)`: `p_note` in `null | 'do_a_set' | 'dinner' | 'homework' | 'bedtime_soon'` (`invalid_input` otherwise), for approvals and denials. Stored on `time_requests.note`; `request_json` (so `kid_state.pending_request` / `last_request`, `today_overview.pending_request`, `list_requests`) has `note` (null until answered); the `decision` event has `data.note` when set. Owner and members of either role may answer.
+
+### 14.6 Smaller items
+
+- **Setup**: the first `rules` event of a child under one hour old has `data.setup = true`.
+- **Device names**: `rename_device(p_user uuid, p_label text) -> void` (owner or full member; label trimmed to 40, empty is `invalid_input`; unknown device or not yours is `not_owner`).
+- **Practice duration**: `quest_log.duration_s` and `data.duration_s` on the `practice` event: seconds from `start_quest` to `award_quest` (0..86400).
+- **Daily play cap**: `settings.dailyPlayMaxMinutes` (15..300). Every `spend_time` second counts (`children.played_seconds` for `played_date`, family-local). At the cap `play_state.block = 'play_cap'` (`can_play false`, `can_practice true`, `until` = next family-local midnight); it ranks after the windows and before `empty`, and `request_time` answers `not_now`. Bonuses and grants do not lift it; the parent raises the cap.
+- **Carry-over**: `settings.carryOverMaxMinutes` (0..120). On the first RPC of a new family-local day (`kid_state`, `spend_time`, `award_quest`, any grown-up jar change, `today_overview`) the jar is trimmed to it and an `adjust` event (`actor system`, `data {minutes: -40, reason: 'carry_over'}`) logs what fell away. A request that lapsed yesterday and is settled today is trimmed with the day change.
+- **Holidays**: `schedule.overrides = [{from, to, type: 'free'}]` (up to 10, `YYYY-MM-DD`, `from <= to`, at most 121 days, 2020..2100). Those days use the `free` window and count as non-school days for `play_state` and for the streak. The schedule size cap is now 1200 bytes.
+- **Export**: `export_family() -> json` (grown-up; the document covers the caller's own children only; a member gets an empty one). `{format: 'minute-jar-export', version: 1, exported_at, truncated: {quest_log, activity, requests}, profile, children, devices, quest_log (newest 5000, with detail), requests (2000), activity (10000), members}`. Three calls a minute (`rate_limited`). No invite codes, no pairing codes, no device user ids.
+
+### 14.7 A second grown-up
+
+Tables `family_members(owner_id, member_id, role, created_at)` and `invite_codes(code, owner_id, role, created_at, expires_at)` are RPC-only (no client privileges). Roles: **`full`** and **`requests`**.
+
+| Capability | Owner | `full` member | `requests` member |
+|---|---|---|---|
+| Read children rows, Today, Activity, requests, devices | yes | yes | yes |
+| Read `quest_log` rows, `weekly_summary`, `child_insights` | yes | yes | no (`not_owner`, 0 rows) |
+| `decide_request`, `set_pause`, `add_bonus` | yes | yes | yes |
+| `adjust_jar`, `create_pairing_code`, `rename_device`, edit rules / schedule / words / videos, unlink a device | yes | yes | no |
+| Add or delete a child, `create_invite`, `remove_member`, `export_family` of the family, `join_class` | yes | no | no |
+
+Notes: a requests-only member can add up to 120 minutes per `add_bonus` call and lift a pause; that is the stated design. Children created by a member are not possible (insert is owner-only), and `owner_id` cannot change. A grown-up who also owns children sees both sets in `today_overview` (each row says its `role`).
+
+- `create_invite(p_role text default 'full') -> {code, role, expires_at}`: owners only; 8 characters, 24 hours, single use; at most 5 live codes (`too_many_invites`). `p_role` not `full`/`requests`: `invalid_input`.
+- `accept_invite(p_code text) -> {owner_id, owner_name, role} | null`: any grown-up. Bad, expired or used code returns **null** and counts toward the 10-failures-an-hour limit shared with pairing codes (`rate_limited`). Your own code is `invalid_input`; devices and anonymous users get `not_owner`. At most 5 members per family (`too_many_members`) and 3 memberships per grown-up (`too_many_families`). Accepting again changes the role.
+- `list_family() -> {members: [{member_id, display_name, role, created_at}], invites: [{code, role, expires_at}], member_of: [{owner_id, owner_name, role, created_at}]}`: `members` and `invites` are the caller's own family; `member_of` the families they belong to.
+- `remove_member(p_member uuid)`: the owner removes a member. `leave_family(p_owner uuid)`: a member leaves. `revoke_invite(p_code text)`. All three: `not_found` when there is nothing to remove.
+- **Activity names**: every activity item has `actor_name` (the grown-up's display name for parent events, else null) next to `actor_id`; Today's `recent` items too. Show "Grandma gave 10 minutes". A removed account's name is null ("Another grown-up").
+- Time zone: with a child, `activity_feed` uses that child's family's zone (the owner's `profiles.timezone`), so every member sees the same day; across all children it uses the caller's own zone.
+- Realtime: the four realtime tables are now readable by members through the same policies, so a member's app receives the same change signals.
+
+### 14.8 Other behaviour notes
+
+- `set_pause` returns the child row, which now also has `played_date`, `played_seconds`, `rolled_date` (internal counters; ignore them).
+- `activity_feed` returns `[]` for a day outside 2000-01-01..2100-12-31.
+- The `kind` list of activity events gained `adjust`.
