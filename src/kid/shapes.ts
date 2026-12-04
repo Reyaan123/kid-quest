@@ -8,7 +8,7 @@
 import type { ShapeKind, ShapeTone, ShapeToken } from '../logic/types'
 import { shapeName, TONE_WORD } from '../logic/bank/logic'
 
-/** Colour word -> paint. Words outside the content palette (green, orange) keep a matching hue until the bank renames them. */
+/** Colour word -> paint. "green" and "orange" use child-app content colours a 5-year-old names that way, never the Words teal or the minutes orange (child critique N11, N22). */
 const WORD_PAINT: Readonly<Record<string, string>> = {
   blue: 'var(--math)',
   teal: 'var(--play-teal)',
@@ -16,8 +16,8 @@ const WORD_PAINT: Readonly<Record<string, string>> = {
   purple: 'var(--play-purple)',
   gray: 'var(--play-slate)',
   grey: 'var(--play-slate)',
-  green: 'var(--words)',
-  orange: 'var(--jar)',
+  green: 'var(--k-shape-green, #3f8f1f)',
+  orange: 'var(--k-shape-orange, #e8590c)',
   black: 'var(--ink)',
 }
 

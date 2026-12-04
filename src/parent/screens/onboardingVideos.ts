@@ -23,7 +23,7 @@ export function mountStepVideos(host: HTMLElement, session: Session, child: Chil
   const channels = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? 'SciShow Kids')
   const countLine = () => `${chosen.size} picked · ${child.nickname} can only watch these`
   const body =
-    `<p class="pp-onb__help">Short videos for grades ${esc(BAND_NAMES[band])} from channels like ${esc(channels)}. The ones ticked are a good start.</p>` +
+    `<p class="pp-onb__help">Short videos for grades ${esc(BAND_NAMES[band])} from channels like ${esc(channels)}. The checked ones are a good start.</p>` +
     `<p class="section-label pp-onb__count" data-count aria-live="polite">${esc(countLine())}</p>` +
     `<ul class="pp-vgrid" role="list">${offered.map((v) => videoCard(v, chosen.has(v.id))).join('')}</ul>` +
     `<p class="section-footer pp-onb__foot">You can add more, or paste any YouTube link, from ${esc(child.nickname)}’s Videos page later.</p>`

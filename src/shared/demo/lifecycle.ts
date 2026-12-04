@@ -4,6 +4,7 @@
  * `expire_my_requests`).
  */
 import { familyTz, logActivity, nowIso, visibleChildIds, type Ctx } from './access'
+import { storedGranted } from './round2'
 import { MAX_BALANCE_SECONDS, validAutoAnswer } from './rules'
 import { dayStart, isoTs, localDate } from './time'
 import { type JsonObject } from './types'
@@ -22,9 +23,11 @@ export function rollDay(ctx: Ctx, childId: string): void {
   const keep = typeof carry === 'number' ? carry * 60 : null
   const was = c.balance_seconds
   c.rolled_date = today
+  c.rolled_trim_seconds = 0
   c.updated_at = nowIso(ctx)
   if (keep !== null && was > keep) {
     c.balance_seconds = keep
+    c.rolled_trim_seconds = was - keep
     const minutes = Math.round((was - keep) / 60)
     if (minutes >= 1) logActivity(ctx, childId, 'adjust', 'system', null, { minutes: -minutes, reason: 'carry_over' })
   }
@@ -59,10 +62,10 @@ export function resolveExpiredRequests(ctx: Ctx, childId: string): void {
       const was = c.balance_seconds
       c.balance_seconds = Math.min(MAX_BALANCE_SECONDS, was + grant * 60)
       c.updated_at = nowIso(ctx)
-      Object.assign(r, { status: 'approved', granted_minutes: grant, decided_at: isoTs(expiredAt), decided_by: null })
+      const fitted = Math.round((c.balance_seconds - was) / 60)
+      Object.assign(r, { status: 'approved', granted_minutes: storedGranted(fitted, grant), decided_at: isoTs(expiredAt), decided_by: null })
       logActivity(ctx, childId, 'decision', 'system', null, {
-        request_id: r.id, approved: true, minutes_requested: r.minutes,
-        minutes_granted: Math.round((c.balance_seconds - was) / 60), auto: true,
+        request_id: r.id, approved: true, minutes_requested: r.minutes, minutes_granted: fitted, auto: true,
       }, expiredAt)
     } else {
       Object.assign(r, { status: 'denied', granted_minutes: null, decided_at: isoTs(expiredAt), decided_by: null })

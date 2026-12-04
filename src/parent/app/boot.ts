@@ -8,6 +8,7 @@ import { startShell } from './shell'
 import { clearFamilyCache, FamilyStore } from './store'
 import { flushUndo } from './undo'
 import { forgetInvite, pendingInvite } from './invite'
+import { forgetPushOnSignOut } from './push'
 import { markSigningOut } from '../data/net'
 
 
@@ -87,6 +88,8 @@ export async function createSession(root: HTMLElement, user: { id: string; email
       markSigningOut()
       store.stop()
       clearFamilyCache(user.id)
+      // Before the auth session ends: the delete call needs it (coordinator, API.md 15).
+      await forgetPushOnSignOut()
       await api.signOut()
     },
     refreshShell: () => undefined,

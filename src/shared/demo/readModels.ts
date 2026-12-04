@@ -2,6 +2,7 @@
 import { assertChildAccess, childRole, familyTz, finishExpiredPause, profileTz, requireGrownup, visibleChildIds, type Ctx } from './access'
 import * as arg from './args'
 import { expireMyRequests, rollDay } from './lifecycle'
+import { givenMinutes } from './round2'
 import { SERVER_FEATURES, SUBJECTS } from './rules'
 import { addDays, dayStart, isoDow, isoTs, localDate, mondayOf, MS_PER_MINUTE, MS_PER_SECOND, type DateStr } from './time'
 import { raise, type ActivityRow, type ChildRecord, type Json, type JsonObject, type QuestLogRow } from './types'
@@ -9,10 +10,8 @@ import { activityJson, familyToday, newestFirst, playState, requestJson, streakD
 
 const num = (v: Json | undefined) => (typeof v === 'number' ? v : Number(v ?? 0) || 0)
 
-/** Seconds a grown-up gave: bonus minutes plus approved-request minutes. */
-const givenSeconds = (events: readonly ActivityRow[]) =>
-  (events.filter((e) => e.kind === 'bonus').reduce((s, e) => s + num(e.data.minutes), 0)
-    + events.filter((e) => e.kind === 'decision').reduce((s, e) => s + num(e.data.minutes_granted), 0)) * 60
+/** Seconds a grown-up gave: bonus plus approved-request minutes, less undone gifts. */
+const givenSeconds = (events: readonly ActivityRow[]) => givenMinutes(events) * 60
 
 const playedSeconds = (events: readonly ActivityRow[]) =>
   events.filter((e) => e.kind === 'play').reduce((s, e) => s + num(e.data.seconds), 0)
@@ -25,7 +24,7 @@ function childStatus(ctx: Ctx, c: ChildRecord, block: string): { status: string;
       && e.data.late !== true)
     .sort((a, b) => (b.ended_at as string).localeCompare(a.ended_at as string))[0]
   const practising = t.quest_tokens
-    .filter((q) => q.child_id === c.id && q.result === null && Date.parse(q.started_at) > ctx.now - 15 * MS_PER_MINUTE && Date.parse(q.expires_at) > ctx.now)
+    .filter((q) => q.child_id === c.id && q.result === null && q.voided_at === null && Date.parse(q.started_at) > ctx.now - 15 * MS_PER_MINUTE && Date.parse(q.expires_at) > ctx.now)
     .sort((a, b) => b.started_at.localeCompare(a.started_at))[0]
   // "Playing" needs play right now: a late batch or a blocked play state never counts.
   if (playing && block === 'ok') return { status: 'playing', detail: { title: playing.data.title ?? null }, lastSeen }
@@ -59,7 +58,7 @@ function childToday(ctx: Ctx, c: ChildRecord): JsonObject {
     bonus_today_seconds: givenSeconds(events),
     status, status_detail: detail, last_seen: lastSeen === null ? null : isoTs(Date.parse(lastSeen)),
     play_state: state as unknown as Json,
-    pending_request: pending ? requestJson(pending) : null,
+    pending_request: pending ? requestJson(ctx, pending) : null,
     streak_days: streakDays(ctx, c.id, today),
     recent: recent.map((e) => activityJson(ctx, e, c.nickname)),
   }

@@ -2,24 +2,26 @@
 import { durationText } from './format'
 import type { WeeklySummary } from './model'
 
-/** "3 more than last week" / "Same as last week" / "8 min less than last week". */
-export function deltaText(now: number, prev: number, unit: 'count' | 'seconds', than = 'last week'): string {
-  if (unit === 'seconds') {
-    const diff = Math.round(now / 60) - Math.round(prev / 60)
-    if (diff === 0) return `Same as ${than}`
-    return `${durationText(Math.abs(diff) * 60)} ${diff > 0 ? 'more' : 'less'} than ${than}`
-  }
-  const diff = now - prev
-  if (diff === 0) return `Same as ${than}`
-  return `${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} than ${than}`
+const keep = (s: string): string => s.replace(/ /g, ' ')
+
+/**
+ * "3 more than last week" / "Same as last week" / "8 min less than last week" (DESIGN 14.9: words,
+ * no arrows). The amount never splits ("1 h 5 min" stays on one line), and a partial week is
+ * explained once, in the footer, instead of "Mon–Thu last week" in every cell (visual 8).
+ */
+export function deltaText(now: number, prev: number, unit: 'count' | 'seconds'): string {
+  const diff = unit === 'seconds' ? Math.round(now / 60) - Math.round(prev / 60) : now - prev
+  if (diff === 0) return 'Same as last week'
+  if (unit === 'seconds') return `${keep(durationText(Math.abs(diff) * 60))} ${diff > 0 ? 'more' : 'less'} than last week`
+  return `${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} than last week`
 }
 
 const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-/** "Mon–Wed" for the first n days of a week (n = 1 gives "Mon"). */
+/** "Mon–Wed" for the first n days of a week (n = 1 gives "Mon"), joined so it never splits at the dash. */
 export function daysLabel(n: number): string {
   const last = DAY_SHORT[Math.max(0, Math.min(6, n - 1))] ?? 'Sun'
-  return n <= 1 ? 'Mon' : `Mon–${last}`
+  return n <= 1 ? 'Mon' : `Mon⁠–⁠${last}`
 }
 
 export interface PartialTotals {
@@ -44,7 +46,7 @@ export function accuracyDelta(w: WeeklySummary): string | null {
   const a = Math.round((w.totals.correct / w.totals.total) * 100)
   const b = Math.round((w.prevTotals.correct / w.prevTotals.total) * 100)
   if (a === b) return 'Same as last week'
-  return `${Math.abs(a - b)} points ${a > b ? 'higher' : 'lower'} than last week`
+  return `${keep(`${Math.abs(a - b)} points`)} ${a > b ? 'higher' : 'lower'} than last week`
 }
 
 /** Y axis max in minutes: the biggest bar rounded up to 30, at least 30. */
@@ -61,7 +63,8 @@ export function requestsLine(r: WeeklySummary['requests']): string {
   if (r.approved > 0) parts.push(`you gave time ${times(r.approved)}`)
   if (r.denied > 0) parts.push(`said no ${times(r.denied)}`)
   const other = r.asked - r.approved - r.denied
-  if (other > 0) parts.push(other === 1 ? '1 ran out or was cancelled' : `${other} ran out or were cancelled`)
+  // Expired and cancelled both mean nobody answered; the summary doesn't say which (critique 28).
+  if (other > 0) parts.push(other === 1 ? '1 wasn’t answered' : `${other} weren’t answered`)
   return parts.join(' · ')
 }
 

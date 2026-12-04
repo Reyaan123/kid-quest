@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
-    "lucide": "1.86.0"
+    "lucide": "1.86.0",
+    "qrcode-generator": "2.0.4"
   }
 }

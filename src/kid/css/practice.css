@@ -104,6 +104,91 @@
   padding-top: var(--s-6);
 }
 
+/* Not a reading item: the question is centred in the free space above the answers, so the screen is
+   never a prompt in a corner over 400 pt of gray (visual critique 1). */
+.kid-q:not(.kid-q--passage) .kid-q__ask {
+  flex: 1 1 auto;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.kid-q:not(.kid-q--passage) .kid-q__choices {
+  margin-top: 0;
+}
+
+.kid-q:not(.kid-q--passage) .kid-q__visual {
+  justify-content: center;
+}
+
+.kid-q:not(.kid-q--passage) .kid-read,
+.kid-q:not(.kid-q--passage) .kid-hear {
+  align-self: center;
+}
+
+.kid-practice:has(.kid-q:not(.kid-q--passage)) > .kid-subject {
+  justify-content: center;
+}
+
+/* Number sequences as tiles, not prose (visual critique 1). */
+.kid-seq {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+}
+
+.kid-seq__tile {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 64px;
+  padding: 0 var(--s-2);
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  font: 700 1.75rem/1 var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.kid-seq__tile--gap {
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+/* Words: "Hear the word" is the hero of the screen (visual critique 1). */
+.kid-hero-hear {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--primary);
+  font: var(--k-row);
+  cursor: pointer;
+}
+
+.kid-hero-hear__disc {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 120px;
+  border-radius: var(--r-full);
+  background: var(--primary-tint);
+  transition: transform var(--d-fast) var(--ease-std);
+}
+
+.kid-hero-hear:active .kid-hero-hear__disc {
+  transform: scale(0.96);
+}
+
+.kid-hero-hear__disc > .icon {
+  width: 44px;
+  height: 44px;
+}
+
 .kid-q__visual {
   display: flex;
   justify-content: flex-start;
@@ -150,10 +235,16 @@
   font: var(--k-prompt-b1);
 }
 
-/* "47 + 38 = ?" reads big (visual critique 18). */
+/* "47 + 38 = ?" reads big: 56 pt on phones, 72 pt on iPad (visual critique 1). */
 .kid-prompt--short {
-  font: var(--k-title-lg);
+  font: 700 3.5rem/1.1 var(--font-rounded);
   font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .kid-prompt--short {
+    font-size: 4.5rem;
+  }
 }
 
 .kid-sentence {
@@ -186,53 +277,51 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-/* Answer with its own speaker (K–1): the speaker sits inside the cell's trailing edge. */
+/* Answer with its own speaker (K–1): a 56 pt speaker beside the answer, never inside it, so a slightly
+   missed tap reads instead of answering (visual critique 2). */
 .kid-choice {
-  position: relative;
   min-width: 0;
+}
+
+.kid-choice--say {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px;
+  gap: var(--s-2);
+  align-items: center;
 }
 
 .kid-choice__btn {
   width: 100%;
 }
 
-.kid-choice--say .kid-choice__btn {
-  padding-right: calc(var(--target) + var(--s-4));
-}
-
-.choices--grid .kid-choice--say .kid-choice__btn,
-.choices--shapes .kid-choice--say .kid-choice__btn {
-  padding-right: var(--s-3);
-}
-
 .kid-choice .kid-say {
-  position: absolute;
-  top: 50%;
-  right: var(--s-2);
-  transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
-  z-index: 1;
+  position: static;
+  width: 56px;
+  height: 56px;
+  transform: none;
+}
+
+/* In a 2 x 2 grid the speaker sits under its answer, so the answer keeps its width. */
+.choices--grid .kid-choice--say,
+.choices--shapes .kid-choice--say {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--s-1);
 }
 
 .choices--grid .kid-choice .kid-say,
 .choices--shapes .kid-choice .kid-say {
-  top: var(--s-1);
-  right: var(--s-1);
-  transform: none;
-  width: 40px;
-  height: 40px;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  border-radius: var(--r-lg);
 }
 
-/* A marked answer keeps its trailing mark clear of the speaker. */
-.kid-choice--say .choice__mark {
-  margin-right: var(--s-1);
-}
-
-.choices--grid .kid-choice--say .choice__mark,
-.choices--shapes .kid-choice--say .choice__mark {
-  left: var(--s-2);
-  right: auto;
+/* K–1 pictures stay small enough on phones that all four answers fit (visual critique 2). */
+@media (max-height: 900px) {
+  :root[data-band='1'] .kid-q__visual .kid-visual {
+    max-height: 132px;
+  }
 }
 
 /* Reading: the text in a white cell. On later questions about the same text the first lines stay
@@ -285,6 +374,50 @@
 
 .kid-passage__tools:empty {
   display: none;
+}
+
+/* Phones: the full text scrolls inside its card (about 40 % of the screen), so the question and every
+   answer stay on the first screen (child critique N10, visual critique 3). */
+@media (max-width: 767px) {
+  .kid-practice:has(.kid-q--passage) > .kid-subject {
+    margin-bottom: var(--s-2);
+  }
+
+  .kid-q--passage .kid-passage {
+    gap: var(--s-2);
+    padding: var(--s-4);
+  }
+
+  .kid-passage.is-open .kid-passage__text {
+    max-height: 24vh;
+    max-height: 24dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: var(--s-1);
+    -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent);
+    mask-image: linear-gradient(to bottom, #000 85%, transparent);
+  }
+
+  .kid-q--passage {
+    gap: var(--s-3);
+  }
+
+  .kid-q--passage .kid-q__ask {
+    gap: var(--s-1);
+  }
+
+  .kid-q--passage .kid-q__choices {
+    padding-top: var(--s-3);
+  }
+
+  .kid-q--passage .choices {
+    gap: var(--s-2);
+  }
+
+  .kid-q--passage .choices:not(.choices--b1) .choice {
+    min-height: 52px;
+    padding-block: var(--s-2);
+  }
 }
 
 @media (min-width: 768px) {
@@ -376,11 +509,104 @@
   .kid-q:not(.kid-q--passage) .kid-q__choices {
     margin-top: 0;
     padding-top: 0;
+    align-self: center;
   }
 
   .kid-q--passage .kid-q__choices {
-    padding-top: var(--s-4);
+    margin-top: 0;
+    padding-top: var(--s-3);
   }
+
+  /* No stretching to the text's height: the answers sit right under the question (N10). */
+  .kid-q--passage .kid-q__main {
+    min-height: 0;
+  }
+
+  .kid-q--passage .kid-q__ask {
+    gap: var(--s-1);
+  }
+
+  .kid-q--passage .kid-q__side {
+    position: static;
+  }
+
+  .kid-q__choices .choice {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  /* The text scrolls in its own column; the question and answers stay beside it. */
+  .kid-q--passage .kid-passage {
+    padding: var(--s-3) var(--s-4);
+    gap: var(--s-2);
+  }
+
+  .kid-q--passage .kid-passage .kid-passage__text,
+  .kid-q--passage .kid-passage:not(.is-open) .kid-passage__text {
+    display: flex;
+    max-height: calc(100dvh - 262px);
+    min-height: 72px;
+    overflow-y: auto;
+    -webkit-line-clamp: unset;
+  }
+
+  .kid-q--passage .kid-passage:not(.is-open) .kid-passage__text p + p {
+    display: block;
+  }
+
+  .kid-q--passage [data-passage-toggle] {
+    display: none;
+  }
+
+  /* Every answer on screen: four answers sit 2 x 2 in the right column (child critique N10). */
+  .kid-q__choices .choices:not(.choices--shapes) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kid-q__choices .choice {
+    min-height: 56px;
+    padding: var(--s-2) var(--s-3);
+  }
+
+  .kid-q__choices .choices--grid .choice {
+    min-height: 64px;
+  }
+
+  .kid-q__choices .choices--shapes .choice {
+    aspect-ratio: auto;
+    height: 96px;
+  }
+
+  .kid-q__choices .choices--shapes .choice > svg {
+    width: 56px;
+    height: 56px;
+  }
+
+  .kid-subject {
+    margin-bottom: var(--s-2);
+  }
+
+  .kid-visual {
+    max-height: 150px;
+  }
+
+  .kid-visual--grid {
+    max-width: min(calc(100vw - 32px), 42vh, 300px);
+  }
+
+  .kid-prompt--short {
+    font-size: 2.75rem;
+  }
+
+  .kid-hero-hear__disc {
+    width: 88px;
+    height: 88px;
+  }
+}
+
+/* Logic grids never push the answers off a phone screen (child critique N10). */
+.kid-visual--grid {
+  width: min(calc(100vw - 32px), 42vh, 300px);
 }
 
 /* Results: one centred column (visual critique 20). */
@@ -406,24 +632,24 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The "+15 min" chip sits above the ring, never on its arc, then drops in with one spring (visual 5). */
 .kid-results__jar {
   position: relative;
   display: flex;
-  justify-content: center;
-  padding: var(--s-6) 0 var(--s-2);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) 0 var(--s-2);
 }
 
 .kid-results__jar .jar__readout {
   justify-content: center;
 }
 
-/* "+10 min" lands on top of the ring, then the ring fills. */
 .kid-results__gain {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  z-index: 1;
-  transform: translate(-50%, -12px);
+  position: static;
+  min-height: 34px;
+  transform: translateY(-12px);
   opacity: 0;
 }
 
@@ -435,7 +661,7 @@
 
 .kid-results__gain.is-in {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -450,7 +676,14 @@
   font: var(--k-body);
   color: var(--ink);
   max-width: 34ch;
-  text-wrap: pretty;
+  text-wrap: balance;
+}
+
+.kid-results__closed {
+  font: var(--k-small);
+  color: var(--ink-2);
+  max-width: 34ch;
+  text-wrap: balance;
 }
 
 .kid-results__streak {
@@ -531,6 +764,11 @@
   font: var(--k-row);
 }
 
+.kid-answer__sentence {
+  font: var(--k-small);
+  color: var(--ink);
+}
+
 .kid-answer__text {
   min-width: 0;
 }
@@ -554,4 +792,24 @@
 .kid-mark--miss {
   background: var(--fill-2);
   color: var(--ink-2);
+}
+
+/* "This set is open on another screen" (child critique N1). */
+.kid-busy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding-top: 18vh;
+  text-align: center;
+}
+
+.kid-busy .k-body {
+  max-width: 30ch;
+  text-wrap: balance;
+}
+
+.kid-busy .btn-stack {
+  width: 100%;
+  margin-top: var(--s-5);
 }

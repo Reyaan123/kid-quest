@@ -4,12 +4,13 @@ import type { Args } from './args'
 import { activityFeed, childInsights, todayOverview, weeklySummary } from './readModels'
 import { awardQuest, cancelRequest, kidState, pairDevice, requestTime, spendTime, startQuest, unpairSelf } from './rpcKid'
 import {
-  acceptInvite, createInvite, exportFamily, leaveFamily, listFamily, removeMember, revokeInvite, serverFeatures,
+  acceptInvite, createInvite, exportFamily, leaveFamily, listFamily, removeMember, revokeInvite, serverFeatures, setMemberRole,
 } from './rpcFamily'
 import {
   addBonus, adjustJar, classRoster, consumeAiCall, consumeRate, createPairingCode, decideRequest, joinClass, listRequests,
   renameDevice, setPause,
 } from './rpcParent'
+import { deletePushSubscription, savePushSubscription } from './rpcPush'
 import { DbError, type Json } from './types'
 
 interface RpcDef {
@@ -41,7 +42,10 @@ export const RPCS: Readonly<Record<string, RpcDef>> = {
   add_bonus: def(['p_child', 'p_minutes'], [], addBonus),
   adjust_jar: def(['p_child', 'p_minutes'], ['p_reason'], adjustJar),
   rename_device: def(['p_user', 'p_label'], [], renameDevice),
-  create_invite: def([], ['p_role'], createInvite),
+  create_invite: def(['p_role'], [], createInvite),
+  set_member_role: def(['p_family', 'p_user', 'p_role'], [], setMemberRole),
+  save_push_subscription: def(['p_endpoint', 'p_p256dh', 'p_auth'], [], savePushSubscription),
+  delete_push_subscription: def(['p_endpoint'], [], deletePushSubscription),
   accept_invite: def(['p_code'], [], acceptInvite),
   list_family: def([], [], (ctx) => listFamily(ctx)),
   remove_member: def(['p_member'], [], removeMember),

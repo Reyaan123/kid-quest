@@ -253,6 +253,7 @@ describe('request card', () => {
   it('offers the requested amount as the one primary', () => {
     expect(requestActions(10).map((a) => a.label)).toEqual(['No', 'Give 5 min', 'Give 10 min'])
     expect(requestActions(5).map((a) => a.label)).toEqual(['No', 'Give 5 min'])
+    expect(requestActions(15).map((a) => a.label)).toEqual(['No', 'Give 5 min', 'Give 10 min', 'Give 15 min'])
     expect(requestActions(5).filter((a) => a.primary)).toHaveLength(1)
   })
   it('rounds the expiry up and escapes the reason', () => {

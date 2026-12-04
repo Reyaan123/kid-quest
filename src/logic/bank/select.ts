@@ -144,7 +144,8 @@ export function makeSet(input: SetInput): Question[] {
   const seen = new Set(input.seenKeys ?? [])
   const words = input.subject === 'spelling' ? mix(input.rng, usableListWords(input.wordList ?? [])) : []
   const listSlots = Math.min(words.length, Math.round(remaining * LIST_SHARE))
-  const fromList = words.slice(0, listSlots).map((w) => listQuestion(input.rng, w, level))
+  const listLower = new Set(words.flatMap((w) => w.toLowerCase().split(' ')))
+  const fromList = words.slice(0, listSlots).map((w) => listQuestion(input.rng, w, level, listLower))
   const plan = planSkills(input.rng, skills, remaining - listSlots, weakestSkill(input.history ?? [], skills))
   const generated = plan.map((skill) => generateUnique(input.rng, gens[skill] as Generator, level, inSet, seen))
   return [...carry, ...mix(input.rng, [...generated, ...fromList])]

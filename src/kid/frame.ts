@@ -4,6 +4,7 @@ import { Lock, NotebookPen, Play } from '../shared/icons'
 import { banner, tabBar } from '../shared/ui'
 import type { App, Tab } from './app'
 import { OFFLINE_BANNER, wholeMinutes } from './copy'
+import { minutesChipText } from './jarKit'
 import { bindDemoExit, kidDemoStrip } from './demo'
 
 export interface FrameOptions {
@@ -30,7 +31,7 @@ function tabs(app: App, active: Tab): string {
 /** Mount `content` in the frame and return the page element. Clicks on tabs route without a reload. */
 export function mountFrame(app: App, content: HTMLElement | string, o: FrameOptions = {}): { page: HTMLElement; frame: HTMLElement; cleanup: () => void } {
   const showOffline = o.offlineBanner === true && !app.online()
-  const demo = app.demo ? kidDemoStrip(app.store.model().name, window.innerWidth < 480) : ''
+  const demo = app.demo ? kidDemoStrip(app.store.model().name) : ''
   document.documentElement.classList.toggle('no-tabbar', !o.tab)
   document.documentElement.classList.toggle('has-demo', app.demo !== null)
   const frame = html(`
@@ -69,4 +70,20 @@ export function mountFrame(app: App, content: HTMLElement | string, o: FrameOpti
 /** 56 px top bar for practice, player and games: leading icon button, title, trailing markup. */
 export function topBar(leading: string, title: string, trailing = ''): string {
   return `<header class="top-bar kid-top-bar">${leading}<span class="top-bar__title">${title}</span>${trailing}</header>`
+}
+
+/**
+ * While a sheet holds the screen still (main.ts), keep the minutes shown behind it current: the Play
+ * tab label and the Play header chip (child critique N14: "Now you have 12 minutes" over a stale "2 min").
+ */
+export function patchJarBehindSheet(app: App): void {
+  const m = app.store.model()
+  const minutes = wholeMinutes(m.balanceSeconds)
+  const blocked = m.playState.block !== 'ok' && m.playState.block !== 'empty'
+  const label = app.root.querySelector('[data-tab="play"] .tab__label')
+  if (label && !blocked) label.textContent = `Play · ${minutes} min`
+  app.root.querySelectorAll<HTMLElement>('[data-min-chip]').forEach((chip) => {
+    chip.textContent = minutesChipText(m.balanceSeconds)
+    chip.setAttribute('aria-label', `${minutes === 1 ? '1 minute' : `${minutes} minutes`} in your jar`)
+  })
 }

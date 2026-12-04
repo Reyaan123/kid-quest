@@ -5,7 +5,7 @@
  * use the content palette, never the minutes orange.
  */
 import { esc, find, html } from '../shared/dom'
-import { Lightbulb } from '../shared/icons'
+import { icon, Lightbulb, Volume2 } from '../shared/icons'
 import { sound } from '../shared/sound'
 import { button } from '../shared/ui'
 import type { App, Cleanup } from './app'
@@ -24,6 +24,15 @@ function cellLabel(i: number, size: number, on: boolean): string {
 
 const tapsText = (n: number): string => (n === 1 ? '1 tap' : `${n} taps`)
 
+const RULE = 'Tap a square. It flips, and so do the squares next to it. Turn every square off.'
+
+/** K-1 hears the rule (child critique N9): a speaker beside it, and it is read once per level. */
+function sayRule(): void {
+  void import('./speech').then((s) => {
+    if (s.canSpeak()) s.speak(RULE)
+  })
+}
+
 export function renderToggle(app: App): Cleanup {
   const childId = app.store.model().childId
   let frozen = false
@@ -31,6 +40,7 @@ export function renderToggle(app: App): Cleanup {
   const shell = mountFunShell(app, { title: 'Toggle', kind: 'game', ref: 'toggle', idle: true, isActive: () => !frozen })
   const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms))
 
+  const band1 = app.store.model().settings.difficulty === 1
   const play = (level: number) => {
     timers.forEach((t) => window.clearTimeout(t))
     timers = []
@@ -45,7 +55,10 @@ export function renderToggle(app: App): Cleanup {
       <div class="kid-game kid-toggle-game">
         <div class="kid-game__head">
           <p class="kid-game__level">Level ${level}</p>
-          <p class="kid-game__rule">Tap a square. It flips, and so do the squares next to it. Turn every square off.</p>
+          <div class="kid-game__rule-row">
+            <p class="kid-game__rule">${RULE}</p>
+            ${band1 ? `<button type="button" class="kid-say kid-game__say" data-say-rule aria-label="Hear the rule">${icon(Volume2, { size: 22 })}</button>` : ''}
+          </div>
           <p class="kid-game__score tnum" data-score>Taps 0 · Try it in ${tapsText(deal.solution.length)}</p>
         </div>
         <div class="kid-toggle" style="--size:${size}" role="group" aria-label="Board, ${size} by ${size}">
@@ -111,6 +124,7 @@ export function renderToggle(app: App): Cleanup {
         if (solved(board)) done()
         return
       }
+      if (t.closest('[data-say-rule]')) return sayRule()
       if (t.closest('[data-hint]')) return showHint()
       if (t.closest('[data-restart]')) {
         board = [...start]
@@ -130,6 +144,7 @@ export function renderToggle(app: App): Cleanup {
       if (t.closest('[data-skip-level]')) next()
     })
     shell.body.replaceChildren(view)
+    if (band1) later(sayRule, 300)
     // First level: show once which squares a tap flips (the middle one and its neighbours).
     if (level === 1) {
       const middle = Math.floor((size * size) / 2)

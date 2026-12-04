@@ -17,10 +17,10 @@ export function renderBedtime(app: App): Cleanup {
     <div class="kid-night">
       <div class="kid-night__corner">${grownupButton()}</div>
       <div class="kid-night__body">
-        <span class="kid-night__moon">${icon(Moon, { size: 40 })}</span>
+        <span class="kid-night__moon">${icon(Moon, { size: 56 })}</span>
+        <p class="kid-night__clock tnum" data-clock><span class="visually-hidden">The time now: </span><span data-clock-text>${esc(now())}</span></p>
         <h1 class="kid-night__title" tabindex="-1">It’s bedtime</h1>
         <p class="kid-night__line">${esc(copy?.line ?? 'Minute Jar opens again in the morning.')}</p>
-        <p class="kid-night__clock tnum" data-clock><span class="visually-hidden">The time now: </span><span data-clock-text>${esc(now())}</span></p>
       </div>
     </div>`)
   document.documentElement.classList.add('is-night')

@@ -90,7 +90,7 @@ function clock(h: number, m: number): string {
     180,
     180,
     'A clock face',
-    `<circle cx="${c}" cy="${c}" r="86" fill="var(--surface)" stroke="var(--ink)" stroke-width="3"/>${ticks}${marks}${hand(hourA, 42, 7, 'var(--ink)')}${hand(minA, 66, 4, 'var(--ink)')}<circle cx="${c}" cy="${c}" r="6" fill="var(--ink)"/>`,
+    `<circle cx="${c}" cy="${c}" r="86" fill="var(--surface)" stroke="var(--ink)" stroke-width="3"/>${ticks}${marks}${hand(hourA, 34, 7, 'var(--ink)')}${hand(minA, 52, 4, 'var(--ink)')}<circle cx="${c}" cy="${c}" r="6" fill="var(--ink)"/>`,
     'kid-visual--square',
   )
 }

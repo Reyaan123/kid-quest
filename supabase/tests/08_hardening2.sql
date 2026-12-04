@@ -141,8 +141,8 @@ reset role;
 select is((select (data ->> 'minutes_granted')::int from public.activity_events
            where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'decision' order by id desc limit 1), 5,
           'the decision event logs the 5 minutes that really fitted');
-select is((select granted_minutes from public.time_requests where id = '77777777-0000-0000-0000-000000000001'), 10,
-          'the request row still records the 10 minutes the grown-up approved');
+select is((select granted_minutes from public.time_requests where id = '77777777-0000-0000-0000-000000000001'), 5,
+          'the request row records the 5 minutes that really fitted (round 2)');
 
 -- ---------------------------------------------------------------------------
 -- 5. Time zones

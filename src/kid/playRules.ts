@@ -1,17 +1,18 @@
 /**
  * The child device's play state: the shared schedule clock (`logic/schedule`, the same rules as the
- * database's `play_state`) plus what only the server knows (API 14.6). Pure, so it can be tested.
+ * database's `play_state`: holidays, play hours, the daily play cap) plus what only the server knows
+ * (API 14.6). Pure, so it can be tested.
  *
- * - Holidays (`schedule.overrides`) make a school day use the free window.
- * - The daily play cap (`play_cap`): the server says so in `kid_state.play_state`, and between pulls
- *   this device's own count of seconds played today is a floor (it never counts more than the server).
+ * - Holidays (`schedule.overrides`) make a school day use the free window (logic/schedule).
+ * - The daily play cap (`play_cap`): logic/schedule judges it from this device's own count of seconds
+ *   played today (a floor between pulls), and the server's `kid_state.play_state` can say so too.
  *   It ranks after bedtime, pauses and play hours and before `empty`, like the server.
  * - A block value this build doesn't know fails closed (`closed`), never open.
  */
-import { familyDay, localParts, playState, zonedInstant, type PlayBlock, type Schedule } from '../logic/schedule'
+import { familyDay, isHolidayDay, localParts, playState, zonedInstant, type Holiday as ScheduleHoliday, type PlayBlock, type Schedule } from '../logic/schedule'
 import type { Holiday, PlayedToday, ServerPlay } from './state'
 
-export type KidPlayBlock = PlayBlock | 'play_cap' | 'closed'
+export type KidPlayBlock = PlayBlock | 'closed'
 
 export interface KidPlayState {
   readonly canPlay: boolean
@@ -35,13 +36,14 @@ export interface KidPlayInput {
   readonly played: PlayedToday | null
 }
 
-export const isHoliday = (holidays: readonly Holiday[], day: string): boolean => holidays.some((h) => h.from <= day && day <= h.to)
+const asOverrides = (holidays: readonly Holiday[]): ScheduleHoliday[] => holidays.map((h) => ({ from: h.from, to: h.to, type: 'free' }))
 
-/** On a holiday, today's weekday is not a school day, so the free window applies (API 14.6). */
-export function holidaySchedule(schedule: Schedule, holidays: readonly Holiday[], now: Date, timeZone: string): Schedule {
-  if (holidays.length === 0 || !isHoliday(holidays, familyDay(now, timeZone))) return schedule
-  const dow = localParts(now, timeZone).isoDow
-  return { ...schedule, schoolDays: schedule.schoolDays.filter((d) => d !== dow) }
+export const isHoliday = (holidays: readonly Holiday[], day: string): boolean => isHolidayDay(asOverrides(holidays), day)
+
+/** The schedule with the grown-up's holiday ranges attached, so logic/schedule judges them (API 14.6). */
+export function withHolidays(schedule: Schedule, holidays: readonly Holiday[]): Schedule {
+  if (holidays.length === 0) return schedule
+  return { ...schedule, overrides: asOverrides(holidays) }
 }
 
 /** The next family-local midnight after `now` (when a daily play cap lifts). */
@@ -68,19 +70,18 @@ function serverBlock(input: KidPlayInput, today: string): KidPlayState | null {
 
 export function kidPlayState(input: KidPlayInput): KidPlayState {
   const { now, timeZone } = input
+  const today = familyDay(now, timeZone)
   const local = playState({
-    schedule: holidaySchedule(input.schedule, input.holidays, now, timeZone),
+    schedule: withHolidays(input.schedule, input.holidays),
     locked: input.locked,
     lockedUntil: input.lockedUntil,
     balanceSeconds: input.balanceSeconds,
     now,
     timeZone,
+    playCapMinutes: input.playCapMinutes,
+    playedSeconds: playedOn(input.played, today),
+    playedDate: input.played?.date ?? null,
   })
   if (local.block !== 'ok' && local.block !== 'empty') return local
-  const today = familyDay(now, timeZone)
-  const server = serverBlock(input, today)
-  if (server) return server
-  const cap = input.playCapMinutes
-  if (cap !== null && playedOn(input.played, today) >= cap * 60) return closed('play_cap', nextMidnight(now, timeZone))
-  return local
+  return serverBlock(input, today) ?? local
 }

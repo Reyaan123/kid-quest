@@ -314,3 +314,7 @@
 .list-row > .switch-row {
   flex: 1 1 auto;
 }
+/* Visual 21: the switch row brings its own 44 pt height; no extra padding around it. */
+.list-row:has(> .switch-row) {
+  padding-block: 0;
+}

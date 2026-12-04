@@ -4,7 +4,7 @@
  * preview (P5.5). Pure.
  */
 import { clockRange, clockText } from './format'
-import type { GradeBand, Rules, Schedule, Subject, SubjectOrLesson } from './model'
+import type { AutoAnswer, GradeBand, Rules, Schedule, Subject, SubjectOrLesson } from './model'
 import { SUBJECTS } from './mappers'
 
 export const SUBJECT_NAMES: Record<SubjectOrLesson, string> = {
@@ -56,7 +56,37 @@ export const PRESETS: readonly Preset[] = [
   { id: 'generous', name: 'Generous', minutesPerQuest: 15, dailyMaxMinutes: 90 },
 ]
 
-export const presetLine = (p: Preset): string => `${p.minutesPerQuest} min per set · up to ${p.dailyMaxMinutes} min a day`
+/** "10 min per set · earn up to 60 min a day": the 60 is an earning cap, not a play limit (critique H4). */
+export const presetLine = (p: Preset): string => `${p.minutesPerQuest} min per set · earn up to ${p.dailyMaxMinutes} min a day`
+
+/** Minutes left in the jar that a new child keeps overnight (critique H4: on by default). */
+export const CARRY_OVER_DEFAULT = 30
+/** Room above the earning cap for minutes carried over or given. */
+const PLAY_CAP_HEADROOM = 30
+
+/** A new child's play limit: the earning cap plus room for carried-over and given minutes, in 15-minute steps. */
+export function playCapFor(dailyMaxMinutes: number): number {
+  return Math.min(300, Math.max(15, Math.ceil((dailyMaxMinutes + PLAY_CAP_HEADROOM) / 15) * 15))
+}
+
+/**
+ * New children start with a daily play limit and a carry-over limit when the server supports them
+ * (critique H4: "up to 60 min a day" must not mean unlimited play). Existing values are kept.
+ */
+export function withPlayDefaults(rules: Rules, features: readonly string[]): Rules {
+  let out = rules
+  if (features.includes('play_cap') && out.dailyPlayMaxMinutes === undefined) out = withOptional(out, 'dailyPlayMaxMinutes', playCapFor(out.dailyMaxMinutes))
+  if (features.includes('carry_over') && out.carryOverMaxMinutes === undefined) out = withOptional(out, 'carryOverMaxMinutes', CARRY_OVER_DEFAULT)
+  return out
+}
+
+/** The deal in one sentence under the presets: "Maya can play up to 90 min a day. Up to 30 unused minutes carry over to tomorrow." */
+export function limitsSentence(name: string, rules: Rules): string {
+  const parts: string[] = []
+  parts.push(rules.dailyPlayMaxMinutes === undefined ? `${name} can play as long as there are minutes in the jar.` : `${name} can play up to ${rules.dailyPlayMaxMinutes} min a day.`)
+  if (rules.carryOverMaxMinutes !== undefined) parts.push(rules.carryOverMaxMinutes === 0 ? 'Nothing carries over to tomorrow.' : `Up to ${rules.carryOverMaxMinutes} unused minutes carry over to tomorrow.`)
+  return parts.join(' ')
+}
 
 /** Onboarding default (P2.3): play hours on. */
 export const ONBOARDING_SCHEDULE: Schedule = {
@@ -180,7 +210,7 @@ export function schedulePreview(name: string, s: Schedule, h24 = false): string 
 
 /** Child detail row sub: "10 min per set · 60 min a day · play 3:00–7:30 pm". */
 export function rulesSummary(rules: Rules, s: Schedule, h24 = false): string {
-  const base = `${rules.minutesPerQuest} min per set · ${rules.dailyMaxMinutes} min a day`
+  const base = `${rules.minutesPerQuest} min per set · earn up to ${rules.dailyMaxMinutes} a day`
   if (!s.enabled) return `${base} · no schedule`
   if (bedtimeOnly(s)) return `${base} · bedtime ${clockText(s.school.bedtime, h24)}`
   const w = s.schoolDays.length === 0 ? s.free : s.school
@@ -216,4 +246,11 @@ export function withOptional(rules: Rules, key: 'dailyPlayMaxMinutes' | 'carryOv
 /** Pass mark follows the question count down (4 of 5 -> 3 of 3) so a smaller set stays valid. */
 export function withQuestions(rules: Rules, questions: number): Rules {
   return { ...rules, questionsPerQuest: questions, passMark: Math.min(rules.passMark, questions) }
+}
+
+/** 'give-15' -> the rule; 'deny' -> say no; anything else -> null (critique B1: 5, 10 or 15 minutes, as the API allows). */
+export function autoFromValue(v: string): AutoAnswer | null {
+  if (v === 'deny') return { mode: 'deny', upTo: 10, ifPassedToday: true }
+  const m = /^give-(5|10|15)$/.exec(v)
+  return m ? { mode: 'give', upTo: Number(m[1]) as AutoAnswer['upTo'], ifPassedToday: true } : null
 }

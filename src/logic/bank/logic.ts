@@ -69,7 +69,11 @@ function repeatingPattern(rng: Rng, band: Band, level: Level): Question {
   const answer = at(shown)
   const lookalike: ShapeToken = { ...answer, tone: (TONES.find((t) => !tokens.some((x) => x.tone === t)) ?? 'ink') as ShapeTone }
   const wrong = [...tokens.filter((t) => !sameToken(t, answer)), lookalike, { ...answer, filled: false }]
-  return shapeQuestion(rng, 'logic.pattern', 'What comes next?', answer, wrong, `The pattern repeats ${unit.split('').join(' ')}. Next comes ${withArticle(shapeName(answer))}.`, {
+  // Name the items, not "A B": a child hears "blue circle, green square", never letters.
+  const unitNames = [...unit].map((c) => shapeName(tokens[letters.indexOf(c)] as ShapeToken)).join(', ')
+  const explain = `The pattern repeats ${unitNames}. Next comes ${withArticle(shapeName(answer))}.`
+  const short = `The pattern keeps repeating the same shapes in order. Next comes ${withArticle(shapeName(answer))}.`
+  return shapeQuestion(rng, 'logic.pattern', 'What comes next?', answer, wrong, explain.length <= 120 ? explain : short, {
     visual: { kind: 'shapes', items: [...items, answer], blank: shown },
     level,
   })
@@ -420,7 +424,8 @@ const balance =
       })
     }
     const a = int(rng, 2, band === 3 || level === 3 ? 4 : 3)
-    const k = int(rng, 2, band === 3 ? 6 : level === 1 ? 3 : 4)
+    // k reaches 4 at every level so no single product (6) dominates level 1.
+    const k = int(rng, 2, band === 3 ? 6 : 4)
     const answer = a * k
     return numberItem(rng, {
       skill: 'logic.balance',

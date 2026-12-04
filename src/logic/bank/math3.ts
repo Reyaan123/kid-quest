@@ -7,11 +7,12 @@ import { numberItem, textItem } from './item'
 import type { Generator, Level } from './math1'
 import { multItem, sameValue } from './math2'
 import { word2Template } from './wordProblems'
-import { DIVIDE, int, mix, one, TIMES } from './util'
+import { DIVIDE, int, mix, one, plural, TIMES } from './util'
 
 export const mult12: Generator = (rng, level) => {
-  const a = level === 1 ? 11 : level === 2 ? 12 : int(rng, 6, 12)
-  const b = int(rng, level === 3 ? 6 : 2, 12)
+  // Mix the facts: level 1 is ×11 and the easy ×12 facts, level 2 is ×12 and the 7-9 tables against 11 and 12.
+  const a = level === 1 ? one(rng, [11, 12]) : level === 2 ? one(rng, [12, 12, 7, 8, 9]) : int(rng, 6, 12)
+  const b = level === 1 ? (a === 11 ? int(rng, 2, 9) : int(rng, 2, 5)) : level === 2 ? (a === 12 ? int(rng, 2, 12) : one(rng, [11, 12])) : int(rng, 6, 12)
   return rng() < 0.5 ? multItem(rng, 'math.mult12', a, b, level) : multItem(rng, 'math.mult12', b, a, level)
 }
 
@@ -196,12 +197,21 @@ const dec = (n: number): string => String(Math.round(n * 1000) / 1000)
 export const decimal: Generator = (rng, level) => {
   if (level === 1) {
     const t = int(rng, 1, 9)
+    if (rng() < 0.5)
+      return textItem(rng, {
+        skill: 'math.decimal',
+        prompt: `Which fraction is the same as ${dec(t / 10)}?`,
+        answer: `${t}/10`,
+        wrong: [`${t}/100`, `1/${t + 1}`, `${t + 1}/10`],
+        explain: `${dec(t / 10)} has ${plural(t, 'tenth')}, so it is ${t}/10.`,
+        level,
+      })
     return textItem(rng, {
       skill: 'math.decimal',
-      prompt: `How do you write ${t} tenths as a decimal?`,
+      prompt: `How do you write ${plural(t, 'tenth')} as a decimal?`,
       answer: dec(t / 10),
       wrong: [dec(t / 100), `${t}.0`, dec(1 + t / 10)],
-      explain: `Tenths are the first place after the point: ${t} tenths is ${dec(t / 10)}.`,
+      explain: `Tenths are the first place after the point: ${plural(t, 'tenth')} is ${dec(t / 10)}.`,
       level,
     })
   }
@@ -210,10 +220,10 @@ export const decimal: Generator = (rng, level) => {
     const h = rng() < 0.3 ? int(rng, 1, 9) : int(rng, 1, 9) * 10 + int(rng, 1, 9)
     return textItem(rng, {
       skill: 'math.decimal',
-      prompt: `How do you write ${h} hundredths as a decimal?`,
+      prompt: `How do you write ${plural(h, 'hundredth')} as a decimal?`,
       answer: dec(h / 100),
       wrong: [dec(h / 10), dec(h / 1000), `${h}.00`],
-      explain: `Hundredths fill two places after the point: ${h} hundredths is ${(h / 100).toFixed(2)}.`,
+      explain: `Hundredths fill two places after the point: ${plural(h, 'hundredth')} is ${(h / 100).toFixed(2)}.`,
       level,
     })
   }
@@ -250,7 +260,8 @@ export const round: Generator = (rng, level) => {
     prompt: `Round ${n} to the nearest ${unit}.`,
     answer,
     // rounded the wrong way, or rounded to the wrong place
-    wrong: [up ? down : down + unit, ...(smaller >= 10 ? [Math.round(n / smaller) * smaller] : []), answer + unit, Math.round(n / (unit * 10)) * unit * 10, answer - unit].filter((x) => x > 0 && x < 10000),
+    wrong: [up ? down : down + unit, ...(smaller >= 10 ? [Math.round(n / smaller) * smaller] : []), answer + unit, Math.round(n / (unit * 10)) * unit * 10, answer - unit].filter((x) => x > 0 && x < 10000 && x % unit === 0),
+    unit,
     explain: `${n} is between ${down} and ${down + unit}. The ${place} digit is ${digit}, so round ${up ? 'up' : 'down'} to ${answer}.`,
     level,
   })

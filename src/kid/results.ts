@@ -10,10 +10,10 @@ import { sound } from '../shared/sound'
 import { animateJar, button, chip, streakRow } from '../shared/ui'
 import { goLearn, goPlay, type App, type QuestSource } from './app'
 import type { QuestDetail } from './cache'
-import { minutesText, streakText, SUBJECT_NAMES } from './copy'
+import { blockCopy, minutesText, streakText, SUBJECT_NAMES } from './copy'
 import { mountFrame } from './frame'
 import { jarName, kidJar, setJarUnit } from './jarKit'
-import type { QuestOutcome } from './model'
+import { capReached, serverNow, type KidModel, type QuestOutcome } from './model'
 import { subjectLine } from './practiceView'
 import { speak } from './speech'
 
@@ -27,11 +27,15 @@ export interface SetSummary {
   readonly balanceBefore: number
 }
 
+/** quest_replaced (round 2 `one_open_quest`). */
+export const REPLACED_LINE = 'This set was opened on another screen. Start a new one.'
+
 /** DESIGN 3.4 results lines. Never mentions minutes that weren't granted. */
 export function outcomeLine(o: QuestOutcome | null, correct: number, total: number, passMark: number, _cap?: number): string {
   if (!o) return 'This set couldn’t be saved, so it didn’t add minutes.'
   if (o.tooFast) return 'That was too quick to count. Take your time and try another set.'
   if (o.unrewarded) return 'This set was practice only, so it doesn’t add minutes.'
+  if (o.replaced) return REPLACED_LINE
   if (o.rejected) return 'This set couldn’t be saved, so it didn’t add minutes.'
   if (!o.passed) return `You need ${Math.min(passMark, total)} right to add minutes. Try again.`
   if (o.queued) return 'That’s a pass. Your minutes will be added when this device is online again.'
@@ -55,7 +59,9 @@ function answersList(s: SetSummary): string {
       const q = s.questions[i]
       const mark = d.ok ? `<span class="kid-mark kid-mark--right">${icon(Check, { size: 14, label: 'Right' })}</span>` : `<span class="kid-mark kid-mark--miss">${icon(X, { size: 14, label: 'Not this one' })}</span>`
       const picked = d.ok ? `You picked ${d.a}` : `You picked ${d.a}. The answer is ${d.c}.`
-      return `<li class="kid-answer">${mark}<div class="kid-answer__text"><p class="kid-answer__q">${esc(q?.prompt ?? d.q)}</p><p class="k-small ink-2">${esc(picked)}</p></div></li>`
+      // Fill-in items show their sentence too, so the child can tell which question it was (N16).
+      const sentence = q?.sentence ? `<p class="kid-answer__sentence">${esc(q.sentence)}</p>` : ''
+      return `<li class="kid-answer">${mark}<div class="kid-answer__text"><p class="kid-answer__q">${esc(q?.prompt ?? d.q)}</p>${sentence}<p class="k-small ink-2">${esc(picked)}</p></div></li>`
     })
     .join('')
   return `
@@ -63,6 +69,16 @@ function answersList(s: SetSummary): string {
       <summary class="kid-answers__summary"><span>See my answers</span>${icon(ChevronDown, { size: 20 })}</summary>
       <ol class="kid-answers__list" role="list">${rows}</ol>
     </details>`
+}
+
+/**
+ * When play is closed, say why there is no "Go play" (child critique N12): "Play opens at 3:00 pm."
+ * An empty jar is not a reason here (the set may just have filled it).
+ */
+export function playClosedLine(m: KidModel): string {
+  if (m.playState.canPlay || m.playState.block === 'empty') return ''
+  const copy = blockCopy(m.playState, { parentName: m.parentName, timeZone: m.timeZone, minutesPerSet: m.settings.minutesPerQuest, band1: m.settings.difficulty === 1, now: serverNow(m), capped: capReached(m) })
+  return copy ? copy.homeLine : ''
 }
 
 export interface ResultsHandle {
@@ -84,6 +100,7 @@ export function renderResults(app: App, s: SetSummary): ResultsHandle {
         ${kidJar({ balance: s.balanceBefore / 60, cap, size: 'results', seconds: s.balanceBefore })}
       </div>
       <p class="kid-results__line" role="status" data-line>Saving…</p>
+      <p class="kid-results__closed" data-closed hidden></p>
       <div class="kid-results__streak" data-streak></div>
       <div class="kid-results__actions" data-actions hidden></div>
       ${answersList(s)}
@@ -154,7 +171,11 @@ export function renderResults(app: App, s: SetSummary): ResultsHandle {
       sound.play(passed ? 'pass' : 'noPass')
       if (outcome) fill(outcome)
       actions(passed)
-      if (band1) speak(`${s.correct} of ${s.total} right. ${line}`)
+      const closed = playClosedLine(app.store.model())
+      const closedEl = find(view, '[data-closed]')
+      closedEl.textContent = closed
+      closedEl.hidden = closed === ''
+      if (band1) speak([`${s.correct} of ${s.total} right.`, line, closed].filter(Boolean).join(' '))
     },
     cleanup() {
       window.clearTimeout(slow)

@@ -470,6 +470,14 @@
     // },
   },
 
+  // send-push is called by the database (pg_net), not a signed-in user; it guards itself with claim_push's
+  // single-use claim and the optional x-push-secret header (docs/overhaul/API.md 15.8).
+  "functions": {
+    "send-push": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": false,
     "port": 54327,

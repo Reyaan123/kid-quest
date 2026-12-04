@@ -31,7 +31,6 @@ interface Compare {
 function stats(w: WeeklySummary, cmp: Compare): string {
   const t = w.totals
   const p = w.prevTotals
-  const than = cmp.partial ? `${daysLabel(cmp.partial.n)} last week` : 'last week'
   const show = w.hasPrevData
   const delta = (s: string | null) => `<span class="pp-delta">${show && s ? esc(s) : '&nbsp;'}</span>`
   const pct = percentText(t.correct, t.total)
@@ -40,10 +39,10 @@ function stats(w: WeeklySummary, cmp: Compare): string {
   const cell = (inner: string, d: string) => `<div class="pp-statcell">${inner}${d}</div>`
   return (
     `<div class="stat-grid pp-week__stats">` +
-    cell(stat({ label: 'Sets passed', value: t.sets ? `${t.passed} of ${t.sets}` : null, sub: t.sets ? `${t.sets - t.passed} not passed` : 'No sets yet' }), delta(deltaText(now.sets, prev.sets, 'count', than))) +
+    cell(stat({ label: 'Sets passed', value: t.sets ? `${t.passed} of ${t.sets}` : null, sub: t.sets ? `${t.sets - t.passed} not passed` : 'No sets yet' }), delta(deltaText(now.sets, prev.sets, 'count'))) +
     cell(stat({ label: 'Right', value: pct, sub: t.total ? `${t.correct} of ${t.total} answers` : 'No answers yet' }), delta(cmp.partial ? null : accuracyDelta(w))) +
-    cell(stat({ label: 'Earned', value: durationText(t.earnedS), sub: `You gave ${durationText(t.givenS)}` }), delta(deltaText(now.earnedS, prev.earnedS, 'seconds', than))) +
-    cell(stat({ label: 'Played', value: durationText(t.playedS), sub: 'Videos and games' }), delta(deltaText(now.playedS, prev.playedS, 'seconds', than))) +
+    cell(stat({ label: 'Earned', value: durationText(t.earnedS), sub: `You gave ${durationText(t.givenS)}` }), delta(deltaText(now.earnedS, prev.earnedS, 'seconds'))) +
+    cell(stat({ label: 'Played', value: durationText(t.playedS), sub: 'Videos and games' }), delta(deltaText(now.playedS, prev.playedS, 'seconds'))) +
     `</div>` +
     (cmp.partial ? sectionFooter(`So far this week (${daysLabel(cmp.partial.n)}), compared with the same days last week.`) : '')
   )
@@ -63,7 +62,7 @@ function subjects(w: WeeklySummary): string {
 
 function skills(w: WeeklySummary): string {
   const top = worthPractising(w)
-  const none = w.skills.length ? 'Nothing stands out this week. Every skill practised was at least 70% right.' : 'Not enough practice this week to point out skills.'
+  const none = w.skills.length ? 'Nothing stands out this week. Every skill practiced was at least 70% right.' : 'Not enough practice this week to point out skills.'
   const inner = top.length
     ? `<ul class="list" role="list">${top
         .map((s) => {
@@ -72,7 +71,7 @@ function skills(w: WeeklySummary): string {
         })
         .join('')}</ul>`
     : list([listRow({ title: none })])
-  return `<section class="section">${sectionHeader({ title: 'Worth practising' })}${inner}</section>`
+  return `<section class="section">${sectionHeader({ title: 'Worth practicing' })}${inner}</section>`
 }
 
 function videos(w: WeeklySummary): string {

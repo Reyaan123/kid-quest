@@ -136,7 +136,11 @@ export function jar(o: JarBlockOptions): string {
   return `<div${attrs({ class: cx('jar', `jar--${size}`, `jar--readout-${readoutKind}`) })}><div class="jar__figure">${jarSvg(o)}${inside}</div>${beside}${under}</div>`
 }
 
-/** Logo glyph (24 grid): the ring at a given level; used by the wordmark and the jar chip. */
+/**
+ * Logo glyph (24 grid): a designed mark, not a gauge. An opaque track ring, an arc at a fixed
+ * level and a solid centre dot, so it never reads as a loading spinner. Used by the wordmark and
+ * the jar chip.
+ */
 export function jarGlyph(level = 0.7, size = 24): string {
   const l = Math.min(1, Math.max(0, level))
   const fill =
@@ -145,7 +149,7 @@ export function jarGlyph(level = 0.7, size = 24): string {
       : ''
   return (
     `<svg class="jar-glyph" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false">` +
-    `<circle cx="12" cy="12" r="8.5" fill="none" stroke="var(--jar-track)" stroke-width="3.5"/>${fill}</svg>`
+    `<circle cx="12" cy="12" r="8.5" fill="none" stroke="var(--jar-track)" stroke-width="3.5"/>${fill}<circle cx="12" cy="12" r="2.6" fill="var(--jar)"/></svg>`
   )
 }
 

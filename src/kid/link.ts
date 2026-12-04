@@ -104,7 +104,7 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
         <div class="kid-center__brand">${jarGlyph(0.56, 48)}</div>
         <h1 class="k-title" tabindex="-1">Link this device</h1>
         ${notice ? `<p class="k-body kid-error" role="alert">${esc(notice)}</p>` : ''}
-        <p class="k-body ink-2">Ask your grown-up for the 8-letter code in their Minute Jar app.</p>
+        <p class="k-body ink-2">Ask your grown-up for the code in their Minute Jar app. It looks like 4P7J K69E.</p>
         <form class="kid-link" novalidate>
           ${codeField({ label: 'Code', id: 'pair-code', length: PAIR_CODE_LENGTH, attrs: { 'aria-describedby': 'pair-msg' } })}
           <p class="k-body kid-link__msg" id="pair-msg" role="status" aria-live="polite"></p>
@@ -173,7 +173,10 @@ export function renderLink(root: HTMLElement, handlers: LinkHandlers, demo: KidD
   )
   const stopDemo = bindDemoExit(view, demo)
   root.replaceChildren(view)
-  input.focus()
+  // Only with a mouse or trackpad: on a phone, focusing on mount pops the keyboard over the first paint
+  // (Lighthouse NO_FCP, engineering critique 2). The heading takes focus there instead.
+  if (window.matchMedia?.('(pointer: fine)').matches) input.focus()
+  else find(view, 'h1').focus({ preventScroll: true })
   return () => {
     stopCode()
     stopDemo()

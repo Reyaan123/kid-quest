@@ -1,10 +1,11 @@
 /** Grown-up RPCs that change things: requests, pause, bonus, pairing codes, classes, rate counters. */
 import {
-  assertChildAccess, childAccessOk, familyTz, logActivity, nowIso, requireGrownup, visibleChildIds, type AccessLevel, type Ctx,
+  assertChildAccess, childAccessOk, childRole, familyTz, logActivity, nowIso, requireGrownup, visibleChildIds, type AccessLevel, type Ctx,
 } from './access'
 import * as arg from './args'
 import { genCode } from './ids'
 import { expireMyRequests, resolveExpiredRequests, rollDay } from './lifecycle'
+import { assertBonusWithinLimit, assertGrownupWriteRate, pauseOwnerAfter, storedGranted } from './round2'
 import { MAX_BALANCE_SECONDS } from './rules'
 import { assertNotRateLimited, recordPairFailure } from './rpcKid'
 import { formatRow } from './schema'
@@ -25,6 +26,7 @@ export const REQUEST_NOTES = ['do_a_set', 'dinner', 'homework', 'bedtime_soon'] 
 /** Owner and members of either role may answer; a request that auto-answered while away reads not_pending. */
 export function decideRequest(ctx: Ctx, args: arg.Args): Json {
   const uid = requireGrownup(ctx)
+  assertGrownupWriteRate(ctx, uid)
   const id = arg.uuid(args, 'p_id')
   const approve = arg.bool(args, 'p_approve')
   const minutes = arg.int(args, 'p_minutes')
@@ -45,10 +47,12 @@ export function decideRequest(ctx: Ctx, args: arg.Args): Json {
   if (approve) {
     granted = minutes ?? r.minutes
     if (granted < 1 || granted > 60) raise('invalid_input')
+    // A requests-only member may say yes, but not grant more than was asked (that would bypass bonus_limit).
+    if (granted > r.minutes && childRole(ctx, uid, r.child_id) === 'requests') raise('bonus_limit')
     c.balance_seconds = Math.min(MAX_BALANCE_SECONDS, c.balance_seconds + granted * 60)
     c.updated_at = nowIso(ctx)
     actual = Math.round((c.balance_seconds - was) / 60)
-    Object.assign(r, { status: 'approved', granted_minutes: granted, decided_at: nowIso(ctx), decided_by: uid, note })
+    Object.assign(r, { status: 'approved', granted_minutes: storedGranted(actual, granted), decided_at: nowIso(ctx), decided_by: uid, note })
   } else {
     Object.assign(r, { status: 'denied', granted_minutes: null, decided_at: nowIso(ctx), decided_by: uid, note })
   }
@@ -56,7 +60,7 @@ export function decideRequest(ctx: Ctx, args: arg.Args): Json {
     request_id: r.id, approved: approve as boolean, minutes_requested: r.minutes, minutes_granted: actual,
     ...(note !== null ? { note } : {}),
   })
-  return { status: approve ? 'approved' : 'denied', granted_minutes: granted, balance_seconds: c.balance_seconds }
+  return { status: approve ? 'approved' : 'denied', granted_minutes: r.granted_minutes, balance_seconds: c.balance_seconds }
 }
 
 export function listRequests(ctx: Ctx, args: arg.Args): Json {
@@ -69,7 +73,7 @@ export function listRequests(ctx: Ctx, args: arg.Args): Json {
     .filter((r) => visible.has(r.child_id) && Date.parse(r.created_at) > ctx.now - days * MS_PER_DAY)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, 500)
-    .map((r) => ({ ...requestJson(r), nickname: t.children.find((c) => c.id === r.child_id)?.nickname ?? '' }))
+    .map((r) => ({ ...requestJson(ctx, r), nickname: t.children.find((c) => c.id === r.child_id)?.nickname ?? '' }))
 }
 
 const PAUSE_MODES = ['hour', 'tomorrow', 'indefinite', 'off'] as const
@@ -82,6 +86,7 @@ function accessChild(ctx: Ctx, uid: string, childId: string | null, level: Acces
 
 export function setPause(ctx: Ctx, args: arg.Args): Json {
   const uid = requireGrownup(ctx)
+  assertGrownupWriteRate(ctx, uid)
   const c = accessChild(ctx, uid, arg.uuid(args, 'p_child'), 'requests')
   const mode = arg.text(args, 'p_mode')
   if (mode === null || !(PAUSE_MODES as readonly string[]).includes(mode)) raise('invalid_input')
@@ -96,8 +101,11 @@ export function setPause(ctx: Ctx, args: arg.Args): Json {
     until = instantOf(wake <= local.sec ? addDays(local.date, 1) : local.date, wake, tz)
   }
   const lock = mode !== 'off'
+  const owner = pauseOwnerAfter(ctx, uid, c, mode as string, until)
   c.locked = lock
   c.locked_until = isoTs(until)
+  c.locked_by = owner.by
+  c.locked_at = owner.at
   c.updated_at = nowIso(ctx)
   if (lock) logActivity(ctx, c.id, 'pause', 'parent', uid, { until: isoTs(until), mode: mode as string })
   else logActivity(ctx, c.id, 'resume', 'parent', uid, {})
@@ -106,9 +114,11 @@ export function setPause(ctx: Ctx, args: arg.Args): Json {
 
 export function addBonus(ctx: Ctx, args: arg.Args): Json {
   const uid = requireGrownup(ctx)
+  assertGrownupWriteRate(ctx, uid)
   const c = accessChild(ctx, uid, arg.uuid(args, 'p_child'), 'requests')
   const minutes = arg.int(args, 'p_minutes')
   if (minutes === null || minutes < 1 || minutes > 120) raise('invalid_input')
+  assertBonusWithinLimit(ctx, uid, c, minutes as number)
   rollDay(ctx, c.id)
   const was = c.balance_seconds
   c.balance_seconds = Math.min(MAX_BALANCE_SECONDS, was + (minutes as number) * 60)
@@ -122,6 +132,7 @@ export const JAR_ADJUST_REASONS = ['undo', 'consequence', 'mistake'] as const
 /** Take minutes back (-120..-1), floor the jar at 0, log the minutes really taken; earned_seconds is untouched. */
 export function adjustJar(ctx: Ctx, args: arg.Args): Json {
   const uid = requireGrownup(ctx)
+  assertGrownupWriteRate(ctx, uid)
   const childId = arg.uuid(args, 'p_child')
   const minutes = arg.int(args, 'p_minutes')
   const reason = arg.text(args, 'p_reason')

@@ -1,33 +1,27 @@
 /** Misspellings for the parent's word list (PRODUCT 10, 14.4): real error types, never a real bank word. */
 import type { Rng } from '../types'
 import { isListWord } from '../listWord'
+import { COMMON_WORDS } from './commonWords'
 import { isBlocked } from './language'
-import { int, mix, one } from './util'
+import { mix, one } from './util'
 
 const VOWELS = 'aeiou'
+/** Consonants English really doubles, and only after a short vowel. */
+const DOUBLED = 'bdfglmnprstz'
+/** Vowels a child swaps for the one it sounds like (never the first letter of the word). */
+const VOWEL_NEIGHBOURS: Readonly<Record<string, string>> = { a: 'eo', e: 'ai', i: 'ey', o: 'ua', u: 'oa', y: 'ie' }
+/** Sound-alike consonant swaps: c/k/s and f/ph. */
+const SOUND_SWAPS: readonly (readonly [RegExp, string])[] = [
+  [/c(?=[aou])/, 'k'],
+  [/k(?=[ie])/, 'c'],
+  [/c(?=[ei])/, 's'],
+  [/s(?=e)/, 'c'],
+  [/ph/, 'f'],
+  [/f/, 'ph'],
+  [/z/, 's'],
+]
 
-function rawMisspell(rng: Rng, word: string, i: number): string {
-  const kind = int(rng, 0, 3)
-  // Never swap the first two letters ("epncil"): children keep the first letter right.
-  if (kind === 0 && i > 0 && i < word.length - 1) return word.slice(0, i) + word[i + 1] + word[i] + word.slice(i + 2)
-  if (kind === 1 && i > 0 && word.length > 3) return word.slice(0, i) + word.slice(i + 1)
-  if (kind === 2) return word.slice(0, i + 1) + word[i] + word.slice(i + 1)
-  const vowelAt = [...word].findIndex((c, idx) => idx >= i && VOWELS.includes(c))
-  if (vowelAt === -1) return word + 'e'
-  const current = word[vowelAt] as string
-  const swapped = one(rng, [...VOWELS].filter((v) => v !== current))
-  return word.slice(0, vowelAt) + swapped + word.slice(vowelAt + 1)
-}
-
-/** One plausible misspelling: swap, drop, double or vowel-swap a letter. Never returns `word`. */
-export function misspell(rng: Rng, word: string): string {
-  const i = int(rng, 0, word.length - 1)
-  const attempt = rawMisspell(rng, word, i)
-  // Swapping a double letter ("zz") changes nothing; doubling always does.
-  return attempt === word ? word.slice(0, i + 1) + word[i] + word.slice(i + 1) : attempt
-}
-
-/** Spelling-pattern swaps children really make, tried before random slips. */
+/** Spelling-pattern swaps children really make, tried before letter slips. */
 const RULES: readonly (readonly [RegExp, string])[] = [
   [/ai/, 'ay'],
   [/ay/, 'ai'],
@@ -48,11 +42,12 @@ const RULES: readonly (readonly [RegExp, string])[] = [
   [/ph/, 'f'],
   [/ck/, 'k'],
   [/c([ei])/, 's$1'],
-  [/([bcdfglmnprst])\1/, '$1'],
+  [/([bcdfglmnprst])/, '$1'],
   [/([aeiou])([bdgmnpt])(e[rd]|y|le)$/, '$1$2$2$3'],
   [/le$/, 'el'],
   [/y$/, 'ey'],
   [/er$/, 'ur'],
+  [/e$/, ''],
 ]
 
 export function ruleMisspellings(word: string): string[] {
@@ -65,20 +60,76 @@ export function ruleMisspellings(word: string): string[] {
   return out
 }
 
-/** Three misspellings of one lowercase word (pattern swaps first, then single-letter slips). */
-function wordMisspellings(rng: Rng, word: string, realWords: ReadonlySet<string>): string[] {
-  const ok = (w: string, taken: readonly string[]): boolean =>
-    w !== word && w.length >= 2 && !realWords.has(w) && !isBlocked(w) && !taken.includes(w) && /^[a-z'-]+$/.test(w)
+/** Letters English never doubles (or never at the start), so a doubled one is a free elimination. */
+function hasImpossibleDouble(word: string, typed: string): boolean {
+  if (word[0] === word[1] && typed[0] !== typed[1]) return true
+  for (let i = 1; i < word.length; i++) {
+    if (word[i] !== word[i - 1]) continue
+    const pair = (word[i] as string) + (word[i] as string)
+    if (typed.includes(pair)) continue
+    if (!DOUBLED.includes(word[i] as string)) return true
+    if (i === word.length - 1 && !'lsfz'.includes(word[i] as string)) return true
+    if (word[i + 1] === word[i]) return true
+  }
+  return false
+}
+
+/** Plausible single-letter slips: dropped or added double, dropped silent e, vowel and c/k/s swaps. */
+function slipMisspellings(word: string): string[] {
   const out: string[] = []
-  for (const w of mix(rng, ruleMisspellings(word))) if (out.length < 2 && ok(w, out)) out.push(w)
-  for (let guard = 0; out.length < 3 && guard < 80; guard++) {
-    const w = misspell(rng, word)
-    if (ok(w, out)) out.push(w)
+  const add = (w: string): void => {
+    if (w !== word && !out.includes(w)) out.push(w)
   }
-  for (let n = 1; out.length < 3 && n <= 8; n++) {
-    const w = `${word}${'e'.repeat(n)}`
-    if (ok(w, out)) out.push(w)
+  for (let i = 1; i < word.length; i++) {
+    const c = word[i] as string
+    // Add a double after a vowel, inside the word ("plannet", "lessen").
+    if (DOUBLED.includes(c) && VOWELS.includes(word[i - 1] as string) && VOWELS.includes(word[i + 1] ?? '')) add(word.slice(0, i + 1) + c + word.slice(i + 1))
+    // Drop one of a vowel pair.
+    if (VOWELS.includes(c) && word[i - 1] === c) add(word.slice(0, i) + word.slice(i + 1))
+    // Swap a vowel for one it sounds like.
+    if (VOWELS.includes(c) || c === 'y') for (const v of VOWEL_NEIGHBOURS[c] ?? '') add(word.slice(0, i) + v + word.slice(i + 1))
   }
+  for (const [re, to] of SOUND_SWAPS) if (re.test(word.slice(1))) add(word[0] + word.slice(1).replace(re, to))
+  if (word.length > 4 && word.endsWith('e')) add(word.slice(0, -1))
+  return out
+}
+
+/** Last resort for very short words: vary the last vowel, then add a letter English can end on. */
+function emergencyVowels(word: string): string[] {
+  const out: string[] = []
+  for (let i = word.length - 1; i > 0; i--) if (VOWELS.includes(word[i] as string)) for (const v of VOWELS) out.push(word.slice(0, i) + v + word.slice(i + 1))
+  return out
+}
+const EMERGENCY_TAILS: readonly string[] = ['e', 'y', 'h', 'a', 'er']
+
+/** One plausible misspelling of `word`, or `word` itself when no safe slip exists. */
+export function misspell(rng: Rng, word: string): string {
+  const slips = slipMisspellings(word).filter((w) => !hasImpossibleDouble(w, word))
+  return slips.length > 0 ? one(rng, slips) : word
+}
+
+/** Three misspellings of one lowercase word (pattern swaps first, then plausible letter slips). */
+function wordMisspellings(rng: Rng, word: string, realWords: ReadonlySet<string>, avoid: ReadonlySet<string>): string[] {
+  const ok = (w: string, taken: readonly string[]): boolean =>
+    w !== word &&
+    w.length >= 2 &&
+    /^[a-z'-]+$/.test(w) &&
+    /[aeiouy]/.test(w) &&
+    !realWords.has(w) &&
+    !COMMON_WORDS.has(w) &&
+    !avoid.has(w) &&
+    !isBlocked(w) &&
+    !taken.includes(w) &&
+    !hasImpossibleDouble(w, word)
+  const out: string[] = []
+  const take = (candidates: readonly string[], limit: number): void => {
+    for (const w of mix(rng, candidates)) if (out.length < limit && ok(w, out)) out.push(w)
+  }
+  take(ruleMisspellings(word), 2)
+  take(slipMisspellings(word), 3)
+  take(ruleMisspellings(word), 3)
+  take(emergencyVowels(word), 3)
+  take(EMERGENCY_TAILS.map((t) => word + t), 3)
   return out
 }
 
@@ -114,16 +165,16 @@ export function matchCase(typed: string, wrong: string): string {
  * word instead. Each choice keeps the typed capitals, so case never gives the answer away, and no
  * choice equals the word ignoring case.
  */
-export function listMisspellings(rng: Rng, word: string, realWords: ReadonlySet<string>): string[] {
+export function listMisspellings(rng: Rng, word: string, realWords: ReadonlySet<string>, avoid: ReadonlySet<string> = new Set()): string[] {
   const parts = word.trim().split(/\s+/)
   const swap = (at: number, wrong: string): string => parts.map((p, i) => (i === at ? matchCase(p, wrong) : p)).join(' ')
-  if (parts.length < 2) return wordMisspellings(rng, word.trim().toLowerCase(), realWords).map((w) => matchCase(word.trim(), w))
+  if (parts.length < 2) return wordMisspellings(rng, word.trim().toLowerCase(), realWords, avoid).map((w) => matchCase(word.trim(), w))
   const [a = '', b = ''] = parts
   const main = b.length > a.length ? 1 : 0
   const other = 1 - main
-  const out = wordMisspellings(rng, (parts[main] as string).toLowerCase(), realWords).map((w) => swap(main, w))
+  const out = wordMisspellings(rng, (parts[main] as string).toLowerCase(), realWords, avoid).map((w) => swap(main, w))
   if ((parts[other] as string).length >= 3) {
-    const alt = wordMisspellings(rng, (parts[other] as string).toLowerCase(), realWords)[0]
+    const alt = wordMisspellings(rng, (parts[other] as string).toLowerCase(), realWords, avoid)[0]
     if (alt && out.length === 3) out[2] = swap(other, alt)
   }
   return out

@@ -222,14 +222,10 @@
   color: currentColor;
 }
 
+/* Visual 6: selecting never changes an inline chip's width: same weight, no check; the tint says it. */
 .select-chip[aria-checked='true'] {
   background: var(--primary-tint);
   color: var(--primary);
-  font-weight: 600;
-}
-
-.select-chip[aria-checked='true'] > .icon {
-  display: block;
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -61,6 +61,7 @@ export class FamilyStore {
   private readonly held = new Set<string>()
   private inflight: Promise<void> | null = null
   private again = false
+  private stopped = false
   private handle: LiveHandle | null = null
   private readonly cleanups: Array<() => void> = []
 
@@ -78,6 +79,7 @@ export class FamilyStore {
   }
 
   start(): void {
+    this.stopped = false
     this.handle = subscribeFamily(
       (topics) => {
         void this.refresh()
@@ -113,6 +115,8 @@ export class FamilyStore {
   }
 
   stop(): void {
+    // Sign-out: a fetch still in flight (an Undo flushed on the way out) must not write the family back.
+    this.stopped = true
     this.handle?.stop()
     this.handle = null
     while (this.cleanups.length) this.cleanups.pop()?.()
@@ -145,7 +149,9 @@ export class FamilyStore {
   }
 
   private async load(): Promise<void> {
+    if (this.stopped) return
     const r = await api.today()
+    if (this.stopped) return
     if (!r.ok) {
       this.error = r.error
       this.emit({ type: 'today' })

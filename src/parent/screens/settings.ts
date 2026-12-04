@@ -6,13 +6,16 @@
 import { supabase } from '../../shared/backend'
 import { esc } from '../../shared/dom'
 import { CircleHelp, Download, LockKeyhole, UserPlus } from 'lucide'
-import { Check, Eye, EyeOff, School, icon } from '../../shared/icons'
+import { Eye, EyeOff, School, icon } from '../../shared/icons'
 import { applyTheme, bindRadioGroup, bindSwitch, button, iconButton, iconSquare, list, listRow, openSheet, readThemePref, sectionFooter, sectionLabel, segmented, setBusy, showToast, switchRow, textField } from '../../shared/ui'
 import type { Mount, Session } from '../app/session'
+import { isAppleMobile } from '../app/push'
 import * as api from '../data/api'
 import { localDay } from '../lib/format'
-import { CONTACT, PRIVACY } from '../lib/privacy'
+import { CONTACT, OPERATOR, PRIVACY, hasContactEmail } from '../lib/privacy'
 import { hasFeature, onlyMember } from '../lib/access'
+import { rememberDeleted } from './auth'
+import { mountPushSettings } from './parts/pushCard'
 import { backLink, header, plural } from './common'
 
 let focusTeachingSwitch = false
@@ -54,34 +57,26 @@ function openPasswordSheet(): void {
   })
 }
 
-/** After the server deleted everything: say exactly what went (critique M15), then sign out. */
-function deletedScreen(host: HTMLElement, session: Session, removed: { children: number; devices: number }): void {
-  session.store.stop()
+/**
+ * After the server deleted everything (critique M14): the receipt is kept for the signed-out
+ * screen, then the session ends at once, so nothing about the family stays in memory and Back
+ * can't bring it back. The auth screen shows the receipt until Done.
+ */
+async function finishDeleted(session: Session, removed: { children: number; devices: number }): Promise<void> {
   const lines = [
     'Your account and sign-in',
     removed.children ? `${plural(removed.children, 'child', 'children')} and all of their history` : 'No children were set up',
     removed.devices ? `${plural(removed.devices, 'linked device', 'linked devices')} (they go back to the link screen)` : 'No linked devices',
   ]
-  document.documentElement.classList.add('no-tabbar')
-  host.innerHTML =
-    `<div class="pp-done"><span class="pp-done__mark">${icon(Check, { size: 32 })}</span><h1 tabindex="-1">Everything is deleted</h1>` +
-    `<p>Nothing about your family is left on the server.</p>` +
-    list(lines.map((l) => listRow({ title: l }))) +
-    button({ label: 'Done', variant: 'primary', size: 'L', block: true, attrs: { 'data-done': '' } }) +
-    `</div>`
-  host.querySelector<HTMLElement>('h1')?.focus()
-  host.querySelector('[data-done]')?.addEventListener('click', () => {
-    document.documentElement.classList.remove('no-tabbar')
-    void session.signOut()
-    location.assign('../')
-  })
+  rememberDeleted(lines)
+  await session.signOut()
 }
 
-function openDeleteSheet(session: Session, host: HTMLElement): void {
+function openDeleteSheet(session: Session): void {
   const sheet = openSheet({
     title: 'Delete your account?',
     body:
-      `<p class="sheet__line">Type delete to remove your account, your children’s profiles and all their history. This can’t be undone.</p>` +
+      `<p class="sheet__line">${esc(deleteLine(session))} This can’t be undone.</p>` +
       textField({ label: 'Type delete to confirm', name: 'confirm', autocomplete: 'off', attrs: { autocapitalize: 'off', spellcheck: 'false' } }) +
       `<p class="pp-sheet-error" role="alert" hidden></p>` +
       `<div class="btn-stack btn-stack--row sheet__actions">` +
@@ -111,7 +106,7 @@ function openDeleteSheet(session: Session, host: HTMLElement): void {
       /* nothing stored */
     }
     await sheet.close()
-    deletedScreen(host, session, removed)
+    await finishDeleted(session, removed)
   })
 }
 
@@ -124,16 +119,47 @@ async function downloadData(btn: HTMLElement, session: Session): Promise<void> {
     showToast(r.error)
     return
   }
-  const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' })
+  // Critique L18: the file includes the email address the privacy notice says is kept.
+  const data = { ...r.data, account_email: session.demo ? null : session.email }
+  const name = `minute-jar-${localDay(new Date(), session.clock().tz)}.json`
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  // In a Home Screen app on iPhone a download link does nothing visible: hand the file to the share sheet instead.
+  const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null
+  if (file && isAppleMobile() && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Minute Jar data' })
+      showToast('Your family’s data is ready to save.')
+      return
+    } catch (err) {
+      // Closing the share sheet is a choice. Anything else (the tap's permission ran out while the
+      // file was fetched, for example) falls through to the download link below.
+      if (err instanceof DOMException && err.name === 'AbortError') return
+    }
+  }
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `minute-jar-${localDay(new Date(), session.clock().tz)}.json`
+  a.download = name
   document.body.append(a)
   a.click()
   a.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  showToast('Downloaded your family’s data.')
+  showToast('Saved your family’s data as a file. If nothing appeared, your browser blocked the download.')
+}
+
+/** Critique M15: a helper in someone else's family deletes only their own account. */
+const helperOnly = (session: Session): boolean => onlyMember(session.store.today ?? [])
+
+function deleteLine(session: Session): string {
+  return helperOnly(session)
+    ? 'Type delete to remove your account. The family you help in is not affected: its children, history and rules stay with the grown-up who added them.'
+    : 'Type delete to remove your account, your children’s profiles and all their history.'
+}
+
+function deleteFooter(session: Session): string {
+  return helperOnly(session)
+    ? 'Removes your account. The family you help in, and its children, are not affected.'
+    : 'Removes your account, your children’s profiles and all their history at once.'
 }
 
 function privacyPage(): string {
@@ -141,17 +167,23 @@ function privacyPage(): string {
     backLink('Settings', '#settings') +
     header('Privacy') +
     PRIVACY.map((g, i) => `<section class="section${i === 0 ? ' pp-first' : ''}">${sectionLabel(g.title)}<ul class="list" role="list">${g.items.map((t) => `<li><p class="pp-cell">${esc(t)}</p></li>`).join('')}</ul></section>`).join('') +
-    `<section class="section">${list([listRow({ title: 'Questions about privacy', value: CONTACT.label, href: CONTACT.href })])}</section>`
+    `<section class="section">${list([contactRow('Write about your family’s data')])}</section>`
   )
+}
+
+/** The private contact (critique H6): an email link once the owner filled it in, plain text before that. */
+function contactRow(title: string): string {
+  return hasContactEmail() ? listRow({ title, value: CONTACT.label, href: CONTACT.href, chevron: false }) : listRow({ title, value: OPERATOR.email })
 }
 
 const HELP: readonly (readonly [string, string])[] = [
   ['What’s a set?', 'Five short questions in math, words, reading or logic, about 3 minutes. Passing one adds minutes to the jar. You choose how many questions, the pass mark and the minutes in Rules.'],
-  ['What’s the difference between “earned” and “in the jar”?', 'Earned is what practice added today; it stops at the daily limit. The jar is what is left to spend, including minutes saved from earlier days and minutes you gave.'],
+  ['What’s the difference between “earned” and “in the jar”?', 'Earned is what practice added today; it stops at “most earned per day”. The jar is what is left to spend, including minutes saved from earlier days and minutes you gave.'],
   ['What happens at bedtime?', 'Everything closes, practice too, until the morning time you set. Outside play hours only videos and games close; practice stays open.'],
   ['Why did a request disappear?', 'Requests run out after 10 minutes if nobody answers. Today shows the ones you missed, and Requests lists every answer from the last 30 days.'],
   ['How do I stop my child leaving the app?', 'Minute Jar only controls itself. Use Screen Time or Guided Access on iPhone and iPad, or App pinning on Android. The steps are on each child’s Devices page.'],
-  ['Who can see my family’s data?', 'Only you, and any grown-up you invite in Family. Children are a nickname, a color and a grade. There are no ads, no analytics and no tracking. Privacy has the details.'],
+  ['Who can see my family’s data?', `You, any grown-up you invite in Family, and ${OPERATOR.name}, who runs Minute Jar, only when needed to keep it working or to answer you. Children are a nickname, a color and a grade. There are no ads, no analytics and no tracking. Privacy has the details.`],
+  ['How do requests reach me?', 'Turn on notifications in Settings. On iPhone and iPad, add Minute Jar to your Home Screen first. You can also choose what happens when you can’t answer in 10 minutes, in each child’s Rules.'],
 ]
 
 function helpPage(): string {
@@ -159,7 +191,7 @@ function helpPage(): string {
     backLink('Settings', '#settings') +
     header('How Minute Jar works') +
     `<ul class="list" role="list">${HELP.map(([q, a]) => `<li><div class="pp-cell"><p class="pp-qa__q">${esc(q)}</p><p class="pp-qa__a">${esc(a)}</p></div></li>`).join('')}</ul>` +
-    `<section class="section">${list([listRow({ title: 'Ask a question', value: CONTACT.label, href: CONTACT.href })])}</section>`
+    `<section class="section">${list([contactRow('Ask a question')])}</section>`
   )
 }
 
@@ -199,10 +231,7 @@ export const mountSettings: Mount = (host, session, route, scope) => {
     `<ul class="list" role="list"><li><div class="list-row">${segmented({ labelledBy: 'appearance-label', value: readThemePref(), options: [{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], className: 'pp-theme' })}</div></li></ul>` +
     sectionFooter('System follows your phone’s light or dark setting. Saved on this device only.') +
     `</section>` +
-    `<section class="section pp-group">${sectionLabel('Teaching')}` +
-    `<ul class="list" role="list"><li><div class="list-row" data-teaching><span class="list-row__lead">${iconSquare(School)}</span>${switchRow({ id: 'teaching', label: 'Teaching tools', checked: p.teaching })}</div></li></ul>` +
-    sectionFooter('Adds a Classes tab where you can share a class code and add reading lessons.') +
-    `</section>` +
+    `<div data-push-settings></div>` +
     `<section class="section pp-group">${sectionLabel('Help and privacy')}` +
     list([
       listRow({ title: 'How Minute Jar works', lead: iconSquare(CircleHelp), href: '#settings/help' }),
@@ -211,14 +240,20 @@ export const mountSettings: Mount = (host, session, route, scope) => {
     ]) +
     `</section>` +
     joinGroup +
+    `<section class="section pp-group">${sectionLabel('More')}` +
+    `<ul class="list" role="list"><li><div class="list-row" data-teaching><span class="list-row__lead">${iconSquare(School)}</span>${switchRow({ id: 'teaching', label: 'Teaching tools', checked: p.teaching })}</div></li></ul>` +
+    sectionFooter('For teachers: adds a Classes tab where you can share a class code and add reading lessons. Most families can leave this off.') +
+    `</section>` +
     `<section class="section pp-group">` +
     list([listRow({ title: 'Sign out', action: true, className: 'pp-row--link', attrs: { 'data-signout': '' } })]) +
     `</section>` +
     `<section class="section pp-group">` +
     list([listRow({ title: 'Delete my account and all data', action: true, className: 'pp-row--danger', attrs: { 'data-delete': '' } })]) +
-    sectionFooter('Removes your account, your children’s profiles and all their history at once.') +
+    sectionFooter(deleteFooter(session)) +
     `</section>`
 
+  const pushHolder = host.querySelector<HTMLElement>('[data-push-settings]')
+  if (pushHolder) mountPushSettings(pushHolder, session, scope)
   const theme = host.querySelector<HTMLElement>('.pp-theme')
   if (theme) scope.add(bindRadioGroup(theme, (v) => applyTheme(v as 'system' | 'light' | 'dark')))
   const teaching = host.querySelector<HTMLElement>('[data-teaching]')
@@ -244,7 +279,7 @@ export const mountSettings: Mount = (host, session, route, scope) => {
   scope.listen(host, 'click', (e) => {
     const t = e.target as HTMLElement
     if (t.closest('[data-password]')) openPasswordSheet()
-    if (t.closest('[data-delete]')) openDeleteSheet(session, host)
+    if (t.closest('[data-delete]')) openDeleteSheet(session)
     const exp = t.closest<HTMLElement>('[data-export]')
     if (exp) void downloadData(exp, session)
     const out = t.closest<HTMLElement>('[data-signout]')

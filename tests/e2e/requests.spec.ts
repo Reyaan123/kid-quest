@@ -84,7 +84,8 @@ test.describe('Time requests (P4 / K8)', () => {
 
       const sheet = s.kid.getByRole('dialog')
       await expect(sheet.getByText(/said not this time/i)).toBeVisible({ timeout: 20_000 })
-      await sheet.locator('.sheet__actions').getByRole('button', { name: /^close$/i }).click()
+      // End states have one action (Practice); the sheet's own X closes it (visual critique 25).
+      await sheet.getByRole('button', { name: /^close$/i }).click()
       await expect(s.kid.getByText(/your jar is empty/i).first()).toBeVisible()
     } finally {
       await closeSetup(s)
@@ -104,10 +105,10 @@ test.describe('Time requests (P4 / K8)', () => {
       // and a 3 s bound let both clicks give up before either landed (no grant at all).
       const click = (card: typeof first) => card.getByRole('button', { name: /^give 10 min$/i }).click({ timeout: 10_000 }).then(() => true, () => false)
       await Promise.all([click(first), click(other)])
-      const gave = (p: Page) => p.getByText(new RegExp(`gave ${s.student} 10 minutes`, 'i')).count()
+      // Round 2: a Give waits 5 s behind Undo before it is sent, so both tabs may show "Gave …" while holding;
+      // the server takes only the first, and the kid's jar below proves exactly one grant.
       const already = (p: Page) => p.getByText(/already answered/i).count()
       await expect(async () => {
-        expect((await gave(s.parent)) + (await gave(second))).toBe(1)
         expect(await already(s.parent)).toBeLessThanOrEqual(1)
         expect(await already(second)).toBeLessThanOrEqual(1)
       }).toPass({ timeout: 15_000 })

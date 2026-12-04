@@ -3,7 +3,7 @@ import type { Question, Rng } from '../types'
 import { numberItem, textItem } from './item'
 import type { Generator, Level } from './math1'
 import { word1Template } from './wordProblems'
-import { int, MINUS, one, TIMES } from './util'
+import { int, isAre, MINUS, one, plural, TIMES, verbS } from './util'
 
 const tens = (n: number): number => Math.floor(n / 10) % 10
 const ones = (n: number): number => n % 10
@@ -15,7 +15,9 @@ function addPair(rng: Rng, level: Level, carry: boolean): [number, number] {
     const b = level === 1 ? int(rng, 2, 9) : level === 2 && !carry ? int(rng, 1, 7) * 10 : int(rng, 11, 89)
     const carries = ones(a) + ones(b) >= 10
     const tensCarry = tens(a) + tens(b) + (carries ? 1 : 0) >= 10
-    if (carries === carry && !tensCarry) return [a, b]
+    // Level 3 plain adding crosses into the hundreds (the tens carry); band 2 never carries both places.
+    const wantTensCarry = level === 3 && !carry
+    if (carries === carry && tensCarry === wantTensCarry) return [a, b]
   }
   return carry ? [47, 38] : [34, 25]
 }
@@ -28,8 +30,11 @@ export const add100: Generator = (rng, level) => {
     prompt: `${a} + ${b} = ?`,
     answer: sum,
     // a − b is the wrong-operation slip; it is left out when it would be 0 or 1 (40 + 40 → 0 is absurd)
-    wrong: [sum + 1, sum - 1, ...(Math.abs(a - b) >= 2 ? [Math.abs(a - b)] : []), sum + 10, sum - 10],
-    explain: `Ones: ${ones(a)} + ${ones(b)} = ${ones(a) + ones(b)}. Tens: ${tens(a)} + ${tens(b)} = ${tens(a) + tens(b)}. ${sum}.`,
+    wrong: [...(level === 3 ? [sum - 100] : []), sum + 1, sum - 1, ...(Math.abs(a - b) >= 2 ? [Math.abs(a - b)] : []), sum + 10, sum - 10],
+    explain:
+      level === 3
+        ? `Ones: ${ones(a)} + ${ones(b)} = ${ones(a) + ones(b)}. Tens: ${tens(a)} + ${tens(b)} = ${tens(a) + tens(b)}, which makes 1 hundred. Hundreds: ${Math.floor(a / 100)} + 1 = ${Math.floor(sum / 100)}. ${sum}.`
+        : `Ones: ${ones(a)} + ${ones(b)} = ${ones(a) + ones(b)}. Tens: ${tens(a)} + ${tens(b)} = ${tens(a) + tens(b)}. ${sum}.`,
     restate: `${a} + ${b} = ${sum}`,
     level,
   })
@@ -67,9 +72,9 @@ export const sub100: Generator = (rng, level) => {
   const diff = a - b
   const explain =
     b < 10
-      ? `${a} take away ${b}: ${ones(a)} ${MINUS} ${b} = ${ones(diff)} ones, and the tens stay. ${diff}.`
+      ? `${a} take away ${b}: ${ones(a)} ${MINUS} ${b} = ${plural(ones(diff), 'one')}, and the tens stay. ${diff}.`
       : ones(b) === 0
-        ? `${tens(a)} tens ${MINUS} ${tens(b)} tens = ${tens(diff)} tens, and the ${ones(a)} ones stay. ${diff}.`
+        ? `${plural(tens(a), 'ten')} ${MINUS} ${plural(tens(b), 'ten')} = ${plural(tens(diff), 'ten')}, and the ${plural(ones(a), 'one')} ${verbS(ones(a), 'stay')}. ${diff}.`
         : `Ones: ${ones(a)} ${MINUS} ${ones(b)} = ${ones(diff)}. Tens: ${tens(a)} ${MINUS} ${tens(b)} = ${tens(diff)}. ${diff}.`
   return numberItem(rng, {
     skill: 'math.sub100',
@@ -94,7 +99,7 @@ export const sub100r: Generator = (rng, level) => {
     wrong: [flipped, diff + 10, diff - 10, diff + 1, diff - 1],
     explain:
       b < 10
-        ? `Not enough ones to take ${b}, so trade a ten: ${ones(a) + 10} ${MINUS} ${b} = ${ones(diff)}, and ${tens(diff)} tens are left. ${diff}.`
+        ? `Not enough ones to take ${b}, so trade a ten: ${ones(a) + 10} ${MINUS} ${b} = ${ones(diff)}, and ${plural(tens(diff), 'ten')} ${isAre(tens(diff))} left. ${diff}.`
         : `Not enough ones to take ${ones(b)}, so trade a ten: ${ones(a) + 10} ${MINUS} ${ones(b)} = ${ones(diff)}. Tens: ${tens(a) - 1} ${MINUS} ${tens(b)} = ${tens(diff)}. ${diff}.`,
     restate: `${a} ${MINUS} ${b} = ${diff}`,
     level,
@@ -108,10 +113,10 @@ export const place: Generator = (rng, level) => {
     const n = t * 10 + o
     return numberItem(rng, {
       skill: 'math.place',
-      prompt: `Which number has ${t} tens and ${o} ones?`,
+      prompt: `Which number has ${plural(t, 'ten')} and ${plural(o, 'one')}?`,
       answer: n,
       wrong: [o * 10 + t, t * 100 + o, t + o],
-      explain: `${t} tens is ${t * 10}, and ${o} ones more makes ${n}.`,
+      explain: `${plural(t, 'ten')} ${isAre(t)} ${t * 10}, and ${plural(o, 'one')} more makes ${n}.`,
       level,
     })
   }
@@ -140,10 +145,10 @@ export const place: Generator = (rng, level) => {
   const n = h * 100 + o
   return numberItem(rng, {
     skill: 'math.place',
-    prompt: `Which number is ${h} hundreds, 0 tens and ${o} ones?`,
+    prompt: `Which number is ${plural(h, 'hundred')}, 0 tens and ${plural(o, 'one')}?`,
     answer: n,
     wrong: [h * 10 + o, h * 100 + o * 10, h * 1000 + o],
-    explain: `${h} hundreds is ${h * 100}. No tens, so write 0. Then ${o} ones: ${n}.`,
+    explain: `${plural(h, 'hundred')} ${isAre(h)} ${h * 100}. No tens, so write 0. Then ${plural(o, 'one')}: ${n}.`,
     level,
   })
 }
@@ -238,9 +243,12 @@ export const frac1: Generator = (rng, level) => {
   const shaded = level === 1 ? 1 : int(rng, 1, parts - 1)
   const answer = `${shaded}/${parts}`
   const unshaded = parts - shaded
-  const candidates: [number, number][] = [[unshaded, parts], [shaded, parts + 1], [shaded, parts + 2], [shaded, parts - 1], [parts, parts]]
+  // Real slips first: counted the unshaded parts, shaded over unshaded, flipped it, miscounted the shaded
+  // parts by one. Odd bottoms like n/5 for a shape cut in 4 only come last, when nothing real is left.
+  const candidates: [number, number][] = [[unshaded, parts], [parts, shaded], [shaded + 1, parts], [shaded - 1, parts], [parts, unshaded]]
   if (shaded < unshaded) candidates.splice(1, 0, [shaded, unshaded])
-  const wrong = candidates.filter(([n, d]) => d >= 2 && n >= 1 && n <= d && !sameValue(n, d, shaded, parts)).map(([n, d]) => `${n}/${d}`)
+  candidates.push([shaded, parts - 1], [unshaded, parts - 1], [shaded - 1, parts - 1], [shaded, parts + 1], [shaded + 1, parts + 1], [shaded, parts + 2])
+  const wrong = candidates.filter(([n, d]) => d >= 2 && n >= 1 && n < d && !sameValue(n, d, shaded, parts)).map(([n, d]) => `${n}/${d}`)
   return textItem(rng, {
     skill: 'math.frac1',
     prompt: 'What fraction is shaded?',

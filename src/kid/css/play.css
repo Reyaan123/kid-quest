@@ -19,12 +19,38 @@
 }
 
 .kid-state {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--s-2);
   text-align: center;
   padding: var(--s-6) var(--s-5) var(--s-5);
+}
+
+/* K-1: hear the locked state (child critique N9). */
+.kid-state__say {
+  position: absolute;
+  top: var(--s-3);
+  right: var(--s-3);
+}
+
+/* K-1: a clock face to point at instead of a lock (N9). */
+.kid-state__icon--clock {
+  width: 72px;
+  height: 72px;
+  background: none;
+  color: var(--primary);
+}
+
+.kid-mini-clock {
+  width: 72px;
+  height: 72px;
+}
+
+/* "You've asked 5 times today": nothing to tap. */
+.kid-ask-row--done .list-row__title {
+  color: var(--ink-2);
 }
 
 .kid-state__icon {
@@ -105,19 +131,23 @@
   position: absolute;
   right: var(--s-2);
   bottom: var(--s-2);
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 24px;
+  padding: 2px var(--s-2);
   border-radius: var(--r-full);
-  background: var(--material);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
-  color: var(--ink);
+  background: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font: 600 0.8125rem/1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
-.kid-tile__badge .icon--solid {
-  fill: currentColor;
+.kid-tile__badge .icon {
+  width: 14px;
+  height: 14px;
 }
 
 @media (min-width: 768px) {
@@ -400,12 +430,88 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* AVPlayer-style scrubber: a filled track, no knob at rest; a small knob while dragging (visual 29). */
 .kid-controls__seek {
+  --seek-fill: 0%;
   flex: 1 1 auto;
   min-width: 0;
   height: var(--target);
-  accent-color: var(--primary);
+  margin: 0;
   background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.kid-controls__seek::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: linear-gradient(to right, var(--ink-2) var(--seek-fill), var(--fill-2) var(--seek-fill));
+}
+
+.kid-controls__seek::-moz-range-track {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--fill-2);
+}
+
+.kid-controls__seek::-moz-range-progress {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--ink-2);
+}
+
+.kid-controls__seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0;
+  height: 6px;
+  border: 0;
+  background: transparent;
+}
+
+.kid-controls__seek::-moz-range-thumb {
+  width: 0;
+  height: 0;
+  border: 0;
+  background: transparent;
+}
+
+.kid-controls__seek:active::-webkit-slider-thumb,
+.kid-controls__seek:focus-visible::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.kid-controls__seek:active::-moz-range-thumb,
+.kid-controls__seek:focus-visible::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+/* Started muted for autoplay (child critique N15): one clear way to turn the sound on. */
+.kid-sound-on {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--s-2);
+  min-height: var(--target);
+  padding: 0 var(--s-4);
+  border-radius: var(--r-full);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font: var(--k-row);
+}
+
+.kid-sound-on[hidden] {
+  display: none;
 }
 
 .kid-stage__title {
@@ -423,4 +529,23 @@
   border-radius: var(--r-sm);
   object-fit: cover;
   background: var(--fill);
+}
+
+/* Play header jar: whole minutes, no ring (visual critique 18). */
+.kid-min-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--jar-tint);
+  color: var(--jar-ink);
+  font: var(--k-chip);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kid-min-chip--low {
+  background: var(--fill);
+  color: var(--ink-2);
 }

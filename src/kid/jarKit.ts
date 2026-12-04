@@ -36,4 +36,19 @@ export function updateKidJarChip(chipEl: HTMLElement, seconds: number, cap: numb
   if (clock) clock.textContent = kidClock(seconds)
 }
 
+/** "17 min" (or "0:42" under a minute): the jar outside the running player (visual critique 12, 18). */
+export function minutesChipText(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  return s > 0 && s < 60 ? kidClock(s) : `${wholeMinutes(s)} min`
+}
+
+/**
+ * The Play header's jar: whole minutes, no ring (at chip size a ring reads as a spinner, visual 18).
+ * The running player keeps the mm:ss countdown (kidJarChip).
+ */
+export function kidMinutesChip(seconds: number): string {
+  const n = wholeMinutes(seconds)
+  return `<span class="kid-min-chip tnum${seconds <= 60 ? ' kid-min-chip--low' : ''}" role="img" data-min-chip aria-label="${esc(`${minutesText(n)} in your jar`)}">${esc(minutesChipText(seconds))}</span>`
+}
+
 export { wholeMinutes }

@@ -104,15 +104,26 @@
   font-size: 0.875rem;
 }
 
-.tabbar--kid .tab--minutes:not([aria-current='page']) .tab__label {
-  color: var(--jar-ink);
-}
+/* Visual 13: inactive tabs stay gray like iOS; only the selected tab takes the tint. */
 
 /* Desktop sidebar (>= 1024): iPadOS sidebar, selected row filled with the accent */
 .side-nav {
   display: none;
   flex-direction: column;
   width: var(--sidebar-w);
+}
+
+/* Visual 10: on iPad the tabs sit together in the middle instead of 164 pt apart. */
+@media (min-width: 768px) {
+  .tabbar {
+    justify-content: center;
+  }
+  .tab {
+    flex: 0 0 100px;
+  }
+  .tabbar--kid .tab {
+    flex-basis: 140px;
+  }
 }
 
 @media (min-width: 1024px) {

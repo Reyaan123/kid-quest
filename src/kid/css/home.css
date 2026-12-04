@@ -19,8 +19,20 @@
   margin: 0;
 }
 
-.kid-home__streak--wide {
+.kid-home__more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+.kid-home__more:empty {
   display: none;
+}
+
+/* The one-time intro sits first, under the greeting (visual critique 29). */
+.kid-home > .kid-intro {
+  margin-bottom: var(--s-6);
 }
 
 /* Jar card: ring left, the number and today's earning beside it (about 140 px tall on a phone). */
@@ -41,7 +53,6 @@
   flex-direction: column;
   gap: var(--s-1);
   min-width: 0;
-  padding-right: var(--s-7);
 }
 
 .kid-jar__readout {
@@ -64,14 +75,11 @@
 }
 
 .kid-jar__earned {
-  margin-top: var(--s-2);
+  margin-top: var(--s-1);
   font: var(--k-small);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
-}
-
-.kid-jar__side .bar {
-  margin-top: var(--s-1);
+  text-wrap: balance;
 }
 
 .kid-jar__say {
@@ -190,6 +198,11 @@
   font: var(--k-row);
 }
 
+/* The dots fill the card (visual critique 29). */
+.kid-streak .streak {
+  justify-content: space-between;
+}
+
 /* One-line intro (first run only), after Practice */
 .kid-intro {
   display: flex;
@@ -218,37 +231,38 @@
 }
 
 @media (min-width: 768px) {
+  /* iPad (visual critique 10): the jar full width, the subjects in one row, then teacher and streak
+     side by side, so the columns never end hundreds of points apart. */
   .kid-home__grid {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-6);
+  }
+
+  .kid-home__more {
     display: grid;
-    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: var(--s-6);
     align-items: start;
   }
 
-  .kid-home__side {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-4);
-    position: sticky;
-    top: calc(var(--safe-top) + var(--s-4));
-  }
-
-  .kid-home__streak--wide {
-    display: block;
-  }
-
-  .kid-home__streak--phone {
-    display: none;
+  .kid-jar {
+    column-gap: var(--s-6);
+    padding-block: var(--s-5);
   }
 
   .kid-jar .jar--home {
-    --jar-w: 120px;
+    --jar-w: 140px;
   }
 
-  /* Practice: a 2 x 2 grid of large tiles. */
+  .kid-jar__note {
+    grid-column: 2;
+  }
+
+  /* Practice: the subjects across in one row of tiles. */
   .kid-subjects {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: var(--s-4);
     background: transparent;
     border-radius: 0;
@@ -264,7 +278,7 @@
     align-items: flex-start;
     gap: var(--s-3);
     height: 100%;
-    min-height: 196px;
+    min-height: 176px;
     padding: var(--s-5);
     background: var(--surface);
     border-radius: var(--r-xl);

@@ -170,7 +170,7 @@ export const PASSAGES_2: readonly Passage[] = [
     questions: [
       { skill: 'read.detail', prompt: 'How long is it from summer to winter?', answer: 'About six months', wrong: ['About one month', 'About a year', 'About two months'], explain: 'The text says six months later it is winter.' },
       { skill: 'read.fact', prompt: 'What gives us the seasons?', answer: 'Earth tilting as it travels', wrong: ['Earth moving closer to the sun', 'The sun getting hotter', 'Places near the equator'], explain: 'The text says Earth’s tilt gives us seasons.' },
-      { skill: 'read.infer', prompt: 'Which place has the most similar weather all year?', answer: 'A place near the equator', wrong: ['A place far from the equator', 'A place with tall mountains', 'A place that tilts away'], explain: 'Places near the equator have much smaller seasonal changes.' },
+      { skill: 'read.infer', prompt: 'Which place has the smallest change in its seasons?', answer: 'A place near the equator', wrong: ['A place far from the equator', 'A place with tall mountains', 'A place with the longest days'], explain: 'Places near the equator have much smaller seasonal changes.' },
     ],
   },
   {

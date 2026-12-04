@@ -6,8 +6,10 @@ import { bindSwitch, button, iconSquare, list, listRow, monogram, openSheet, sec
 import { createScope, type Scope } from '../app/scope'
 import type { Mount, Session } from '../app/session'
 import * as api from '../data/api'
-import { BAND_NAMES, bandForGrade, rulesSummary } from '../lib/rules'
+import { BAND_NAMES, bandForGrade, rulesSummary, withPlayDefaults } from '../lib/rules'
+import { DEFAULT_RULES } from '../lib/mappers'
 import { hasFeature, onlyMember } from '../lib/access'
+import type { ChildToday } from '../lib/model'
 import { header, whenFamily } from './common'
 import { mountGrownups } from './parts/grownups'
 import { bindChildForm, childFormMarkup, nicknameError } from './parts/childForm'
@@ -42,7 +44,7 @@ function openAddChild(session: Session, onAdded: (id: string) => void): void {
     setBusy(go, true)
     const band = bandForGrade(v.grade)
     // Critique M5: a second child gets the first child's rules and schedule unless the parent says no.
-    const from = copy && first ? { rules: { ...first.rules, difficulty: band }, schedule: first.schedule } : undefined
+    const from = copy && first ? { rules: { ...first.rules, difficulty: band }, schedule: first.schedule } : { rules: withPlayDefaults({ ...DEFAULT_RULES, difficulty: band }, first?.features ?? []) }
     const r = await api.createChild(session.userId, { nickname: v.nickname.trim(), avatar: v.avatar, band, ...from })
     setBusy(go, false)
     if (!r.ok) {
@@ -109,6 +111,12 @@ export async function changeTimezone(session: Session, scope: Scope, onSaved: ()
   onSaved()
 }
 
+/** Critique M8: true for every role. The child sees who answered or gave when the server sends names (API.md 15.7). */
+function nameLine(children: readonly ChildToday[]): string {
+  if (children.some((c) => hasFeature(c, 'jar_events'))) return 'The children see your name next to your answers and the minutes you give.'
+  return onlyMember(children) ? 'Your answers reach the children. Their screen may show the name of the grown-up who added them.' : 'Your kids see your name when they ask for time.'
+}
+
 const drawFamily: Mount = (outer, session, _route, scope) => {
   outer.innerHTML = `<div data-family-main></div><div class="pp-family-part" data-grownups></div><div class="pp-family-part" data-family-end></div>`
   const host = outer.querySelector<HTMLElement>('[data-family-main]') as HTMLElement
@@ -136,9 +144,9 @@ const drawFamily: Mount = (outer, session, _route, scope) => {
       `<section class="section">${sectionLabel('Family')}` +
       list([
         listRow({ title: 'Your name', value: p.displayName || 'Not set', lead: iconSquare(User), action: true, chevron: true, attrs: { 'data-name': '' } }),
-        listRow({ title: 'Time zone', value: tzFriendly(p.timezone), lead: iconSquare(Clock), action: true, chevron: true, attrs: { 'data-tz': '' } }),
+        listRow({ title: 'Time zone', value: tzFriendly(p.timezone).split(' · ')[0] ?? '', lead: iconSquare(Clock), action: true, chevron: true, attrs: { 'data-tz': '' } }),
       ]) +
-      sectionFooter('Your kids see your name when they ask for time. Play hours, bedtime and the daily limit follow the time zone.') +
+      sectionFooter(`${nameLine(children)} Play hours, bedtime and the daily limits follow the time zone.`) +
       `</section>`
   }
   const key = () => (session.store.today ?? []).map((c) => `${c.id}:${c.nickname}:${c.avatar}:${c.rules.difficulty}:${c.status === 'no_device'}:${c.role}`).join('|')

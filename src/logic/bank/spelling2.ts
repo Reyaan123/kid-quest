@@ -12,7 +12,7 @@ export const SPELLING_2: readonly SpellingEntry[] = [
   { word: 'rabbit', wrong: ['rabit', 'rabbitt', 'rabbat'], sentence: 'The rabbit hopped across the grass.' },
   { word: 'pencil', wrong: ['pencel', 'pensil', 'pencill'], sentence: 'I sharpened my pencil before class.' },
   { word: 'rain', wrong: ['rane', 'rayn', 'raine'], sentence: 'The rain tapped on the glass.' },
-  { word: 'light', wrong: ['liyt', 'ligt', 'lihgt'], sentence: 'Please turn on the light.' },
+  { word: 'light', wrong: ['lite', 'lyte', 'ligt'], sentence: 'Please turn on the light.' },
   { word: 'should', wrong: ['shuld', 'shoud', 'shold'], sentence: 'We should wash our hands first.' },
   { word: 'again', wrong: ['agan', 'agen', 'agian'], sentence: 'Please read that story again.' },
   { word: 'around', wrong: ['arond', 'arownd', 'aruond'], sentence: 'We walked around the pond.' },
@@ -149,7 +149,7 @@ export const SPELLING_2: readonly SpellingEntry[] = [
   { word: 'busy', wrong: ['bizy', 'busey', 'buisy'], sentence: 'The bees are busy today.' },
   { word: 'enjoy', wrong: ['enjoi', 'injoy', 'enjoyy'], sentence: 'We enjoy singing together.' },
   { word: 'pumpkin', wrong: ['pumkin', 'pumpkn', 'punkin'], sentence: 'A pumpkin grew in the garden.' },
-  { word: 'climb', wrong: ['clim', 'climm', 'clib'], sentence: 'We climb the big hill.' },
-  { word: 'castle', wrong: ['casel', 'castel', 'cassle'], sentence: 'The sand castle fell in the tide.' },
+  { word: 'climb', wrong: ['clime', 'clymb', 'clim'], sentence: 'We climb the big hill.' },
+  { word: 'castle', wrong: ['casel', 'castel', 'cassle'], sentence: 'The tide washed the sand castle away.' },
   { word: 'bridge', wrong: ['brige', 'bridg', 'bridje'], sentence: 'We crossed the bridge on foot.' },
 ]

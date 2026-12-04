@@ -94,6 +94,10 @@ export function profileTz(ctx: Ctx, uid: string): string {
   return ctx.doc.tables.profiles.find((p) => p.id === uid)?.timezone ?? browserTimeZone()
 }
 
+/** A grown-up's display name (trimmed), or null when blank or the account is gone. */
+export const grownupName = (ctx: Ctx, id: string | null): string | null =>
+  ctx.doc.tables.profiles.find((p) => p.id === id)?.display_name.trim() || null
+
 export const nowIso = (ctx: Ctx): string => isoTs(ctx.now) as string
 
 /** `log_activity(...)` */
@@ -116,6 +120,8 @@ export function finishExpiredPause(ctx: Ctx, childId: string): void {
   if (!c || !c.locked || c.locked_until === null || Date.parse(c.locked_until) > ctx.now) return
   c.locked = false
   c.locked_until = null
+  c.locked_by = null
+  c.locked_at = null
   c.updated_at = nowIso(ctx)
   logActivity(ctx, childId, 'pause_ended', 'system', null, {})
 }

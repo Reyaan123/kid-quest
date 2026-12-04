@@ -58,7 +58,7 @@ export const CONFIRM_UNPAIRED_MS = 1_500
 export const PLAY_CAP_SLACK_SECONDS = 60
 
 /** Server codes the child app reacts to (API 9). Anything else is a transport problem and is retried. */
-const KID_CODES = ['bedtime', 'subject_off', 'not_now', 'daily_limit', 'not_found', 'not_pending'] as const
+const KID_CODES = ['bedtime', 'subject_off', 'not_now', 'daily_limit', 'not_found', 'not_pending', 'quest_replaced'] as const
 
 export function codeFrom(res: Failed): string | null {
   if (res.code && res.code !== 'auth') return res.code
@@ -104,13 +104,16 @@ export const snapshotDay = (state: KidSnapshot, now: Date): string => familyDay(
 export function applyAward(state: KidSnapshot, award: AwardJson, now: Date): KidSnapshot {
   const day = snapshotDay(state, now)
   const sameDay = state.child.earned_date === day
+  // An older server sends no streak: a first pass today adds a day to the count it gave before.
+  const firstPassToday = award.passed && !state.passDays.includes(day)
+  const streak = typeof award.streak_days === 'number' ? clampInt(award.streak_days, 0, 400, state.streakDays) : state.streakDays + (firstPassToday ? 1 : 0)
   const earned =
     typeof award.earned_today_seconds === 'number'
       ? clampInt(award.earned_today_seconds, 0, 86_400, 0)
       : (sameDay ? state.child.earned_seconds : 0) + Math.max(0, award.seconds_awarded)
   return {
     ...state,
-    streakDays: typeof award.streak_days === 'number' ? clampInt(award.streak_days, 0, 400, state.streakDays) : state.streakDays,
+    streakDays: streak,
     passDays: award.passed ? prunePassDays([...state.passDays, day], day) : state.passDays,
     child: {
       ...state.child,
@@ -128,6 +131,7 @@ interface OutcomeFlags {
   readonly rejected?: boolean
   readonly unrewarded?: boolean
   readonly tooFast?: boolean
+  readonly replaced?: boolean
 }
 
 export function localOutcome(item: Pick<QueuedQuest, 'correct' | 'total'>, state: KidSnapshot | null, flags: OutcomeFlags): QuestOutcome {
@@ -141,6 +145,7 @@ export function localOutcome(item: Pick<QueuedQuest, 'correct' | 'total'>, state
     rejected: flags.rejected ?? false,
     unrewarded: flags.unrewarded ?? false,
     tooFast: flags.tooFast ?? false,
+    ...(flags.replaced ? { replaced: true } : {}),
     streakDays: null,
   }
 }
@@ -289,6 +294,9 @@ export function queueSpend(core: Core, seconds: number, kind: SpendKind | null, 
   core.setState({ ...state, played: { date: day, seconds: Math.min(86_400, playedOn(state.played, day) + added) } })
 }
 
+/** `late_play` (10 minutes back) or `late_play_v2` (72 hours back): the server takes `p_at`. */
+const lateQuery = (features: readonly string[]): boolean => features.includes('late_play') || features.includes('late_play_v2')
+
 /** Move up to one chunk of unsent seconds into a batch with its own id. */
 function takeChunk(newId: () => string): (outbox: Outbox) => Outbox {
   return (o) => {
@@ -315,7 +323,7 @@ export async function sendSpend(core: Core): Promise<void> {
     if (sent.kind && sent.ref) Object.assign(args, { p_kind: sent.kind, p_ref: sent.ref })
     // The real end of the batch (API 14.3), so time played into a block is judged at that moment. Only a
     // server that lists `late_play` has the parameter (an older one would refuse the call every time).
-    if (sent.endedAt && core.state()?.features.includes('late_play')) args.p_at = sent.endedAt
+    if (sent.endedAt && lateQuery(core.state()?.features ?? [])) args.p_at = sent.endedAt
     const res = await rpc<number>('spend_time', args)
     if (!res.ok) {
       if (codeFrom(res) === 'invalid_input') {
@@ -360,7 +368,8 @@ export async function replay(core: Core): Promise<Map<string, QuestOutcome>> {
     core.updateOutbox((o) => ({ ...o, quests: o.quests.filter((q) => q.id !== item.id) }))
     if (!res.ok) {
       core.fail(res)
-      done.set(item.id, localOutcome(item, core.state(), { rejected: true, tooFast: codeFrom(res) === 'too_fast' }))
+      // quest_replaced (round 2 `one_open_quest`): a newer set was started on another screen.
+      done.set(item.id, localOutcome(item, core.state(), { rejected: true, tooFast: code === 'too_fast', replaced: code === 'quest_replaced' }))
       continue
     }
     const state = core.state()

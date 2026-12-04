@@ -45,8 +45,9 @@ function openNewClass(onCreated: (c: ClassRow) => void): void {
     }
     onCreated(r.data)
     sheet.setContent(
-      `<p class="sheet__line">Class code: ${esc(groupCode(r.data.joinCode))}. Parents enter it on their child’s page in Minute Jar.</p>${codeBlock(r.data)}` +
-        `<div class="sheet__actions">${button({ label: 'Done', variant: 'primary', size: 'L', block: true, attrs: { 'data-sheet-close': '' } })}</div>`,
+      // Visual 29: the code once, and the button does the one thing people need: copy it.
+      `<p class="sheet__line">Parents enter this code on their child’s page in Minute Jar.</p>${codeDisplay(r.data.joinCode)}` +
+        `<div class="sheet__actions">${button({ label: 'Copy code', variant: 'primary', size: 'L', block: true, icon: Copy, attrs: { 'data-copy': r.data.joinCode } })}</div>`,
       r.data.name,
     )
   })
@@ -57,14 +58,14 @@ export const mountClasses: Mount = (host, session, _route, scope) => {
     session.go('#settings')
     return
   }
-  host.innerHTML = header('Classes', button({ label: 'New class', size: 'S', icon: Plus, attrs: { 'data-new': '' } })) + `<div data-body></div>`
+  host.innerHTML = header('Classes', button({ label: 'New class', size: 'S', variant: 'gray', icon: Plus, attrs: { 'data-new': '' } })) + `<div data-body></div>`
   const body = host.querySelector<HTMLElement>('[data-body]') as HTMLElement
   const load = async () => {
     const r = await teach.listClasses(session.userId)
     if (scope.dead) return
     if (!r.ok) return showError(body, 'Couldn’t load your classes. Try again.', () => void load())
     if (r.data.length === 0) {
-      body.innerHTML = emptyState({ icon: School, title: 'No classes yet.', line: 'Create one and share its code with parents.' })
+      body.innerHTML = emptyState({ icon: School, title: 'No classes yet', line: 'Create one and share its code with parents.' })
       return
     }
     body.innerHTML = list(

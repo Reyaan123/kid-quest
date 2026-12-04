@@ -4,15 +4,13 @@
  */
 import type { Question, Rng, ShapeKind } from '../types'
 import { byLevel, numberItem, textItem } from './item'
-import { int, MINUS, mix, one } from './util'
+import { int, isAre, MINUS, mix, one, plural, verbS } from './util'
 
 export type Level = 1 | 2 | 3
 export type Generator = (rng: Rng, level: Level) => Question
 
 const countOn = (from: number, steps: number, dir: 1 | -1): string =>
   Array.from({ length: steps }, (_, i) => from + dir * (i + 1)).join(', ')
-
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export const count: Generator = (rng, level) => {
   const n = byLevel(level, [int(rng, 3, 7), int(rng, 6, 12), int(rng, 11, 20)] as const)
@@ -45,9 +43,10 @@ function addWrongs(a: number, b: number, sum: number, level: Level): number[] {
 
 export const add10: Generator = (rng, level) => {
   const max = byLevel(level, [5, 8, 10] as const)
-  const a = int(rng, 1, max - 1)
-  const b = int(rng, 1, max - a)
-  const sum = a + b
+  // Pick the sum first so every answer from 2 to the top is equally likely.
+  const sum = int(rng, 2, max)
+  const a = int(rng, 1, sum - 1)
+  const b = sum - a
   const big = Math.max(a, b)
   const small = Math.min(a, b)
   return numberItem(rng, {
@@ -92,7 +91,7 @@ export const make10: Generator = (rng, level) => {
     wrong: [missing + 1, missing - 1, a, 10],
     max: 10,
     explain: visual
-      ? `${a} spaces are full. ${missing} more fill the ten-frame: ${a} + ${missing} = 10.`
+      ? `${plural(a, 'space')} ${isAre(a)} full. ${missing} more ${verbS(missing, 'fill')} the ten-frame: ${a} + ${missing} = 10.`
       : `Count on from ${a} to 10: ${countOn(a, missing, 1)}. That is ${missing} more.`,
     visual: visual ? { kind: 'tenframe', filled: a } : undefined,
     restate: `${a} + ${missing} = 10`,

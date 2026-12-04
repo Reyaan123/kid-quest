@@ -172,7 +172,7 @@ select ok(not has_function_privilege('authenticated', 'public.play_state(uuid)',
       and not has_function_privilege('authenticated', 'public.family_day(uuid, timestamptz)', 'execute')
       and not has_function_privilege('authenticated', 'public.log_activity(uuid, text, text, uuid, jsonb, timestamptz, timestamptz)', 'execute')
       and not has_function_privilege('authenticated', 'public.streak_days_at(uuid, date)', 'execute')
-      and not has_function_privilege('authenticated', 'public.child_today(uuid)', 'execute'), 'internal helpers are not callable by clients');
+      and not has_function_privilege('authenticated', 'public.child_today(uuid, uuid)', 'execute'), 'internal helpers are not callable by clients');
 select ok(has_function_privilege('authenticated', 'public.request_time(int, text)', 'execute')
       and has_function_privilege('authenticated', 'public.decide_request(uuid, boolean, int, text)', 'execute')
       and has_function_privilege('authenticated', 'public.weekly_summary(uuid, date)', 'execute')
@@ -876,25 +876,25 @@ insert into public.activity_events (child_id, at, kind, actor, data) values
   ('11111111-0000-0000-0000-000000000005', now() - interval '2 days', 'bonus', 'parent', '{"minutes":99}');
 insert into public.activity_events (child_id, at, ended_at, kind, actor, data) values
   ('11111111-0000-0000-0000-000000000005', now(), now() - interval '5 minutes', 'play', 'child', '{"type":"video","ref":"abcdefghijk","title":"Frogs","seconds":300}');
-select is(public.child_today('11111111-0000-0000-0000-000000000005') ->> 'status', 'no_device', 'status: no device linked');
-select is((public.child_today('11111111-0000-0000-0000-000000000005') ->> 'sets_today')::int || ':' || (public.child_today('11111111-0000-0000-0000-000000000005') ->> 'passed_today') || ':' ||
-          (public.child_today('11111111-0000-0000-0000-000000000005') ->> 'correct_today') || ':' || (public.child_today('11111111-0000-0000-0000-000000000005') ->> 'total_today'), '2:1:7:10', 'today''s sets, passes and accuracy counts exclude other days');
-select is((public.child_today('11111111-0000-0000-0000-000000000005') ->> 'played_today_seconds')::int, 300, 'played time counts play sessions today');
-select is((public.child_today('11111111-0000-0000-0000-000000000005') ->> 'bonus_today_seconds')::int, 900, 'given time counts bonuses and approved requests today (5 + 10 minutes)');
-select is((public.child_today('11111111-0000-0000-0000-000000000005') ->> 'earned_today_seconds')::int, 600, 'earned_today comes from the family-local ledger');
-select is((public.child_today('11111111-0000-0000-0000-000000000005') ->> 'streak_days')::int, 1, 'a pass today is a one-day streak');
+select is(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'status', 'no_device', 'status: no device linked');
+select is((public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'sets_today')::int || ':' || (public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'passed_today') || ':' ||
+          (public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'correct_today') || ':' || (public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'total_today'), '2:1:7:10', 'today''s sets, passes and accuracy counts exclude other days');
+select is((public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'played_today_seconds')::int, 300, 'played time counts play sessions today');
+select is((public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'bonus_today_seconds')::int, 900, 'given time counts bonuses and approved requests today (5 + 10 minutes)');
+select is((public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'earned_today_seconds')::int, 600, 'earned_today comes from the family-local ledger');
+select is((public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'streak_days')::int, 1, 'a pass today is a one-day streak');
 insert into public.devices (user_id, child_id, label, last_seen) values ('c7000000-0000-0000-0000-000000000007', '11111111-0000-0000-0000-000000000005', 'Pip pad', now() - interval '1 hour');
-select is(public.child_today('11111111-0000-0000-0000-000000000005') ->> 'status', 'offline', 'status: device last seen over 10 minutes ago');
+select is(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'status', 'offline', 'status: device last seen over 10 minutes ago');
 update public.devices set last_seen = now() where user_id = 'c7000000-0000-0000-0000-000000000007';
-select is(public.child_today('11111111-0000-0000-0000-000000000005') ->> 'status', 'online', 'status: device seen recently');
+select is(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'status', 'online', 'status: device seen recently');
 insert into public.quest_tokens (child_id, subject, expected_total) values ('11111111-0000-0000-0000-000000000005', 'math', 5);
-select is(public.child_today('11111111-0000-0000-0000-000000000005') -> 'status_detail' ->> 'subject', 'math', 'status: practising, with the subject');
+select is(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) -> 'status_detail' ->> 'subject', 'math', 'status: practising, with the subject');
 update public.activity_events set ended_at = now() where child_id = '11111111-0000-0000-0000-000000000005' and kind = 'play';
-select is(public.child_today('11111111-0000-0000-0000-000000000005') ->> 'status' || ':' || (public.child_today('11111111-0000-0000-0000-000000000005') -> 'status_detail' ->> 'title'), 'playing:Frogs', 'status: playing, with the title');
+select is(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) ->> 'status' || ':' || (public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) -> 'status_detail' ->> 'title'), 'playing:Frogs', 'status: playing, with the title');
 insert into public.time_requests (child_id, minutes, reason) values ('11111111-0000-0000-0000-000000000005', 10, 'finish_video');
-select is(public.child_today('11111111-0000-0000-0000-000000000005') -> 'pending_request' ->> 'minutes', '10', 'the pending request rides along');
-select is(jsonb_array_length(public.child_today('11111111-0000-0000-0000-000000000005') -> 'recent'), 3, 'recent holds the last three events');
-select is(public.child_today('11111111-0000-0000-0000-000000000005') -> 'recent' -> 0 ->> 'kind', 'play', 'newest first');
+select is(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) -> 'pending_request' ->> 'minutes', '10', 'the pending request rides along');
+select is(jsonb_array_length(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) -> 'recent'), 3, 'recent holds the last three events');
+select is(public.child_today('11111111-0000-0000-0000-000000000005', (select c.owner_id from public.children c where c.id = '11111111-0000-0000-0000-000000000005')) -> 'recent' -> 0 ->> 'kind', 'play', 'newest first');
 reset role;
 select set_config('request.jwt.claims', '{"sub":"a0000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":false}', true);
 set local role authenticated;

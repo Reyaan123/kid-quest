@@ -27,10 +27,11 @@ export function expiresText(ms: number): string {
   return `Expires in ${Math.ceil(ms / 60_000)} min`
 }
 
-/** Answer buttons: No / Give 5 / Give {n}, the requested amount is the one primary. */
+/** Answer buttons: No / Give 5 / Give 10 / Give {n}, the requested amount is the one primary (critique M12: a middle amount). */
 export function requestActions(minutes: number): Array<{ label: string; give: number; primary: boolean }> {
   const out = [{ label: 'No', give: 0, primary: false }]
   if (minutes > 5) out.push({ label: 'Give 5 min', give: 5, primary: false })
+  if (minutes > 10) out.push({ label: 'Give 10 min', give: 10, primary: false })
   out.push({ label: `Give ${minutes} min`, give: minutes, primary: true })
   return out
 }

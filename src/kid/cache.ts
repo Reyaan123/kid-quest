@@ -28,6 +28,8 @@ export interface QueuedQuest {
   readonly total: number
   readonly lesson: string | null
   readonly detail: readonly QuestDetail[] | null
+  /** Family-local day the set was finished (for today's streak dot before it syncs). Older saves: absent. */
+  readonly day?: string
 }
 
 export type SpendKind = 'video' | 'game'
@@ -126,6 +128,7 @@ function sanitizeQueued(raw: unknown): QueuedQuest | null {
     total,
     lesson: typeof raw.lesson === 'string' && raw.lesson ? raw.lesson.slice(0, 40) : null,
     detail: sanitizeDetail(raw.detail),
+    ...(typeof raw.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? { day: raw.day } : {}),
   }
 }
 

@@ -98,7 +98,7 @@ describe('activity copy for layer 2 (API.md 14.2, 14.3, 14.7)', () => {
     expect(activitySentence(late, ctx).meta).toBe('1 min played · while play was closed')
     expect(activitySentence({ ...base, actorId: 'me', kind: 'rules', data: { changes: [{ key: 'schedule.enabled', from: false, to: true }], truncated: false, setup: true } }, ctx).text).toBe('You set up the rules')
     const p: ActivityItem = { ...base, kind: 'practice', data: { subject: 'math', correct: 4, total: 5, passed: true, secondsAwarded: 600, capped: false, detail: null, durationS: 130 } }
-    expect(activitySentence(p, ctx).meta).toBe('+10 min · took 2 min 10 s')
+    expect(activitySentence(p, ctx).meta).toBe('4 of 5 right · +10 min · took 2 min 10 s')
     expect(setDuration(45)).toBe('45 s')
   })
   it('words the new rule keys', () => {
@@ -143,7 +143,7 @@ describe('no-school days (API.md 14.6)', () => {
     const list = addHoliday(addHoliday([], '2027-02-15', '2027-02-19'), '2026-12-22', '2027-01-02')
     expect(list.map((h) => h.from)).toEqual(['2026-12-22', '2027-02-15'])
     expect(holidayDays(list[0] as never)).toBe(12)
-    expect(holidayText({ from: '2026-12-22', to: '2026-12-22' })).toBe('Tue, Dec 22')
+    expect(holidayText({ from: '2026-12-22', to: '2026-12-22' })).toBe('Tue, Dec 22')
     expect(holidaySub({ from: '2026-12-01', to: '2026-12-05' }, today)).toBe('5 days · today is one')
     expect(withHolidays({ ...ONBOARDING_SCHEDULE, overrides: list }, removeHoliday(removeHoliday(list, 0), 0))).toEqual(ONBOARDING_SCHEDULE)
   })

@@ -7,22 +7,27 @@ import { sound } from '../shared/sound'
 import { button, initUi, jarGlyph, showToast } from '../shared/ui'
 import { gate, goLearn, isLiveView, type App, type Cleanup, type DeviceAccess, type View } from './app'
 import { renderBedtime } from './bedtime'
+import { patchJarBehindSheet } from './frame'
 import { clearCache } from './cache'
 import { RELINK_NOTICE, UNLINKED_NOTICE } from './copy'
 import { kidDemo, type KidDemo } from './demo'
 import { DEFAULT_DEVICE, DEVICE_KEY, loadDevice, resolveStartMode, saveDevice } from './device'
 import { installErrorHooks, report } from './errors'
 import { renderHome } from './home'
+import { showJarNews } from './jarNews'
 import { currentUserId, renderLink, renderInstall, shouldInstallFirst } from './link'
 import { startPairedStore } from './pairedRuntime'
 import { renderPinSetup } from './pinSetup'
 import { renderPlay } from './play'
-import { hasStoppedSet } from './stoppedSet'
+import { browserLockEnv, setOpenElsewhere } from './setLock'
+import { activeSetOwner, hasStoppedSet } from './stoppedSet'
 import type { PairedStore } from './sync'
 
 /** The local schedule clock: play hours and bedtime change on their own (K9.3). */
 const SCHEDULE_TICK_MS = 30_000
 const BOOT_TIMEOUT_MS = 12_000
+/** Jar news waits for the screen to settle (and for the focus move) before it slides up. */
+const JAR_NEWS_DELAY_MS = 400
 
 /** A visible, recoverable error state (never a blank screen or a silent failure). */
 function errorScreen(app: App, retry: () => void): Cleanup {
@@ -155,6 +160,7 @@ function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null):
       document.documentElement.dataset.band = String(m.settings.difficulty)
       cleanup = safeRender(app, current)
       if (current.name === 'learn') window.setTimeout(applyUpdateIfIdle, 0)
+      if (current.name === 'learn' || current.name === 'play') window.setTimeout(() => showJarNews(app), JAR_NEWS_DELAY_MS)
       window.scrollTo(0, 0)
       requestAnimationFrame(() => (root.querySelector<HTMLElement>('h1[tabindex="-1"]') ?? null)?.focus({ preventScroll: true }))
     },
@@ -187,7 +193,10 @@ function createApp(root: HTMLElement, store: PairedStore, demo: KidDemo | null):
     const next = gate(current, hasPin(), store.model().playState.block, store.model().playState.canPlay)
     if (next.name !== current.name && (isLiveView(current) || next.name === 'bedtime')) return app.go(next)
     // A sheet holds the screen still; onSheetsClosed catches up the moment it closes (engineering critique 5).
-    if (!isLiveView(current) || document.querySelector('.sheet-layer')) return
+    // The jar chip and the Play tab's minutes still follow along behind it (child critique N14).
+    if (isLiveView(current) && document.querySelector('.sheet-layer')) return patchJarBehindSheet(app)
+    if (!isLiveView(current)) return
+    showJarNews(app)
     const sig = signature(app)
     if (sig === lastSig) return
     const scroll = window.scrollY
@@ -230,8 +239,12 @@ function forgetPairing(app: App | null, store: PairedStore, notice: string): voi
 /** A set that was still open when the app closed counts as left (no free re-roll by reloading). */
 function settleStoppedSet(childId: string, band: 1 | 2 | 3): void {
   if (!hasStoppedSet(window.localStorage, childId)) return
-  void import('./practiceMemoryBridge')
+  // A set still running in another tab is live, not stopped: never carry its questions over (child critique N1).
+  const owner = activeSetOwner(window.localStorage, childId) ?? undefined
+  void (owner ? setOpenElsewhere(browserLockEnv(), childId, owner) : Promise.resolve(false))
+    .then((live) => (live ? null : import('./practiceMemoryBridge')))
     .then((m) => {
+      if (!m) return
       if (m.settleStoppedSet(window.localStorage, childId, band, Date.now())) showToast('Your last set stopped. Start again any time.')
     })
     .catch((err: unknown) => report('stopped-set', err))

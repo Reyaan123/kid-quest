@@ -50,10 +50,21 @@ export const ROLE_NAMES: Record<'full' | 'requests', string> = {
   requests: 'Requests only',
 }
 
-/** One line under a role choice or a member row. */
+/** One line under a role choice or a member row (servers without `requests_limits`). */
 export const ROLE_LINES: Record<'full' | 'requests', string> = {
   full: 'Can answer requests, give and take back minutes, and change rules, words, videos and devices.',
-  requests: 'Can answer requests, give minutes and pause play. Can’t change rules or see practice details.',
+  requests: 'Can answer requests, give any amount of minutes, and pause play or lift your pauses. Can’t change rules or see practice details.',
+}
+
+/**
+ * What a role really allows on this server (critique M9): with `requests_limits` a helper's gifts
+ * are capped at 30 minutes a day per child and they can't lift a pause someone else set.
+ */
+export function roleLine(role: 'full' | 'requests', features: readonly string[]): string {
+  if (role === 'requests' && features.includes('requests_limits')) {
+    return 'Can answer requests, give up to 30 min a day to each child, and pause play. Can’t lift your pauses, change rules or see practice details.'
+  }
+  return ROLE_LINES[role]
 }
 
 /** Why a control is missing, for a grown-up who isn't allowed to use it. */

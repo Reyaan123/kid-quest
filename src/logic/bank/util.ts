@@ -48,3 +48,10 @@ export function twoNames(rng: Rng): [string, string] {
 export const MINUS = '−'
 export const TIMES = '×'
 export const DIVIDE = '÷'
+
+/** "1 ten", "2 tens": the count with a correctly pluralised noun. */
+export const plural = (n: number, noun: string, many = `${noun}s`): string => `${n} ${n === 1 ? noun : many}`
+/** "is" or "are" to match a count. */
+export const isAre = (n: number): string => (n === 1 ? 'is' : 'are')
+/** "fills" or "fill" to match a count ("1 more fills the frame", "2 more fill it"). */
+export const verbS = (n: number, verb: string): string => (n === 1 ? `${verb}s` : verb)

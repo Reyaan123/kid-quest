@@ -22,6 +22,24 @@
     {"name": "DST fall back", "tz": "America/New_York", "now": "2026-11-01T01:00:00Z", "block": "bedtime", "until": "2026-11-01T12:00:00.000Z"},
     {"name": "schedule off: ok at midnight", "tz": "America/Los_Angeles", "now": "2026-12-03T08:00:00Z", "enabled": false, "block": "ok", "until": null},
     {"name": "schedule off: pause still blocks", "tz": "Europe/Berlin", "now": "2026-12-03T08:00:00Z", "enabled": false, "locked": true, "lockedUntil": null, "block": "paused", "until": null},
-    {"name": "no school days: Monday uses the free window", "tz": "UTC", "now": "2026-11-30T09:00:00Z", "schoolDays": [], "block": "ok", "until": null}
+    {"name": "no school days: Monday uses the free window", "tz": "UTC", "now": "2026-11-30T09:00:00Z", "schoolDays": [], "block": "ok", "until": null},
+    {"name": "holiday today (Wed 10:00) uses the free window", "tz": "America/Los_Angeles", "now": "2026-12-02T18:00:00Z", "overrides": [{"from": "2026-12-02", "to": "2026-12-02", "type": "free"}], "block": "ok", "until": null},
+    {"name": "no holiday: Wed 10:00 is before the school window", "tz": "America/Los_Angeles", "now": "2026-12-02T18:00:00Z", "block": "before_window", "until": "2026-12-02T23:00:00.000Z"},
+    {"name": "holiday tomorrow does not open today", "tz": "America/Los_Angeles", "now": "2026-12-02T18:00:00Z", "overrides": [{"from": "2026-12-03", "to": "2026-12-03", "type": "free"}], "block": "before_window", "until": "2026-12-02T23:00:00.000Z"},
+    {"name": "tomorrow is a holiday: after play hours reopens at the free window (Thu 08:00)", "tz": "America/Los_Angeles", "now": "2026-12-03T03:45:00Z", "overrides": [{"from": "2026-12-03", "to": "2026-12-03", "type": "free"}], "block": "after_window", "until": "2026-12-03T16:00:00.000Z"},
+    {"name": "holiday today moves bedtime to the free 20:30 (Wed 20:10 is after play hours, not bedtime)", "tz": "America/Los_Angeles", "now": "2026-12-03T04:10:00Z", "overrides": [{"from": "2026-12-02", "to": "2026-12-02", "type": "free"}], "block": "after_window", "until": "2026-12-03T23:00:00.000Z"},
+    {"name": "a holiday range ending yesterday no longer applies", "tz": "America/Los_Angeles", "now": "2026-12-03T18:00:00Z", "overrides": [{"from": "2026-12-01", "to": "2026-12-02", "type": "free"}], "block": "before_window", "until": "2026-12-03T23:00:00.000Z"},
+    {"name": "play cap reached: play_cap until local midnight", "tz": "America/Los_Angeles", "now": "2026-12-04T00:00:00Z", "cap": 30, "played": 1800, "playedDate": "2026-12-03", "block": "play_cap", "until": "2026-12-04T08:00:00.000Z"},
+    {"name": "play cap not yet reached is ok", "tz": "America/Los_Angeles", "now": "2026-12-04T00:00:00Z", "cap": 30, "played": 1799, "playedDate": "2026-12-03", "block": "ok", "until": null},
+    {"name": "play cap counts only today's play (yesterday's seconds are ignored)", "tz": "America/Los_Angeles", "now": "2026-12-04T00:00:00Z", "cap": 30, "played": 5000, "playedDate": "2026-12-02", "block": "ok", "until": null},
+    {"name": "play cap wins over an empty jar", "tz": "America/Los_Angeles", "now": "2026-12-04T00:00:00Z", "cap": 30, "played": 1800, "playedDate": "2026-12-03", "balance": 0, "block": "play_cap", "until": "2026-12-04T08:00:00.000Z"},
+    {"name": "bedtime wins over the play cap", "tz": "America/Los_Angeles", "now": "2026-12-03T04:00:00Z", "cap": 30, "played": 1800, "playedDate": "2026-12-02", "block": "bedtime", "until": "2026-12-03T15:00:00.000Z"},
+    {"name": "before the window wins over the play cap", "tz": "America/Los_Angeles", "now": "2026-12-02T22:00:00Z", "cap": 30, "played": 1800, "playedDate": "2026-12-02", "block": "before_window", "until": "2026-12-02T23:00:00.000Z"}
+  ],
+  "streakCases": [
+    {"name": "a holiday does not break the streak (Tue off, Mon and Wed done)", "today": "2026-12-03", "streakDays": 3, "schoolDays": [1, 2, 3, 4, 5], "holidays": [{"from": "2026-12-01", "to": "2026-12-01"}], "passDays": ["2026-11-30", "2026-12-02"], "passedToday": true, "week": ["done", "off", "done", "done", "future", "future", "future"]},
+    {"name": "the same Tuesday without a holiday is missed", "today": "2026-12-03", "streakDays": 2, "schoolDays": [1, 2, 3, 4, 5], "passDays": ["2026-11-30", "2026-12-02"], "passedToday": true, "week": ["done", "missed", "done", "done", "future", "future", "future"]},
+    {"name": "a long break: the streak runs across a two-week holiday", "today": "2027-01-05", "streakDays": 3, "schoolDays": [1, 2, 3, 4, 5], "holidays": [{"from": "2026-12-21", "to": "2027-01-03"}], "passDays": ["2026-12-18", "2027-01-04", "2027-01-05"], "passedToday": true, "week": ["done", "done", "future", "future", "future", "future", "future"], "counts": ["2026-12-18", "2027-01-04", "2027-01-05"]},
+    {"name": "a holiday today with nothing passed stays a day off in the row", "today": "2026-12-03", "streakDays": 0, "schoolDays": [1, 2, 3, 4, 5], "holidays": [{"from": "2026-12-02", "to": "2026-12-02"}], "passDays": [], "passedToday": false, "week": ["missed", "missed", "off", "today", "future", "future", "future"]}
   ]
 }

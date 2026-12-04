@@ -28,6 +28,8 @@ export interface TestSite {
   slow(path: string, ms: number): void
   /** Overwrite only version.json (a remote kill without a new worker file). */
   writeVersionFile(contents: object): void
+  /** Stop answering at all (a real offline: connection refused), keeping the files. Works in every browser engine. */
+  stopServer(): Promise<void>
   close(): Promise<void>
 }
 
@@ -122,8 +124,16 @@ export async function startSite(): Promise<TestSite> {
     writeVersionFile(contents) {
       writeFileSync(join(dir, 'version.json'), JSON.stringify(contents))
     },
-    async close() {
+    async stopServer() {
+      if (!server.listening) return
+      server.closeAllConnections()
       await new Promise<void>((done) => server.close(() => done()))
+    },
+    async close() {
+      if (server.listening) {
+        server.closeAllConnections()
+        await new Promise<void>((done) => server.close(() => done()))
+      }
       rmSync(dir, { recursive: true, force: true })
     },
   }

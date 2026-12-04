@@ -35,6 +35,29 @@ export interface TimeRequest {
   readonly decidedAt: string | null
   /** The grown-up's "with intent" note on the answer (null until answered, or none given). */
   readonly note: RequestNote | null
+  /**
+   * Who answered (`answered_by_name`, round 2): a grown-up's display name, or null for an auto-answer
+   * or an unanswered request. `undefined` when the server doesn't send the field (older server).
+   */
+  readonly answeredByName?: string | null
+}
+
+/** One jar change made by a grown-up or a rule (`kid_state.jar_events`, round 2 contract item 6). */
+export type JarEventKind = 'gift' | 'undo' | 'take_back' | 'auto_answer' | 'answer'
+export const JAR_EVENT_KINDS: readonly JarEventKind[] = ['gift', 'undo', 'take_back', 'auto_answer', 'answer']
+export type JarEventReason = 'undo' | 'consequence' | 'mistake' | 'carry_over'
+const JAR_EVENT_REASONS: readonly JarEventReason[] = ['undo', 'consequence', 'mistake', 'carry_over']
+
+export interface JarEvent {
+  readonly id: number
+  readonly kind: JarEventKind
+  /** Signed: + added to the jar, − taken out. */
+  readonly minutes: number
+  /** The grown-up's display name, or null when a rule acted. */
+  readonly actorName: string | null
+  readonly reason: JarEventReason | null
+  readonly note: RequestNote | null
+  readonly at: string
 }
 
 /** A grown-up's holiday range (`schedule.overrides`, API 14.6): those days use the free window. */
@@ -104,6 +127,8 @@ export interface KidSnapshot {
   readonly serverBlock: string | null
   /** This device's own count of seconds played (device memory, like passDays). */
   readonly played: PlayedToday | null
+  /** Jar changes by grown-ups or rules, newest first (empty for an older server). */
+  readonly jarEvents: readonly JarEvent[]
 }
 
 const iso = (raw: unknown): string | null => (typeof raw === 'string' && !Number.isNaN(Date.parse(raw)) ? raw : null)
@@ -127,7 +152,48 @@ export function sanitizeRequest(raw: unknown): TimeRequest | null {
     expiresAt,
     decidedAt: iso(raw.decided_at ?? raw.decidedAt),
     note: REQUEST_NOTES.find((n) => n === raw.note) ?? null,
+    ...answeredBy(raw),
   }
+}
+
+/** `answered_by_name` (or the cached `answeredByName`): kept only when the server sent the field. */
+function answeredBy(raw: Record<string, unknown>): { answeredByName?: string | null } {
+  const value = 'answered_by_name' in raw ? raw.answered_by_name : 'answeredByName' in raw ? raw.answeredByName : undefined
+  if (value === undefined) return {}
+  const name = typeof value === 'string' ? cleanText(value, 60) : ''
+  return { answeredByName: name || null }
+}
+
+const MAX_JAR_EVENTS = 20
+
+/** `kid_state.jar_events` (or the cached copy): well-formed entries only, newest first, at most 20. */
+export function sanitizeJarEvents(raw: unknown): JarEvent[] {
+  if (!Array.isArray(raw)) return []
+  const out: JarEvent[] = []
+  for (const e of raw) {
+    if (!isRecord(e)) continue
+    const id = typeof e.id === 'number' && Number.isSafeInteger(e.id) && e.id > 0 ? e.id : null
+    const kind = JAR_EVENT_KINDS.find((k) => k === e.kind)
+    const at = iso(e.at)
+    const minutes = typeof e.minutes === 'number' && Number.isFinite(e.minutes) ? Math.trunc(Math.max(-600, Math.min(600, e.minutes))) : null
+    if (id === null || !kind || !at || minutes === null || minutes === 0) continue
+    const actor = typeof e.actor_name === 'string' ? cleanText(e.actor_name, 60) : typeof e.actorName === 'string' ? cleanText(e.actorName, 60) : ''
+    out.push({
+      id,
+      kind,
+      minutes,
+      actorName: actor || null,
+      reason: JAR_EVENT_REASONS.find((r) => r === e.reason) ?? null,
+      note: REQUEST_NOTES.find((n) => n === e.note) ?? null,
+      at,
+    })
+  }
+  return out.sort((a, b) => b.id - a.id).slice(0, MAX_JAR_EVENTS)
+}
+
+/** Snake-case form for the cache. */
+function jarEventsJson(events: readonly JarEvent[]): Record<string, unknown>[] {
+  return events.map((e) => ({ id: e.id, kind: e.kind, minutes: e.minutes, actor_name: e.actorName, reason: e.reason, note: e.note, at: e.at }))
 }
 
 /** Snake-case form for the cache (mirrors the server JSON). */
@@ -143,6 +209,7 @@ export function requestJson(r: TimeRequest | null): Record<string, unknown> | nu
     expires_at: r.expiresAt,
     decided_at: r.decidedAt,
     note: r.note,
+    ...(r.answeredByName === undefined ? {} : { answered_by_name: r.answeredByName }),
   }
 }
 
@@ -251,6 +318,7 @@ export function sanitizeSnapshot(raw: unknown, receivedAt?: number): KidSnapshot
     serverPlay: sanitizeServerPlay(raw.play_state, judgedOn),
     serverBlock: blockName(isRecord(raw.play_state) ? raw.play_state.block : raw.server_block),
     played: sanitizePlayed(raw.played),
+    jarEvents: sanitizeJarEvents(raw.jar_events),
   }
 }
 
@@ -270,5 +338,6 @@ export function snapshotJson(s: KidSnapshot): Record<string, unknown> {
     play_state: s.serverPlay,
     server_block: s.serverBlock,
     played: s.played,
+    jar_events: jarEventsJson(s.jarEvents),
   }
 }

@@ -119,7 +119,7 @@ as $$ select '{"v":1,"enabled":false,"schoolDays":[1,2,3,4,5],"school":{"playFro
 -- 1. Feature list
 -- ===========================================================================
 select public.t_as('a0000000-0000-0000-0000-000000000001');
-select ok(public.server_features()::jsonb @> '["auto_answer","jar_adjust","late_play","word_case","word_multiword","request_note","family_members","rename_device","practice_duration","play_cap","carry_over","holidays","export_family","setup_event"]'::jsonb,
+select ok(public.server_features()::jsonb -> 'features' @> '["auto_answer","jar_adjust","late_play","word_case","word_multiword","request_note","family_members","rename_device","practice_duration","play_cap","carry_over","holidays","export_family","setup_event"]'::jsonb,
           'server_features lists every capability of this server');
 select is((public.today_overview()::jsonb -> 0 -> 'features'), public.feature_list(), 'every today_overview row carries the same features');
 select public.t_as('c0000000-0000-0000-0000-000000000003', true);
@@ -324,11 +324,13 @@ select isnt((select r ->> 'status' from jsonb_array_elements(public.today_overvi
 select is((select (r ->> 'played_today_seconds')::int from jsonb_array_elements(public.today_overview()::jsonb) r where r -> 'child' ->> 'nickname' = 'Maya'), 80, 'the time still counts as played today');
 select public.t_set_tz(17);
 select public.t_as('c0000000-0000-0000-0000-000000000003', true);
+update public.devices set paired_at = now() - interval '30 days', last_spend_at = null where user_id = 'c0000000-0000-0000-0000-000000000003';
 select public.spend_time(10, '9a000000-0000-4000-8000-000000000004', 'game', 'toggle', now() - interval '5 minutes');
 select ok((select abs(extract(epoch from (ended_at - (now() - interval '5 minutes')))) < 2 from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and data ->> 'ref' = 'toggle'), 'p_at sets the real end of the batch');
 delete from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'play';
-select public.spend_time(10, '9a000000-0000-4000-8000-000000000005', 'game', 'pairs', now() - interval '3 hours');
-select ok((select abs(extract(epoch from (ended_at - (now() - interval '10 minutes')))) < 2 from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and data ->> 'ref' = 'pairs' and not (data ? 'late') order by id desc limit 1), 'p_at is clamped to the last 10 minutes');
+update public.devices set last_spend_at = null where user_id = 'c0000000-0000-0000-0000-000000000003';
+select public.spend_time(10, '9a000000-0000-4000-8000-000000000005', 'game', 'pairs', now() - interval '100 hours');
+select ok((select abs(extract(epoch from (ended_at - (now() - interval '72 hours')))) < 2 from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and data ->> 'ref' = 'pairs' and not (data ? 'late') order by id desc limit 1), 'p_at is clamped to 72 hours back (round 2)');
 select public.spend_time(10, '9a000000-0000-4000-8000-000000000006', 'video', 'dQw4w9WgXcQ', now() + interval '1 hour');
 select is((select count(*)::int from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and data ->> 'ref' = 'dQw4w9WgXcQ'), 0, 'a ref that is not one of the child''s videos is charged but not logged');
 select is(public.spend_time(10, '9a000000-0000-4000-8000-000000000006', 'game', 'pairs'), (select balance_seconds from public.children where id = '11111111-0000-0000-0000-000000000001'), 'a repeated batch id is idempotent with p_at too');
@@ -394,6 +396,8 @@ select ok((select (e -> 'data' ->> 'duration_s')::int between 299 and 305 from j
 -- ===========================================================================
 update public.children set settings = settings || '{"dailyPlayMaxMinutes":15}'::jsonb, played_date = (now() at time zone public.t_tz_for_hour(12))::date,
   played_seconds = 890, balance_seconds = 3000 where id = '11111111-0000-0000-0000-000000000001';
+insert into public.play_days (child_id, day, seconds) values ('11111111-0000-0000-0000-000000000001', (now() at time zone public.t_tz_for_hour(12))::date, 890)
+  on conflict (child_id, day) do update set seconds = excluded.seconds;
 select public.t_as('c0000000-0000-0000-0000-000000000003', true);
 select is((public.kid_state()::jsonb -> 'play_state' ->> 'block'), 'ok', 'under the cap the child can play');
 select public.spend_time(30, '9b000000-0000-4000-8000-000000000001');
@@ -407,12 +411,14 @@ select is((public.kid_state()::jsonb -> 'play_state' ->> 'block'), 'play_cap', '
 select public.t_as('a0000000-0000-0000-0000-000000000001');
 select is((select r -> 'play_state' ->> 'block' from jsonb_array_elements(public.today_overview()::jsonb) r where r -> 'child' ->> 'nickname' = 'Maya'), 'play_cap', 'the grown-up''s Today shows play_cap');
 update public.children set played_date = (now() at time zone public.t_tz_for_hour(12))::date - 1, balance_seconds = 3000 where id = '11111111-0000-0000-0000-000000000001';
+delete from public.play_days where child_id = '11111111-0000-0000-0000-000000000001';
 select public.t_as('c0000000-0000-0000-0000-000000000003', true);
 select is((public.kid_state()::jsonb -> 'play_state' ->> 'block'), 'ok', 'a new day starts the counter again');
 select public.spend_time(40, '9b000000-0000-4000-8000-000000000002');
 select is((select (played_seconds, played_date = (now() at time zone public.t_tz_for_hour(12))::date)::text from public.children where id = '11111111-0000-0000-0000-000000000001'), '(40,t)', 'the first spend of a day restarts played_seconds');
 delete from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'play';
 update public.children set played_seconds = 890, played_date = (now() at time zone public.t_tz_for_hour(12))::date where id = '11111111-0000-0000-0000-000000000001';
+update public.play_days set seconds = 890 where child_id = '11111111-0000-0000-0000-000000000001' and day = (now() at time zone public.t_tz_for_hour(12))::date;
 select public.spend_time(30, '9b000000-0000-4000-8000-000000000003', 'game', 'pairs');
 select is((select data::text from public.activity_events where child_id = '11111111-0000-0000-0000-000000000001' and kind = 'play'), '{"ref": "pairs", "type": "game", "title": "Pairs", "seconds": 30}', 'the batch that reaches the play cap is not itself late');
 update public.children set settings = settings - 'dailyPlayMaxMinutes' where id = '11111111-0000-0000-0000-000000000001';
@@ -453,7 +459,9 @@ update public.children set schedule = schedule || jsonb_build_object('overrides'
   'to', to_char((now() at time zone public.t_tz_for_hour(10))::date + 1, 'YYYY-MM-DD'), 'type', 'free'))) where id = '11111111-0000-0000-0000-000000000001';
 select is((public.kid_state()::jsonb -> 'play_state' ->> 'block'), 'before_window', 'a holiday tomorrow does not open today');
 select public.t_set_tz(18);
-update public.children set schedule = jsonb_set(schedule, '{school,playUntil}', '"17:00"') where id = '11111111-0000-0000-0000-000000000001';
+update public.children set schedule = jsonb_set(schedule, '{school,playUntil}', '"17:00"') || jsonb_build_object('overrides', jsonb_build_array(jsonb_build_object(
+  'from', to_char((now() at time zone public.t_tz_for_hour(18))::date + 1, 'YYYY-MM-DD'),
+  'to', to_char((now() at time zone public.t_tz_for_hour(18))::date + 1, 'YYYY-MM-DD'), 'type', 'free'))) where id = '11111111-0000-0000-0000-000000000001';
 select is((public.kid_state()::jsonb -> 'play_state' ->> 'block'), 'after_window', 'after the school-day window (17:00) play is closed');
 select is((public.kid_state()::jsonb -> 'play_state' ->> 'until')::timestamptz, (((now() at time zone public.t_tz_for_hour(18))::date + 1) + time '08:00') at time zone public.t_tz_for_hour(18), 'and reopens at tomorrow''s holiday (free) window, 08:00');
 select public.t_set_tz(10);
@@ -481,21 +489,21 @@ select is((select count(*)::int from public.activity_events where child_id = '11
 -- 13. A second grown-up
 -- ===========================================================================
 select public.t_as('a0000000-0000-0000-0000-000000000001');
-select set_config('t.inv1', (public.create_invite()::jsonb ->> 'code'), true);
+select set_config('t.inv1', (public.create_invite('full')::jsonb ->> 'code'), true);
 select ok(current_setting('t.inv1') ~ '^[A-HJ-NP-Z2-9]{8}$', 'create_invite returns an 8-character code');
 select is((select (role, expires_at > now() + interval '23 hours' and expires_at < now() + interval '25 hours')::text from public.invite_codes where code = current_setting('t.inv1')), '(full,t)', 'the default role is full and the code lasts 24 hours');
 select set_config('t.inv2', (public.create_invite('requests')::jsonb ->> 'code'), true);
 select is(public.t_err($$select public.create_invite('admin')$$), 'invalid_input|', 'an unknown role is invalid');
 select is(public.t_err($$select public.create_invite(null)$$), 'invalid_input|', 'a null role is invalid');
 select public.t_as('c0000000-0000-0000-0000-000000000003', true);
-select is(public.t_err($$select public.create_invite()$$), 'not_owner|', 'a device cannot create an invite');
+select is(public.t_err($$select public.create_invite('full')$$), 'not_owner|', 'a device cannot create an invite');
 select public.t_as('c5000000-0000-0000-0000-000000000005', true);
-select is(public.t_err($$select public.create_invite()$$), 'not_owner|', 'an unpaired anonymous user cannot create an invite');
+select is(public.t_err($$select public.create_invite('full')$$), 'not_owner|', 'an unpaired anonymous user cannot create an invite');
 select public.t_as('a0000000-0000-0000-0000-000000000001');
-select set_config('t.inv3', (public.create_invite()::jsonb ->> 'code'), true);
-select set_config('t.inv4', (public.create_invite()::jsonb ->> 'code'), true);
-select set_config('t.inv5', (public.create_invite()::jsonb ->> 'code'), true);
-select is(public.t_err($$select public.create_invite()$$), 'too_many_invites|', 'at most 5 live invites per owner');
+select set_config('t.inv3', (public.create_invite('full')::jsonb ->> 'code'), true);
+select set_config('t.inv4', (public.create_invite('full')::jsonb ->> 'code'), true);
+select set_config('t.inv5', (public.create_invite('full')::jsonb ->> 'code'), true);
+select is(public.t_err($$select public.create_invite('full')$$), 'too_many_invites|', 'at most 5 live invites per owner');
 select lives_ok(format($$select public.revoke_invite(%L)$$, current_setting('t.inv5')), 'the owner can revoke an invite');
 select is(public.t_err(format($$select public.revoke_invite(%L)$$, current_setting('t.inv5'))), 'not_found|', 'a revoked code is gone');
 select public.t_as('b0000000-0000-0000-0000-000000000002');
@@ -543,7 +551,7 @@ select is(public.t_err($$select public.child_insights('11111111-0000-0000-0000-0
 select is(public.t_err($$select public.adjust_jar('11111111-0000-0000-0000-000000000001', -5)$$), 'not_owner|', 'nor take minutes back');
 select is(public.t_err($$select public.create_pairing_code('11111111-0000-0000-0000-000000000001')$$), 'not_owner|', 'nor make a pairing code');
 select is(public.t_err($$select public.rename_device('c0000000-0000-0000-0000-000000000003', 'X')$$), 'not_owner|', 'nor rename a device');
-select is(public.t_err($$select public.create_invite()$$), 'no error', 'a member may invite into their own (empty) family only');
+select is(public.t_err($$select public.create_invite('full')$$), 'no error', 'a member may invite into their own (empty) family only');
 select is((select count(*)::int from public.invite_codes where owner_id = 'd2000000-0000-0000-0000-0000000000d2'), 1, 'the invite belongs to the caller, not to the family they joined');
 select lives_ok($$select public.add_bonus('11111111-0000-0000-0000-000000000005', 5)$$, 'a requests member can give a bonus');
 select lives_ok($$select public.set_pause('11111111-0000-0000-0000-000000000005', 'hour')$$, 'pause');
@@ -637,7 +645,7 @@ select is(public.today_overview()::jsonb, '[]'::jsonb, 'after leaving there is n
 -- caps: 5 members per family, 3 families per grown-up
 select public.t_as('a0000000-0000-0000-0000-000000000001');
 delete from public.invite_codes where owner_id = 'a0000000-0000-0000-0000-000000000001';
-select set_config('t.c' || g, public.create_invite()::jsonb ->> 'code', true) from generate_series(1, 5) g;
+select set_config('t.c' || g, public.create_invite('full')::jsonb ->> 'code', true) from generate_series(1, 5) g;
 select public.t_as('f1000000-0000-0000-0000-0000000000f1');
 select is((public.accept_invite(current_setting('t.c1'))::jsonb ->> 'role'), 'full', 'G1 joins');
 select public.t_as('f2000000-0000-0000-0000-0000000000f2');
@@ -649,16 +657,16 @@ select is((public.accept_invite(current_setting('t.c4'))::jsonb ->> 'role'), 'fu
 select public.t_as('f5000000-0000-0000-0000-0000000000f5');
 select is((public.accept_invite(current_setting('t.c5'))::jsonb ->> 'role'), 'full', 'G5 joins (five members)');
 select public.t_as('a0000000-0000-0000-0000-000000000001');
-select set_config('t.c6', public.create_invite()::jsonb ->> 'code', true);
+select set_config('t.c6', public.create_invite('full')::jsonb ->> 'code', true);
 select public.t_as('f6000000-0000-0000-0000-0000000000f6');
 select is(public.t_err(format($$select public.accept_invite(%L)$$, current_setting('t.c6'))), 'too_many_members|', 'a sixth member is refused');
 select is((select count(*)::int from public.invite_codes where code = current_setting('t.c6')), 1, 'and the code is not used up');
 select public.t_as('b0000000-0000-0000-0000-000000000002');
-select set_config('t.b1', public.create_invite()::jsonb ->> 'code', true);
+select set_config('t.b1', public.create_invite('full')::jsonb ->> 'code', true);
 select public.t_as('e1000000-0000-0000-0000-0000000000e1');
-select set_config('t.x1', public.create_invite()::jsonb ->> 'code', true);
+select set_config('t.x1', public.create_invite('full')::jsonb ->> 'code', true);
 select public.t_as('f6000000-0000-0000-0000-0000000000f6');
-select set_config('t.g1', public.create_invite()::jsonb ->> 'code', true);
+select set_config('t.g1', public.create_invite('full')::jsonb ->> 'code', true);
 select public.t_as('f1000000-0000-0000-0000-0000000000f1');
 select is((public.accept_invite(current_setting('t.b1'))::jsonb ->> 'role'), 'full', 'G1 joins a second family');
 select is((public.accept_invite(current_setting('t.x1'))::jsonb ->> 'role'), 'full', 'and a third');

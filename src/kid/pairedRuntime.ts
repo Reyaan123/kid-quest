@@ -137,12 +137,19 @@ export function startPairedStore(childId: string, hooks: PairedHooks): PairedSto
     if (document.visibilityState === 'visible') refresh()
     else void store.flush()
   }
+  // A page restored from the back-forward cache corrects its clock and jar at once (child critique N23).
+  const onPageShow = (e: PageTransitionEvent) => {
+    if (!e.persisted) return
+    lastAuto = 0
+    refresh()
+  }
 
   const refreshTimer = window.setInterval(refresh, REFRESH_EVERY_MS)
   const flushTimer = window.setInterval(() => void store.flush(), FLUSH_EVERY_MS)
   window.addEventListener('focus', refresh)
   window.addEventListener('online', refresh)
   document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pageshow', onPageShow)
   const stopListening = listenForChanges(store, childId)
 
   const stop = store.stop
@@ -154,6 +161,7 @@ export function startPairedStore(childId: string, hooks: PairedHooks): PairedSto
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', refresh)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onPageShow)
       stopListening()
       stop()
     },

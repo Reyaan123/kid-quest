@@ -173,8 +173,13 @@ export function upgradeDoc(doc: DemoDoc): DemoDoc {
     c.played_date ??= null
     c.played_seconds ??= 0
     c.rolled_date ??= null
+    c.rolled_trim_seconds ??= 0
+    c.played_by_day ??= {}
+    c.locked_by ??= null
+    c.locked_at ??= null
   }
   for (const r of doc.tables.time_requests) r.note ??= null
+  for (const q of doc.tables.quest_tokens) q.voided_at ??= null
   for (const q of doc.tables.quest_log) q.duration_s ??= null
   return doc
 }

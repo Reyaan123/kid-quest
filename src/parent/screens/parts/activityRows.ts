@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   SpellCheck,
   TabletSmartphone,
+  Users,
   X,
   icon,
   type IconNode,
@@ -75,6 +76,11 @@ function rowIcon(item: ActivityItem): { glyph: IconNode; cls: string } {
       return { glyph: Link, cls: '' }
     case 'device_unlinked':
       return { glyph: TabletSmartphone, cls: '' }
+    case 'member_joined':
+    case 'member_left':
+    case 'member_removed':
+    case 'role_changed':
+      return { glyph: Users, cls: '' }
   }
 }
 
@@ -85,11 +91,27 @@ function detailList(item: Extract<ActivityItem, { kind: 'practice' }>, id: strin
     .map(
       (q) =>
         `<li class="pp-q"><span class="pp-q__mark ${q.ok ? 'pp-q__mark--ok' : 'pp-q__mark--bad'}">${icon(q.ok ? Check : X, { size: 16, label: q.ok ? 'Right' : 'Wrong' })}</span>` +
-        `<span class="pp-q__text"><span class="pp-q__prompt">${esc(promptText(q.q))}</span>` +
-        `<span class="pp-q__answers">${q.ok ? `Picked ${esc(q.a)}` : `Picked ${esc(q.a)} · Right answer ${esc(q.c)}`}</span></span></li>`,
+        `<span class="pp-q__text">${questionLines(item.data.subject, q)}</span></li>`,
     )
     .join('')
   return `<div class="pp-act__detail" id="${esc(id)}" hidden><ol class="pp-qs" role="list">${lines}</ol></div>`
+}
+
+/**
+ * The prompt and what the child picked. A spelling prompt holds the word itself, so it reads as
+ * "Spell “whisper”" and "Spelled it right" instead of "Picked whisper" (critique minor 8, L17).
+ */
+function questionLines(subject: SubjectOrLesson, q: { q: string; a: string; c: string; ok: boolean }): string {
+  if (subject === 'spelling') {
+    return (
+      `<span class="pp-q__prompt">Spell “${esc(q.c)}”</span>` +
+      `<span class="pp-q__answers">${q.ok ? 'Picked the right spelling' : `Picked “${esc(q.a)}”`}</span>`
+    )
+  }
+  return (
+    `<span class="pp-q__prompt">${esc(promptText(q.q))}</span>` +
+    `<span class="pp-q__answers">${q.ok ? `Picked ${esc(q.a)}` : `Picked ${esc(q.a)} · Right answer ${esc(q.c)}`}</span>`
+  )
 }
 
 const CHILD_KINDS = new Set(['practice', 'play', 'request'])
@@ -108,6 +130,11 @@ export interface RowOptions {
   readonly compact?: boolean
   /** Family-local today: rows from other days show the day above the time. */
   readonly today?: string
+  /**
+   * Whether the signed-in grown-up may read a child's practice details (critique H3: "Requests only"
+   * may not). Without it practice rows don't expand. Default: yes.
+   */
+  readonly details?: (childId: string) => boolean
 }
 
 export function activityRow(item: ActivityItem, ctx: TextContext, opts: RowOptions = {}, decisions?: ReturnType<typeof decisionsByRequest>): string {
@@ -120,7 +147,7 @@ export function activityRow(item: ActivityItem, ctx: TextContext, opts: RowOptio
   const meta = s.meta ? `<span class="pp-act__meta">${esc(s.meta)}</span>` : ''
   const timeCell = dayLabel ? `<span class="pp-act__day">${esc(dayLabel)}</span>${esc(time)}` : esc(time)
   const body = `<span class="pp-act__time">${timeCell}</span><span class="pp-act__icon ${cls}">${icon(glyph, { size: 20 })}</span><span class="pp-act__text"><span class="pp-act__line">${main}</span>${meta}</span>`
-  if (item.kind === 'practice' && !opts.compact) {
+  if (item.kind === 'practice' && !opts.compact && (opts.details?.(item.childId) ?? true)) {
     const detailId = `act-${item.id}`
     return (
       `<li class="pp-act pp-act--practice"><button type="button" class="pp-act__row" aria-expanded="false" aria-controls="${esc(detailId)}">` +

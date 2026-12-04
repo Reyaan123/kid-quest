@@ -169,7 +169,12 @@ function windowFor(schedule: JsonObject, date: DateStr): DayWindow {
 }
 
 export type PlayStateChild = Pick<ChildRecord, 'schedule' | 'locked' | 'locked_until' | 'balance_seconds'>
-  & Partial<Pick<ChildRecord, 'settings' | 'played_date' | 'played_seconds'>>
+  & Partial<Pick<ChildRecord, 'settings' | 'played_date' | 'played_seconds' | 'played_by_day' | 'locked_at'>>
+
+/** Seconds played on a family-local day (the per-day counter, or the single-day counter of an older document). */
+export function playedOn(child: PlayStateChild, date: DateStr): number {
+  return child.played_by_day?.[date] ?? (child.played_date === date ? child.played_seconds ?? 0 : 0)
+}
 
 /** `play_state_at(child, at)` in the family zone `tz`. */
 export function playStateAt(child: PlayStateChild, tz: string, at: number): PlayStateJson {
@@ -189,7 +194,9 @@ export function playStateAt(child: PlayStateChild, tz: string, at: number): Play
     }
   }
   const lockedUntil = child.locked_until === null ? null : Date.parse(child.locked_until)
-  if (block === 'ok' && child.locked && (lockedUntil === null || lockedUntil > at)) {
+  // A pause counts only from the moment it was set (a pause set after `at` did not exist yet).
+  const lockedAt = child.locked_at === null || child.locked_at === undefined ? null : Date.parse(child.locked_at)
+  if (block === 'ok' && child.locked && (lockedUntil === null || lockedUntil > at) && (lockedAt === null || lockedAt <= at)) {
     block = 'paused'
     until = lockedUntil
   }
@@ -205,8 +212,7 @@ export function playStateAt(child: PlayStateChild, tz: string, at: number): Play
   }
   // Daily play cap: seconds played on the family-local day of `at` reached settings.dailyPlayMaxMinutes.
   const cap = child.settings?.dailyPlayMaxMinutes
-  if (block === 'ok' && typeof cap === 'number'
-    && (child.played_date === local.date ? child.played_seconds ?? 0 : 0) >= cap * 60) {
+  if (block === 'ok' && typeof cap === 'number' && playedOn(child, local.date) >= cap * 60) {
     block = 'play_cap'
     until = dayStart(tz, addDays(local.date, 1))
   }
@@ -293,7 +299,14 @@ export function rulesChangePayload(oldSettings: JsonObject, newSettings: JsonObj
 }
 
 /** `feature_list()`: what this server supports (docs/overhaul/BACKEND-TODO.md). Keep in step with the migration. */
-export const SERVER_FEATURES = [
+const FAMILY2_FEATURES = [
   'auto_answer', 'jar_adjust', 'late_play', 'word_case', 'word_multiword', 'request_note', 'family_members', 'rename_device',
   'practice_duration', 'play_cap', 'carry_over', 'holidays', 'export_family', 'setup_event',
 ] as const
+
+/** Round 2 flags; `push` is left out on purpose (the demo has no push service). */
+export const ROUND2_FEATURES = [
+  'detail_by_role', 'requests_limits', 'member_roles', 'one_open_quest', 'late_play_v2', 'jar_events',
+] as const
+
+export const SERVER_FEATURES = [...FAMILY2_FEATURES, ...ROUND2_FEATURES] as const

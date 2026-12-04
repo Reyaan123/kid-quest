@@ -30,3 +30,14 @@ export function clearActiveSet(storage: SetStorage, childId: string): void {
     /* blocked storage: nothing was saved either */
   }
 }
+
+/** The page token of the tab that saved the open set, or null. */
+export function activeSetOwner(storage: SetStorage, childId: string): string | null {
+  try {
+    const raw: unknown = JSON.parse(storage.getItem(activeSetKey(childId)) ?? 'null')
+    const owner = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).owner : null
+    return typeof owner === 'string' ? owner : null
+  } catch {
+    return null
+  }
+}

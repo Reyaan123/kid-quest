@@ -155,8 +155,8 @@ function deviceBody(app: App, note: string): string {
     ${sectionLabel('Help')}
     ${list([listRow({ title: 'Copy diagnostics', sub: 'Recent errors on this device, for support', action: true, attrs: { 'data-diagnostics': '' } })])}
     <div class="kid-device__danger">
-      ${button({ label: 'Unlink this device', variant: 'danger-quiet', size: 'L', flush: true, disabled: !online, describedBy: online ? undefined : 'unlink-offline', attrs: { 'data-unlink': '' } })}
-      ${online ? '' : '<p class="k-small ink-2" id="unlink-offline">Connect to the internet to unlink.</p>'}
+      ${list([listRow({ title: 'Unlink this device', action: true, className: 'kid-device__unlink', attrs: { 'data-unlink': '', disabled: !online, 'aria-describedby': online ? undefined : 'unlink-offline' } })])}
+      ${online ? '' : '<p class="k-small ink-2 kid-device__foot" id="unlink-offline">Connect to the internet to unlink.</p>'}
     </div>
     <p class="k-small ink-3 kid-version">Minute Jar ${APP_VERSION}</p>`
 }

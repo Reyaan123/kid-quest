@@ -31,6 +31,8 @@ export interface ParsedWords {
   readonly multi: readonly string[]
   /** Numbering and headings that were skipped ("1.", "Week 14 spelling words:"). */
   readonly skipped: number
+  /** Lines that read as sentences ("Test on Friday!"), left out whole instead of split into words (critique M13). */
+  readonly sentences: readonly string[]
   /** Valid words beyond the 30-word limit. */
   readonly overflow: number
 }
@@ -38,9 +40,27 @@ export interface ParsedWords {
 const MARKER = /^\s*(?:\d+\s*[.)\]:-]|[-•*–·])\s*/
 const HEADING = /:\s*$|\bspelling\b|\bweek\s*\d+\b|\bwords?\s*(?:for|list)\b/i
 
-/** Splits on new lines, commas and semicolons; a line of 3+ space-separated words is split too. */
-function items(text: string): { items: string[]; skipped: number } {
+/** Little words that make a line a sentence rather than a list of spelling words. */
+const GLUE = new Set(['a', 'an', 'the', 'on', 'in', 'at', 'to', 'for', 'of', 'is', 'are', 'and', 'or', 'by', 'be', 'will', 'your', 'this', 'next', 'please', 'study', 'test', 'quiz', 'due'])
+
+/**
+ * A line of three or more words is a note, not words, when it has sentence punctuation or reads
+ * like a sentence ("Test on Friday!", "Study these for the quiz"). A plain run of words ("cat dog
+ * fish") is still a list (critique M13).
+ */
+export function isSentence(line: string): boolean {
+  const words = line.trim().split(/\s+/)
+  if (words.length < 3) return false
+  if (/^[A-Z].*[.!?]$/.test(line.trim())) return true
+  const glue = words.filter((w) => GLUE.has(w.toLowerCase().replace(/[^a-z]/g, ''))).length
+  // All glue ("the and to", "a to in") is a sight-word list, not a note.
+  return glue >= 1 && glue < words.length && glue / words.length >= 0.25
+}
+
+/** Splits on new lines, commas and semicolons; a line of 3+ space-separated words is split too, unless it is a sentence. */
+function items(text: string): { items: string[]; skipped: number; sentences: string[] } {
   let skipped = 0
+  const sentences: string[] = []
   const out: string[] = []
   for (const rawLine of text.replace(/[‘’]/g, "'").split(/\n/)) {
     const line = rawLine.trim()
@@ -49,6 +69,11 @@ function items(text: string): { items: string[]; skipped: number } {
     const words = line.replace(MARKER, '').trim().split(/\s+/).length
     if (HEADING.test(line) && !line.includes(',') && (/:\s*$/.test(line) || words >= 2)) {
       skipped++
+      continue
+    }
+    const body = line.replace(MARKER, '').trim()
+    if (!line.includes(',') && isSentence(body)) {
+      sentences.push(body)
       continue
     }
     for (const part of line.split(/[,;\t]+/)) {
@@ -60,7 +85,7 @@ function items(text: string): { items: string[]; skipped: number } {
       else out.push(cleaned)
     }
   }
-  return { items: out, skipped }
+  return { items: out, skipped, sentences }
 }
 
 function validWord(w: string, rules: WordRules): boolean {
@@ -90,7 +115,7 @@ export function parseWords(text: string, rules: WordRules = OLD_WORD_RULES): Par
     if (words.length >= MAX_WORDS) overflow++
     else words.push(w)
   }
-  return { words, invalid, multi, skipped: parsed.skipped, overflow }
+  return { words, invalid, multi, skipped: parsed.skipped, sentences: parsed.sentences, overflow }
 }
 
 /** DESIGN 3.2: These weren't added: "don't!", "x". Use letters only. */
@@ -106,7 +131,7 @@ export function invalidLine(invalid: readonly string[], rules: WordRules = OLD_W
 
 export function multiLine(multi: readonly string[]): string {
   const list = multi.slice(0, 4).map((w) => `“${w}”`).join(', ')
-  return `Two-word items can’t be practised yet, so ${list} ${multi.length === 1 ? 'wasn’t' : 'weren’t'} added. Add the words one by one if you like.`
+  return `Two-word items can’t be practiced yet, so ${list} ${multi.length === 1 ? 'wasn’t' : 'weren’t'} added. Add the words one by one if you like.`
 }
 
 /** True when the list as saved differs from what was typed (so the preview is worth showing). */
@@ -115,7 +140,7 @@ export function differsFromTyped(text: string, p: ParsedWords): boolean {
     .split(/[\n,;]+/)
     .map((t) => t.trim())
     .filter(Boolean)
-  return p.invalid.length > 0 || p.multi.length > 0 || p.skipped > 0 || typed.length !== p.words.length || typed.some((t, i) => t !== p.words[i])
+  return p.invalid.length > 0 || p.multi.length > 0 || p.skipped > 0 || p.sentences.length > 0 || typed.length !== p.words.length || typed.some((t, i) => t !== p.words[i])
 }
 
 export const sameWords = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((w, i) => w === b[i])

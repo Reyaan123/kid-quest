@@ -194,13 +194,14 @@ select is(public.spend_time(-30, '00000000-0000-0000-0000-0000000000a3'), 380, '
 select throws_ok($$select public.spend_time(5, null)$$, 'P0001', 'invalid_input', 'a batch id is required');
 reset role;
 update public.children set balance_seconds = 50 where id = '11111111-0000-0000-0000-000000000001';
-update public.spend_batches set created_at = now() - interval '3 days' where batch_id = '00000000-0000-0000-0000-0000000000a1';
+update public.spend_batches set created_at = now() - interval '15 days' where batch_id = '00000000-0000-0000-0000-0000000000a1';
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000003","role":"authenticated","is_anonymous":true}', true);
 set local role authenticated;
 select is(public.spend_time(100, '00000000-0000-0000-0000-0000000000a4'), 0, 'balance floors at zero');
 reset role;
+select public.purge_expired();
 select is((select count(*)::int from public.spend_batches where batch_id = '00000000-0000-0000-0000-0000000000a1'), 0,
-          'batches older than two days are purged');
+          'batches older than fourteen days are purged by the scheduled sweep');
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-0000-0000-000000000003","role":"authenticated","is_anonymous":true}', true);
 set local role authenticated;
 select throws_ok($$select * from public.quest_tokens$$, '42501', null, 'quest_tokens is closed to clients');

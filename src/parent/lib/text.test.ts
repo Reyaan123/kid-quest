@@ -17,10 +17,10 @@ const base = { id: '1', childId: 'c', nickname: 'Maya', at: '2026-12-02T16:15:00
 describe('activity sentences (DESIGN 14.8)', () => {
   it('describes practice with minutes or the reason there were none', () => {
     const p = (data: object): ActivityItem => ({ ...base, kind: 'practice', data: { subject: 'math', correct: 4, total: 5, passed: true, secondsAwarded: 600, capped: false, detail: null, durationS: null, ...data } })
-    expect(activitySentence(p({}), ctx)).toMatchObject({ text: 'Finished Math · 4 of 5 right', meta: '+10 min' })
-    expect(activitySentence(p({ secondsAwarded: 0, capped: true }), ctx).meta).toBe('No minutes · daily cap reached')
-    expect(activitySentence(p({ secondsAwarded: 0, passed: false, correct: 2 }), ctx).meta).toBe('Didn’t pass · no minutes')
-    expect(activitySentence(p({ subject: 'lesson', lessonTitle: 'Plants and light' }), ctx).text).toBe('Finished “Plants and light” · 4 of 5 right')
+    expect(activitySentence(p({}), ctx)).toMatchObject({ text: 'Finished Math', meta: '4 of 5 right · +10 min' })
+    expect(activitySentence(p({ secondsAwarded: 0, capped: true }), ctx).meta).toBe('4 of 5 right · No minutes · daily cap reached')
+    expect(activitySentence(p({ secondsAwarded: 0, passed: false, correct: 2 }), ctx).meta).toBe('2 of 5 right · Didn’t pass · no minutes')
+    expect(activitySentence(p({ subject: 'lesson', lessonTitle: 'Plants and light' }), ctx).text).toBe('Finished “Plants and light”')
   })
   it('describes play sessions with a time range', () => {
     const play: ActivityItem = { ...base, kind: 'play', endedAt: '2026-12-02T16:31:00Z', data: { type: 'video', ref: 'x', title: 'How Volcanoes Work', seconds: 960, late: false } }
@@ -36,7 +36,7 @@ describe('activity sentences (DESIGN 14.8)', () => {
     expect(activitySentence(req, ctx)).toMatchObject({ text: 'Asked for 10 more minutes', meta: '“To finish my video” · You gave 10 minutes' })
   })
   it('lists rule changes in words', () => {
-    expect(changeText({ key: 'dailyMaxMinutes', from: 60, to: 45 })).toBe('Daily limit 60 → 45 min')
+    expect(changeText({ key: 'dailyMaxMinutes', from: 60, to: 45 })).toBe('Most earned per day 60 → 45 min')
     expect(changeText({ key: 'schedule.school.bedtime', from: '20:00', to: '19:45' })).toBe('Bedtime on school nights 8:00 pm → 7:45 pm')
     expect(changeText({ key: 'subjects', from: ['math', 'spelling', 'reading', 'patterns'], to: ['math'] })).toBe('Subjects all four → Math')
     expect(changeText({ key: 'difficulty', from: 1, to: 2 })).toBe('Level K–1 → 2–3')
@@ -59,7 +59,7 @@ const clock = { tz: 'UTC', h24: false, now: new Date('2026-12-02T16:00:00Z') }
 describe('Today panel words', () => {
   it('writes status lines', () => {
     expect(statusText(child({ status: 'playing', statusDetail: { title: 'Pairs' } }), clock).text).toBe('Playing · Pairs')
-    expect(statusText(child({ status: 'practising', statusDetail: { subject: 'math' } }), clock).text).toBe('Practising Math')
+    expect(statusText(child({ status: 'practising', statusDetail: { subject: 'math' } }), clock).text).toBe('Practicing Math')
     expect(statusText(child({ status: 'offline', lastSeen: '2026-12-02T14:00:00Z' }), clock).text).toBe('Last seen 2 h ago')
     expect(statusText(child({ status: 'no_device' }), clock)).toEqual({ text: 'No device linked', tone: 'offline' })
   })
@@ -76,7 +76,7 @@ describe('Today panel words', () => {
     expect(earnedText(child())).toBe('40 / 60 min')
     expect(practiceStat(child({ setsToday: 0 })).value).toBeNull()
     expect(practiceStat(child())).toEqual({ value: '3 sets', sub: '87% right' })
-    expect(requestContext(child())).toBe('Played 45 min today · Earned 40 of 60 · 3 sets')
+    expect(requestContext(child())).toBe('Played 45 min today · Earned 40 of 60 · 3 sets')
     expect(isPaused(child({ locked: true, lockedUntil: '2026-12-02T17:00:00Z', playState: { canPlay: false, canPractice: false, block: 'bedtime', until: null } }), clock.now)).toBe(true)
     expect(isPaused(child({ locked: true, lockedUntil: '2026-12-02T15:00:00Z' }), clock.now)).toBe(false)
   })
@@ -87,8 +87,8 @@ describe('weekly words', () => {
   it('writes deltas without arrows or praise', () => {
     expect(deltaText(14, 11, 'count')).toBe('3 more than last week')
     expect(deltaText(5, 5, 'count')).toBe('Same as last week')
-    expect(deltaText(600, 1080, 'seconds')).toBe('8 min less than last week')
-    expect(accuracyDelta(w)).toBe('5 points higher than last week')
+    expect(deltaText(600, 1080, 'seconds')).toBe('8 min less than last week')
+    expect(accuracyDelta(w)).toBe('5 points higher than last week')
   })
   it('scales the chart in 30-minute steps', () => {
     expect(chartMaxMinutes(w)).toBe(90)
@@ -98,7 +98,7 @@ describe('weekly words', () => {
     expect(requestsLine({ asked: 4, approved: 3, denied: 1 })).toBe('Asked 4 times · you gave time 3 times · said no once')
     expect(requestsLine({ asked: 0, approved: 0, denied: 0 })).toBe('No requests this week.')
     expect(streakLine(6, false)).toBe('6 days in a row at the end of the week')
-    expect(requestsLine({ asked: 2, approved: 1, denied: 0 })).toBe('Asked twice · you gave time once · 1 ran out or was cancelled')
+    expect(requestsLine({ asked: 2, approved: 1, denied: 0 })).toBe('Asked twice · you gave time once · 1 wasn’t answered')
   })
   it('only calls out skills below 70%', () => {
     const wk = mapWeek({ skills: [{ skill: 'a', correct: 2, total: 5 }, { skill: 'b', correct: 6, total: 6 }, { skill: 'c', correct: 6, total: 10 }, { skill: 'd', correct: 4, total: 5 }] })
@@ -172,8 +172,8 @@ describe('trustworthy Today (critique M1, B2)', () => {
     expect(statusText(closed, clock).text).toBe('Stopped · was on Pairs')
     expect(statusText(child({ status: 'practising', statusDetail: { subject: 'math' }, playState: { canPlay: false, canPractice: false, block: 'bedtime', until: null } }), clock).text).toBe('Bedtime')
   })
-  it('rounds block ends up to the next minute, like the child app', () => {
-    expect(untilText('2026-12-02T20:12:40Z', clock)).toBe('8:13 pm')
+  it('cuts block ends to the minute, like the server, the activity row and the child app', () => {
+    expect(untilText('2026-12-02T20:12:40Z', clock)).toBe('8:12 pm')
     expect(untilText('2026-12-02T20:12:00Z', clock)).toBe('8:12 pm')
   })
   it('summarises requests that ran out while away', () => {

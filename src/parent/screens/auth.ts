@@ -4,7 +4,7 @@
  */
 import { isDemo, supabase } from '../../shared/backend'
 import { esc } from '../../shared/dom'
-import { Eye, EyeOff, Info, TriangleAlert, icon } from '../../shared/icons'
+import { Check, Eye, EyeOff, Info, TriangleAlert, icon } from '../../shared/icons'
 import { banner, button, iconButton, setBusy, textField, wordmark } from '../../shared/ui'
 import { captureInviteHash, pendingInvite } from '../app/invite'
 
@@ -31,8 +31,41 @@ function looksLikeKidDevice(): boolean {
 
 const note = (text: string): string => `<p class="pp-auth__note" role="note">${icon(Info, { size: 16 })}<span>${esc(text)}</span></p>`
 const KID_WARNING = note('This browser is linked as a child’s device. Use a different browser or device for the parent app.')
-const DEMO_NOTE = note('This is the demo. Any email and password opens the sample family; a new email starts an empty one. Nothing leaves this browser.')
+// Critique L20: one note per form, so neither contradicts the other.
+const DEMO_SIGNIN_NOTE = note('This is the demo. Any email and password opens the sample family. Nothing leaves this browser.')
+const DEMO_SIGNUP_NOTE = note('This is the demo. Creating an account starts an empty family in this browser only. To see the sample family, sign in instead.')
 const LOST_KEY = 'mj.parent.signedOut'
+
+const DELETED_KEY = 'mj.parent.deleted'
+
+/** Settings keeps the deletion receipt here just before signing out (critique M14). */
+export function rememberDeleted(lines: readonly string[]): void {
+  try {
+    sessionStorage.setItem(DELETED_KEY, JSON.stringify(lines))
+  } catch {
+    /* without storage the person lands on sign in: still nothing of the family is shown */
+  }
+}
+
+function readDeleted(): string[] | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(DELETED_KEY) ?? 'null') as unknown
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null
+  } catch {
+    return null
+  }
+}
+
+/** "Everything is deleted": signed out already, so changing the hash can't bring the family back. */
+function deletedReceipt(lines: readonly string[]): string {
+  return (
+    `<main class="pp-auth page" id="main"><div class="pp-done"><span class="pp-done__mark">${icon(Check, { size: 32 })}</span><h1 tabindex="-1">Everything is deleted</h1>` +
+    `<p>Nothing about your family is left on the server.</p>` +
+    `<ul class="list" role="list">${lines.map((l) => `<li><div class="list-row"><span class="list-row__main"><span class="list-row__text"><span class="list-row__title">${esc(l)}</span></span></span></div></li>`).join('')}</ul>` +
+    button({ label: 'Done', variant: 'primary', size: 'L', block: true, attrs: { 'data-deleted-done': '' } }) +
+    `</div></main>`
+  )
+}
 
 /** Shown once after the app had to sign you out (an expired or revoked session). */
 function lostNote(): string {
@@ -48,11 +81,10 @@ function lostNote(): string {
 const modeFromHash = (): Mode => (location.hash === '#signup' || location.hash.startsWith('#join') ? 'signup' : 'signin')
 const INVITE_NOTE = note('You’re invited to help with a family on Minute Jar. Create an account or sign in, and you’ll join them next.')
 
-function form(mode: Mode, offline: boolean): string {
-  const name =
-    mode === 'signup'
-      ? textField({ label: 'Your name', name: 'name', autocomplete: 'nickname', maxlength: 40, help: 'What your kids will see, like Alex or Mom.' })
-      : ''
+function form(mode: Mode, offline: boolean, invited: boolean): string {
+  // Critique M15: an invited grandparent or sitter is named by what the children call them.
+  const nameHelp = invited ? 'What the children call you, like Grandma or Nana.' : 'What your kids will see, like Alex or Mom.'
+  const name = mode === 'signup' ? textField({ label: 'Your name', name: 'name', autocomplete: 'nickname', maxlength: 40, help: nameHelp }) : ''
   const email = textField({ label: 'Email', name: 'email', type: 'email', autocomplete: 'email', inputmode: 'email', required: true })
   const password =
     mode === 'link'
@@ -82,7 +114,11 @@ function form(mode: Mode, offline: boolean): string {
     `<form class="pp-auth__form stack" novalidate>${offlineLine}${name}${email}${password}` +
     `<p class="pp-auth__error" role="alert" hidden></p>` +
     button({ label: submit, variant: 'primary', size: 'L', block: true, type: 'submit', disabled: offline }) +
-    `${alt}</form>${switchLine}`
+    `${alt}</form>${switchLine}` +
+    // Critique H6: the privacy notice is one tap away before an account exists.
+    (mode === 'signup'
+      ? `<p class="pp-auth__legal">By creating an account you agree to how Minute Jar keeps your family’s data. <a href="../#privacy">Read the privacy notice</a></p>`
+      : `<p class="pp-auth__legal"><a href="../#privacy">Privacy</a></p>`)
   )
 }
 
@@ -174,6 +210,12 @@ export function renderAuth(root: HTMLElement, opts: AuthOptions): () => void {
   let mode: Mode = modeFromHash()
   document.documentElement.classList.add('no-tabbar')
   const draw = (focusTitle: boolean) => {
+    const deleted = readDeleted()
+    if (deleted) {
+      root.innerHTML = deletedReceipt(deleted)
+      root.querySelector<HTMLElement>('h1')?.focus()
+      return
+    }
     const demo = isDemo()
     const invited = pendingInvite() !== null
     const warn = !demo && (opts.anonymousSession || looksLikeKidDevice())
@@ -182,9 +224,9 @@ export function renderAuth(root: HTMLElement, opts: AuthOptions): () => void {
       `<div class="pp-auth__brand">${wordmark({ size: 24, href: '../' })}</div>` +
       `<h1 class="t-title pp-auth__title" tabindex="-1">${esc(TITLES[mode])}</h1>` +
       lostNote() +
-      (demo ? DEMO_NOTE : warn ? KID_WARNING : '') +
+      (demo ? (mode === 'signup' ? DEMO_SIGNUP_NOTE : DEMO_SIGNIN_NOTE) : warn ? KID_WARNING : '') +
       (invited && !warn ? INVITE_NOTE : '') +
-      form(mode, !navigator.onLine) +
+      form(mode, !navigator.onLine, invited) +
       `</main>`
     if (focusTitle) root.querySelector<HTMLElement>('h1')?.focus()
   }
@@ -206,6 +248,15 @@ export function renderAuth(root: HTMLElement, opts: AuthOptions): () => void {
       reveal.setAttribute('aria-pressed', String(show))
       reveal.setAttribute('aria-label', show ? 'Hide password' : 'Show password')
       reveal.innerHTML = icon(show ? EyeOff : Eye, { size: 20 })
+      return
+    }
+    if (t.closest('[data-deleted-done]')) {
+      try {
+        sessionStorage.removeItem(DELETED_KEY)
+      } catch {
+        /* fine */
+      }
+      location.assign('../')
       return
     }
     if (t.closest('[data-mode="link"]')) {

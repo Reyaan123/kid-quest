@@ -48,8 +48,8 @@ export interface UndoableOptions {
   readonly commit: () => Promise<void> | void
   /** Runs when the parent taps Undo; the commit never happens. */
   readonly undo: () => void
-  /** Toast after Undo ("Kept Theo's jar as it was."). */
-  readonly undoneMessage: string
+  /** Toast after Undo ("Kept Theo's jar as it was."); a function is read after `undo` ran. */
+  readonly undoneMessage: string | (() => string)
 }
 
 /** Schedules `commit` behind an Undo toast. Returns a function that commits right away. */
@@ -76,7 +76,7 @@ export function undoable(o: UndoableOptions): () => void {
         window.clearTimeout(entry.timer)
         pending.delete(entry)
         o.undo()
-        showToast(o.undoneMessage)
+        showToast(typeof o.undoneMessage === 'function' ? o.undoneMessage() : o.undoneMessage)
       },
     },
   })

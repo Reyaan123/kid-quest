@@ -88,7 +88,9 @@ describe('feature list', () => {
     const rows = await ok<Data[]>(h.parent.rpc('today_overview'))
     expect(rows.length).toBeGreaterThan(0)
     for (const r of rows) expect(r).toMatchObject({ features, role: 'owner' })
-    expect(await ok(h.kid.rpc('server_features'))).toEqual(features)
+    expect(await ok(h.kid.rpc('server_features'))).toEqual({ features, vapid_public_key: null })
+    expect(features).not.toContain('push')
+    expect(features).toEqual(expect.arrayContaining(['detail_by_role', 'requests_limits', 'member_roles', 'one_open_quest', 'late_play_v2', 'jar_events']))
     expect(features).toEqual(expect.arrayContaining(['auto_answer', 'jar_adjust']))
   })
 
@@ -212,7 +214,7 @@ describe('auto-answer on lazy expiry', () => {
     const id = lapsed(h, h.ids.maya, 15)
     await ok(h.kid.rpc('kid_state'))
     expect(mayaRow(h).balance_seconds).toBe(86_400)
-    expect(requestRow(h, id)?.granted_minutes).toBe(15)
+    expect(requestRow(h, id)?.granted_minutes).toBe(2)
     expect(lastDecision()?.data.minutes_granted).toBe(2)
   })
 
@@ -319,12 +321,12 @@ describe('late play and "playing"', () => {
     expect(rows.find((r) => (r.child as Data).id === h.ids.maya)?.played_today_seconds).toBe(80)
   })
 
-  it('p_at sets the real end, clamped to the last 10 minutes', async () => {
+  it('p_at sets the real end: up to 72 h back, never in the future', async () => {
     await ok(h.kid.rpc('spend_time', { p_seconds: 10, p_batch: batch(4), p_kind: 'game', p_ref: 'toggle', p_at: new Date(h.now() - 5 * MS_PER_MINUTE).toISOString() }))
     expect(Date.parse(plays()[0].ended_at as string)).toBe(h.now() - 5 * MS_PER_MINUTE)
     h.mutate((doc) => { doc.tables.activity_events = doc.tables.activity_events.filter((e) => e.kind !== 'play') })
     await ok(h.kid.rpc('spend_time', { p_seconds: 10, p_batch: batch(5), p_kind: 'game', p_ref: 'pairs', p_at: new Date(h.now() - 3 * MS_PER_HOUR).toISOString() }))
-    expect(Date.parse(plays()[0].ended_at as string)).toBe(h.now() - 10 * MS_PER_MINUTE)
+    expect(Date.parse(plays()[0].ended_at as string)).toBe(h.now() - 3 * MS_PER_HOUR)
     await ok(h.kid.rpc('spend_time', { p_seconds: 10, p_batch: batch(6), p_kind: 'game', p_ref: 'toggle', p_at: new Date(h.now() + MS_PER_HOUR).toISOString() }))
     expect(Date.parse(plays().find((e) => e.data.ref === 'toggle')?.ended_at as string)).toBe(h.now())
     const before = mayaRow(h).balance_seconds
@@ -375,33 +377,33 @@ describe('a second grown-up', () => {
 
   async function join(member: string, role?: string): Promise<Data> {
     as(h, h.ids.parent)
-    const inv = await ok<{ code: string }>(h.parent.rpc('create_invite', role ? { p_role: role } : {}))
+    const inv = await ok<{ code: string }>(h.parent.rpc('create_invite', { p_role: role ?? 'full' }))
     as(h, member)
     return ok(h.parent.rpc('accept_invite', { p_code: inv.code }))
   }
 
   it('creates, lists, revokes and caps invites', async () => {
-    const inv = await ok<{ code: string; role: string; expires_at: string }>(h.parent.rpc('create_invite'))
+    const inv = await ok<{ code: string; role: string; expires_at: string }>(h.parent.rpc('create_invite', { p_role: 'full' }))
     expect(inv.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/)
     expect(inv.role).toBe('full')
     expect(Date.parse(inv.expires_at) - h.now()).toBe(24 * MS_PER_HOUR)
     expect((await fails(h.parent.rpc('create_invite', { p_role: 'admin' }))).message).toBe('invalid_input')
     expect((await fails(h.parent.rpc('create_invite', { p_role: null }))).message).toBe('invalid_input')
-    for (let i = 0; i < 4; i++) await ok(h.parent.rpc('create_invite'))
-    expect((await fails(h.parent.rpc('create_invite'))).message).toBe('too_many_invites')
+    for (let i = 0; i < 4; i++) await ok(h.parent.rpc('create_invite', { p_role: 'full' }))
+    expect((await fails(h.parent.rpc('create_invite', { p_role: 'full' }))).message).toBe('too_many_invites')
     const list = await ok<{ invites: Data[] }>(h.parent.rpc('list_family'))
     expect(list.invites).toHaveLength(5)
     await ok(h.parent.rpc('revoke_invite', { p_code: inv.code }))
     expect((await fails(h.parent.rpc('revoke_invite', { p_code: inv.code }))).message).toBe('not_found')
-    expect(await ok(h.parent.rpc('create_invite'))).toBeTruthy()
+    expect(await ok(h.parent.rpc('create_invite', { p_role: 'full' }))).toBeTruthy()
     h.advance(25 * MS_PER_HOUR)
     expect(((await ok<{ invites: Data[] }>(h.parent.rpc('list_family'))).invites)).toHaveLength(0)
   })
 
   it('refuses devices and anonymous users, own codes and wrong codes', async () => {
-    const inv = await ok<{ code: string }>(h.parent.rpc('create_invite'))
+    const inv = await ok<{ code: string }>(h.parent.rpc('create_invite', { p_role: 'full' }))
     expect((await fails(h.parent.rpc('accept_invite', { p_code: inv.code }))).message).toBe('invalid_input')
-    expect((await fails(h.kid.rpc('create_invite'))).message).toBe('not_owner')
+    expect((await fails(h.kid.rpc('create_invite', { p_role: 'full' }))).message).toBe('not_owner')
     expect((await fails(h.kid.rpc('accept_invite', { p_code: inv.code }))).message).toBe('not_owner')
     as(h, M1)
     expect(await ok(h.parent.rpc('accept_invite', { p_code: 'NOSUCHCD' }))).toBeNull()
@@ -410,7 +412,7 @@ describe('a second grown-up', () => {
 
   it('accepts a code once, in any case, and names the family', async () => {
     as(h, h.ids.parent)
-    const inv = await ok<{ code: string }>(h.parent.rpc('create_invite'))
+    const inv = await ok<{ code: string }>(h.parent.rpc('create_invite', { p_role: 'full' }))
     as(h, M1)
     expect(await ok(h.parent.rpc('accept_invite', { p_code: ` ${inv.code.toLowerCase()} ` }))).toEqual({ owner_id: h.ids.parent, owner_name: 'Alex', role: 'full' })
     as(h, M2)
@@ -529,12 +531,12 @@ describe('a second grown-up', () => {
     guests.forEach((g, i) => addGrownup(h, g, `Guest${i + 1}`))
     for (const g of guests.slice(0, 5)) expect(await join(g)).toMatchObject({ role: 'full' })
     as(h, h.ids.parent)
-    const sixth = await ok<{ code: string }>(h.parent.rpc('create_invite'))
+    const sixth = await ok<{ code: string }>(h.parent.rpc('create_invite', { p_role: 'full' }))
     as(h, guests[5])
     expect((await fails(h.parent.rpc('accept_invite', { p_code: sixth.code }))).message).toBe('too_many_members')
     expect(h.doc().tables.invite_codes.some((i) => i.code === sixth.code)).toBe(true)
     // guest 1 is in Alex's family; two more families make three, the fourth is refused
-    const invite = async (owner: string) => { as(h, owner); return (await ok<{ code: string }>(h.parent.rpc('create_invite'))).code }
+    const invite = async (owner: string) => { as(h, owner); return (await ok<{ code: string }>(h.parent.rpc('create_invite', { p_role: 'full' }))).code }
     const [fromX, fromGuest6, fromTeacher] = [await invite(X), await invite(guests[5]), await invite(h.ids.teacher)]
     as(h, guests[0])
     expect(await ok(h.parent.rpc('accept_invite', { p_code: fromX }))).toMatchObject({ role: 'full' })
@@ -587,7 +589,7 @@ describe('practice duration, play cap, carry-over, holidays, setup', () => {
 
   it('daily play cap: play_cap until the next local midnight, restarts the next day', async () => {
     mayaSettings(h, { dailyPlayMaxMinutes: 15 })
-    setMaya(h, { balance_seconds: 3000, played_date: localDay(), played_seconds: 890 })
+    setMaya(h, { balance_seconds: 3000, played_date: localDay(), played_seconds: 890, played_by_day: {} })
     expect((await block()).block).toBe('ok')
     await ok(h.kid.rpc('spend_time', { p_seconds: 30, p_batch: '9b000000-0000-4000-8000-000000000001' }))
     const state = await block()
@@ -597,7 +599,7 @@ describe('practice duration, play cap, carry-over, holidays, setup', () => {
     expect((await fails(h.kid.rpc('request_time', { p_minutes: 5, p_reason: 'weekend' }))).message).toBe('not_now')
     setMaya(h, { balance_seconds: 0 })
     expect((await block()).block).toBe('play_cap')
-    setMaya(h, { played_date: localDay(-1), balance_seconds: 3000 })
+    setMaya(h, { played_date: localDay(-1), balance_seconds: 3000, played_by_day: {} })
     expect((await block()).block).toBe('ok')
     await ok(h.kid.rpc('spend_time', { p_seconds: 40, p_batch: '9b000000-0000-4000-8000-000000000002' }))
     expect(mayaRow(h)).toMatchObject({ played_seconds: 40, played_date: localDay() })

@@ -1,0 +1,144 @@
+# Every gate in one place. Runs on pull requests and is called by pages.yml for pushes to main, so what is
+# deployed has passed exactly what a pull request passes. No job is allowed to fail silently
+# (no continue-on-error anywhere); make "CI / ..." jobs required checks in branch protection.
+#
+# Costs nothing: GitHub-hosted runners (free for public repos) and a local Supabase stack in Docker.
+# No secrets are needed; the Supabase values used by the production build are public repository variables.
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Unit tests, build, budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests (apps, service worker)
+        run: npm test
+      - name: Edge-function tests
+        run: npm run test:functions
+      - name: Build (tsc + vite)
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
+      - name: Bundle budget (150 KB gzip per page)
+        run: npm run budget
+      # Only a push to main (the caller is pages.yml) publishes; pull requests just build.
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
+
+  coverage:
+    name: Coverage (80% gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests with coverage (src/logic, backend, parent/lib, pure kid modules)
+        run: npm run coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage
+          overwrite: true
+          retention-days: 7
+
+  lighthouse:
+    name: Lighthouse (mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
+      - run: npx playwright install --with-deps chromium
+      # Realistic CI gates (perf 85, a11y 95, best-practices 90, SEO 90); a page that paints nothing is a FAIL row.
+      - name: Lighthouse on /, /kid/ and /parent/
+        run: npm run lighthouse
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse
+          path: bench-reports
+          overwrite: true
+          retention-days: 7
+
+  integration:
+    name: Database and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Start the local Supabase stack
+        run: npx supabase start -x studio,imgproxy,vector,logflare,mailpit
+
+      - name: Database tests (pgTAP)
+        run: npx supabase test db
+
+      - name: Point the apps at the local stack
+        run: |
+          npx supabase status -o json > status.json
+          node -e "const s=require('./status.json'); require('fs').writeFileSync('.env.local', 'VITE_SUPABASE_URL='+s.API_URL+'\nVITE_SUPABASE_ANON_KEY='+s.ANON_KEY+'\n')"
+
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      # Playwright builds the app and serves it with `vite preview`: the flows test the files users get,
+      # including the real service worker and lazy chunks.
+      - name: End-to-end flows and service worker tests (production build)
+        run: npm run e2e
+
+      - name: Accessibility (axe, production build)
+        run: npm run a11y
+        env:
+          E2E_SKIP_BUILD: '1'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          overwrite: true
+          retention-days: 7

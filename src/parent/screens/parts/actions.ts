@@ -3,27 +3,35 @@
  * Pause / Resume (set_pause, P6), for one child or the whole family.
  */
 import { esc } from '../../../shared/dom'
-import { Clock, Moon, Pause, Play } from '../../../shared/icons'
+import { Clock, Minus, Moon, Pause, Play } from '../../../shared/icons'
 import { button, iconSquare, openSheet, setBusy, showToast } from '../../../shared/ui'
 import type { Session } from '../../app/session'
 import { undoable } from '../../app/undo'
 import * as api from '../../data/api'
-import { clockText, localDay, addDays, shortDay, timeText } from '../../lib/format'
+import { clockText, localDay, addDays, timeText, weekdayName } from '../../lib/format'
 import { isPaused } from '../../lib/today'
+import { can } from '../../lib/access'
+import { openTakeBack } from './takeBack'
 import type { ChildToday } from '../../lib/model'
 
 export const BONUS_MINUTES = 10
 const PAUSE_ALL = 'all'
 
-/** Two equal tinted buttons: "+10 min" and "Pause" / "Resume". */
-export function quickActions(child: ChildToday): string {
+/**
+ * Tinted quick buttons: "+10 min", "Take back" (when this grown-up may, critique H5) and Pause /
+ * Resume. While this phone is offline they show as unavailable instead of failing after the tap
+ * (visual finding 14).
+ */
+export function quickActions(child: ChildToday, online = true): string {
   const paused = isPaused(child, new Date())
+  const off = online ? {} : { 'aria-disabled': 'true' }
   return (
     `<div class="btn-row btn-row--equal pp-quick">` +
-    button({ label: `+${BONUS_MINUTES} min`, attrs: { 'data-bonus': child.id, 'aria-label': `+${BONUS_MINUTES} min for ${child.nickname}` } }) +
+    button({ label: `+${BONUS_MINUTES} min`, attrs: { 'data-bonus': child.id, 'aria-label': `+${BONUS_MINUTES} min for ${child.nickname}`, ...off } }) +
+    (can(child, 'adjust') ? button({ label: 'Take back', icon: Minus, attrs: { 'data-take': child.id, 'aria-label': `Take minutes back from ${child.nickname}`, ...off } }) : '') +
     (paused
-      ? button({ label: 'Resume', icon: Play, attrs: { 'data-resume': child.id, 'aria-label': `Resume play for ${child.nickname}` } })
-      : button({ label: 'Pause', icon: Pause, attrs: { 'data-pause': child.id, 'aria-label': `Pause play for ${child.nickname}` } })) +
+      ? button({ label: 'Resume', icon: Play, attrs: { 'data-resume': child.id, 'aria-label': `Resume play for ${child.nickname}`, ...off } })
+      : button({ label: 'Pause', icon: Pause, attrs: { 'data-pause': child.id, 'aria-label': `Pause play for ${child.nickname}`, ...off } })) +
     `</div>`
   )
 }
@@ -54,14 +62,14 @@ function wakeLine(child: ChildToday, session: Session): string {
   const nowHHMM = timeText(new Date(), clock.tz, true)
   if (nowHHMM < child.schedule.wake) return `Until ${wake} today`
   const tomorrow = addDays(localDay(new Date(), clock.tz), 1)
-  return `Until ${wake} ${shortDay(tomorrow).slice(0, 3)} morning`
+  return `Until ${wake} ${weekdayName(tomorrow)}`
 }
 
 function openPauseSheet(session: Session, children: readonly ChildToday[]): void {
   const clock = session.clock()
   const first = children[0]
   if (!first) return
-  const inHour = timeText(new Date(Math.ceil((Date.now() + 3_600_000) / 60_000) * 60_000), clock.tz, clock.h24)
+  const inHour = timeText(new Date(Math.floor((Date.now() + 3_600_000) / 60_000) * 60_000), clock.tz, clock.h24)
   const everyone = children.length > 1
   const body =
     `<p class="sheet__line">Videos and games stop right away. Practice stays open.</p>` +
@@ -122,7 +130,7 @@ function bonus(session: Session, child: ChildToday): void {
     commit: async () => {
       try {
         const r = await api.addBonus(child.id, BONUS_MINUTES)
-        if (!r.ok) showToast(r.error)
+        if (!r.ok) showToast(r.code === 'bonus_limit' ? `Nothing was added. Grown-ups with “Requests only” can give ${child.nickname} up to 30 minutes a day.` : r.error)
       } finally {
         queuedBonus.delete(child.id)
         void session.store.refresh()
@@ -135,9 +143,10 @@ function bonus(session: Session, child: ChildToday): void {
 export function handleQuickAction(e: Event, session: Session): boolean {
   const t = e.target as HTMLElement
   const bonusBtn = t.closest<HTMLElement>('[data-bonus]')
+  const takeBtn = t.closest<HTMLElement>('[data-take]')
   const pause = t.closest<HTMLElement>('[data-pause]')
   const resumeBtn = t.closest<HTMLElement>('[data-resume]')
-  const id = bonusBtn?.dataset.bonus ?? pause?.dataset.pause ?? resumeBtn?.dataset.resume
+  const id = bonusBtn?.dataset.bonus ?? takeBtn?.dataset.take ?? pause?.dataset.pause ?? resumeBtn?.dataset.resume
   if (!id) return false
   const all = session.store.today ?? []
   const targets = id === PAUSE_ALL ? all : all.filter((c) => c.id === id)
@@ -148,6 +157,7 @@ export function handleQuickAction(e: Event, session: Session): boolean {
   }
   const one = targets[0] as ChildToday
   if (bonusBtn) bonus(session, one)
+  else if (takeBtn) openTakeBack(session, one)
   else if (resumeBtn) void resume(resumeBtn, session, id === PAUSE_ALL ? targets : [one])
   else if (pause) openPauseSheet(session, id === PAUSE_ALL ? targets.filter((c) => !isPaused(c, new Date())) : [one])
   return true

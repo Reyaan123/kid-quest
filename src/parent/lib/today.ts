@@ -12,13 +12,13 @@ export interface Clock {
 export type StatusTone = 'online' | 'practising' | 'offline'
 
 /**
- * "8:12:40 pm" reads as "8:13 pm": a block ends at the start of the next minute, and the child
- * app rounds the same way, so both apps name the same minute (critique round 1, minor 3).
+ * "8:12:40 pm" reads as "8:12 pm": one rounding rule (cut to the minute, as the server and the
+ * child app do) so the card, the activity row and the child name the same minute (critique M16).
  */
 export function untilText(iso: string, clock: Clock): string {
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return ''
-  return timeText(new Date(Math.ceil(t / 60_000) * 60_000), clock.tz, clock.h24)
+  return timeText(new Date(Math.floor(t / 60_000) * 60_000), clock.tz, clock.h24)
 }
 
 /** What a block means right now, in a few words ("Paused until 8:15 pm"), or null when play is open. */
@@ -47,6 +47,10 @@ export function blockText(state: PlayState, schedule: Schedule, clock: Clock): s
  */
 export function statusText(c: ChildToday, clock: Clock): { text: string; tone: StatusTone } {
   const blocked = c.playState.block !== 'ok' && c.playState.block !== 'empty'
+  // Visual finding 11: while paused, the subtitle says so (gray), never "Online" with a green dot.
+  if (c.playState.block === 'paused' && (c.status === 'online' || (c.status === 'playing' && !c.statusDetail.title))) {
+    return { text: blockText(c.playState, c.schedule, clock) ?? 'Paused', tone: 'offline' }
+  }
   switch (c.status) {
     case 'playing': {
       const title = c.statusDetail.title
@@ -57,10 +61,10 @@ export function statusText(c: ChildToday, clock: Clock): { text: string; tone: S
     case 'practising': {
       if (c.playState.block === 'bedtime') return { text: 'Bedtime', tone: 'offline' }
       const s = c.statusDetail.subject
-      return { text: s && s !== 'lesson' ? `Practising ${SUBJECT_NAMES[s]}` : s === 'lesson' ? 'Doing a teacher lesson' : 'Practising', tone: 'practising' }
+      return { text: s && s !== 'lesson' ? `Practicing ${SUBJECT_NAMES[s]}` : s === 'lesson' ? 'Doing a teacher lesson' : 'Practicing', tone: 'practising' }
     }
     case 'online':
-      return { text: 'Online, not playing', tone: 'online' }
+      return { text: blocked ? 'Online · play is closed' : 'Online, not playing', tone: 'online' }
     case 'offline': {
       const ago = agoText(c.lastSeen, clock.now, clock.tz)
       return { text: ago ? `Last seen ${ago}` : 'Offline', tone: 'offline' }
@@ -126,8 +130,24 @@ export function playedStat(c: ChildToday): { value: string | null; sub: string }
 
 /** P4.2 context line: "Played 45 min today · Earned 60 of 60 · 3 sets". */
 export function requestContext(c: ChildToday): string {
-  const sets = c.setsToday === 1 ? '1 set' : `${c.setsToday} sets`
-  return `Played ${minutesOf(c.playedTodaySeconds)} min today · Earned ${Math.floor(c.earnedTodaySeconds / 60)} of ${c.rules.dailyMaxMinutes} · ${sets}`
+  const sets = c.setsToday === 1 ? '1 set' : `${c.setsToday} sets`
+  const given = minutesOf(c.givenTodaySeconds)
+  // Critique M12: what grown-ups already gave today sits next to what was earned.
+  const parts = [`Played ${minutesOf(c.playedTodaySeconds)} min today`, `Earned ${Math.floor(c.earnedTodaySeconds / 60)} of ${c.rules.dailyMaxMinutes}`, sets]
+  if (given > 0) parts.push(`Given ${given} min`)
+  return parts.join(' · ')
+}
+
+/**
+ * The status line while this phone is offline (visual finding 14): live presence can't be known,
+ * so it says when the child was last seen, in gray.
+ */
+export function offlineStatusText(c: ChildToday, clock: Clock): { text: string; tone: StatusTone } {
+  if (c.status === 'no_device') return { text: 'No device linked', tone: 'offline' }
+  if (!c.lastSeen) return { text: 'Not seen yet', tone: 'offline' }
+  const day = localDay(new Date(c.lastSeen), clock.tz)
+  const at = timeText(c.lastSeen, clock.tz, clock.h24)
+  return { text: day === localDay(clock.now, clock.tz) ? `Last seen ${at}` : `Last seen ${agoText(c.lastSeen, clock.now, clock.tz)}`, tone: 'offline' }
 }
 
 /** Milliseconds until a request expires (negative when past). */
@@ -155,4 +175,56 @@ export function missedText(missed: readonly { nickname: string }[]): MissedSumma
   const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
   const parts = [...byChild.entries()].map(([name, n]) => `${name} asked ${times(n)} and ${n === 1 ? 'it' : n === 2 ? 'both' : 'all'} ran out.`)
   return { count: missed.length, text: parts.join(' ') }
+}
+
+export interface AwayRequest {
+  readonly nickname: string
+  readonly status: string
+  readonly grantedMinutes: number | null
+  readonly answeredByName: string | null
+}
+
+export interface AwaySummary {
+  readonly count: number
+  readonly title: string
+  readonly text: string
+}
+
+const timesWord = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
+
+/**
+ * "While you were away" (critique B1, H7): what happened to each child's requests that the signed-in
+ * grown-up didn't answer: "Maya asked twice: the jar rule gave 10 min, 1 expired." Requests this
+ * grown-up answered (named `meName`), pending and cancelled ones are left out. Pure.
+ */
+export function awaySummary(reqs: readonly AwayRequest[], meName: string): AwaySummary | null {
+  const mine = (r: AwayRequest) => r.answeredByName !== null && meName !== '' && r.answeredByName === meName
+  const shown = reqs.filter((r) => (r.status === 'approved' || r.status === 'denied' || r.status === 'expired') && !mine(r))
+  if (shown.length === 0) return null
+  const only = shown.length === 1 ? shown[0] : undefined
+  // Critique 28: one expired request gets its own plain title, not "1 request ... it ran out".
+  if (only?.status === 'expired') return { count: 1, title: `${only.nickname}’s request expired`, text: 'No one answered within 10 minutes.' }
+  const byChild = new Map<string, AwayRequest[]>()
+  for (const r of shown) byChild.set(r.nickname, [...(byChild.get(r.nickname) ?? []), r])
+  const sentences = [...byChild.entries()].map(([name, list]) => {
+    const parts: string[] = []
+    const autoGave = list.filter((r) => r.status === 'approved' && r.answeredByName === null)
+    const autoNo = list.filter((r) => r.status === 'denied' && r.answeredByName === null).length
+    if (autoGave.length) parts.push(`the jar rule gave ${autoGave.reduce((n, r) => n + (r.grantedMinutes ?? 0), 0)} min`)
+    if (autoNo) parts.push(autoNo === 1 ? 'the jar rule said no' : `the jar rule said no ${timesWord(autoNo)}`)
+    const people = new Map<string, { gave: number; no: number }>()
+    for (const r of list) {
+      if (r.answeredByName === null || r.status === 'expired') continue
+      const p = people.get(r.answeredByName) ?? { gave: 0, no: 0 }
+      people.set(r.answeredByName, r.status === 'approved' ? { ...p, gave: p.gave + (r.grantedMinutes ?? 0) } : { ...p, no: p.no + 1 })
+    }
+    for (const [who, p] of people) {
+      if (p.gave) parts.push(`${who} gave ${p.gave} min`)
+      if (p.no) parts.push(`${who} said no${p.no > 1 ? ` ${timesWord(p.no)}` : ''}`)
+    }
+    const ran = list.filter((r) => r.status === 'expired').length
+    if (ran) parts.push(list.length === 1 ? 'it expired' : `${ran} expired`)
+    return `${name} asked ${timesWord(list.length)}: ${parts.join(', ')}.`
+  })
+  return { count: shown.length, title: shown.length === 1 ? '1 request while you were away' : `${shown.length} requests while you were away`, text: sentences.join(' ') }
 }

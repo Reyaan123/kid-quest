@@ -12,12 +12,12 @@ Prerequisites: Node 20+, Docker Desktop with the local Supabase stack up (`npm r
 | db tests | `npm run db:test` | pgTAP: RLS and RPC security (needs Supabase running) | any failing assertion |
 | e2e flows | `npm run e2e` | real flows against the local backend (below) | a flow breaks |
 | accessibility | `npm run a11y` | axe scan of every screen the flows reach | any **serious/critical** violation |
-| lighthouse | `npm run lighthouse` | mobile Lighthouse on the production build | perf, a11y, best-practices below 95 or SEO below 90 on `/`, `/kid/`, `/parent/` |
+| lighthouse | `npm run lighthouse` | mobile Lighthouse on the production build | perf below 85, a11y below 95, best-practices below 90, SEO below 90 on `/`, `/kid/`, `/parent/`, or a page that paints nothing (reported as `FAIL (no score)`). `LH_STRICT=1` restores the 95/95/95/90 lab targets; `LH_MIN_<CATEGORY>` overrides one |
 | bundle budget | `npm run budget` | gzip JS+CSS each page loads | any page over 150 KB gzipped |
 
 ## E2E (Playwright)
 
-Config: `playwright.config.ts`. Projects: `iphone-webkit` (primary, iPhone 15 on WebKit) and `desktop-chromium`. A Vite dev server is started on port 5199 (never reused) and reads `.env.local` itself. Port 5199 is fine because the flows never call edge functions, which are the only endpoints with an origin allow-list (default `localhost:5179` / `127.0.0.1:5179`, `ALLOWED_ORIGINS`). Any future test of lessons or materials must add `http://localhost:5199` to `ALLOWED_ORIGINS`, or the config can move to port 5179.
+Config: `playwright.config.ts`. Projects: `iphone-webkit` (primary, iPhone 15 on WebKit) and `desktop-chromium`. By default Playwright runs `vite build` and serves it with `vite preview` on port 5199 (never reused), so the flows test the production bundle and the real service worker; the build reads `.env.local` itself. `E2E_DEV=1` uses the unbundled dev server instead (faster while iterating; the worker removes itself there), `E2E_SKIP_BUILD=1` reuses an existing `dist/` built against the same `.env.local`, `E2E_PORT` changes the port. Port 5199 is fine because the flows never call edge functions, which are the only endpoints with an origin allow-list (default `localhost:5179` / `127.0.0.1:5179`, `ALLOWED_ORIGINS`). Any future test of lessons or materials must add `http://localhost:5199` to `ALLOWED_ORIGINS`, or the config can move to port 5179.
 
 | Command | What it runs |
 |---|---|
@@ -26,7 +26,9 @@ Config: `playwright.config.ts`. Projects: `iphone-webkit` (primary, iPhone 15 on
 | `npx playwright test --grep @core` | only the core flows |
 | `npx playwright test --grep @negative` | only the negative cases |
 | `npm run a11y` | the axe tour on both projects (one test per screen, run in order; a serious/critical finding fails only its screen) |
-| `npx playwright test tests/e2e/sw.spec.ts --project=desktop-chromium` | the service worker suite (also part of `npm run e2e`; Chromium only) |
+| `npx playwright test tests/e2e/sw.spec.ts --project=desktop-chromium` | the service worker suite (also part of `npm run e2e`; Chromium only: it uses `setOffline`) |
+| `npx playwright test tests/e2e/sw-engines.spec.ts` | install + real-offline launch (the test server stops answering) on iPhone WebKit and Chromium. Not coverable in WebKit: push delivery (unit-tested in `tests/unit/sw.test.ts`), home-screen standalone mode, iOS storage eviction |
+| `npx playwright test tests/e2e/prod-build.spec.ts` | the production build registers the real worker with a filled precache (skipped with `E2E_DEV=1`) |
 
 Flows (`tests/e2e/flows.spec.ts`):
 

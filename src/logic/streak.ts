@@ -15,6 +15,8 @@ export interface StreakInput {
   readonly passDays: readonly string[]
   /** A pass is known for today (from this device or the server's earned time). */
   readonly passedToday: boolean
+  /** Holiday ranges (schedule.overrides): a holiday is a non-school day, so it never breaks a streak. */
+  readonly holidays?: readonly { readonly from: string; readonly to: string }[]
 }
 
 const MAX_WALK = 400
@@ -39,7 +41,9 @@ export function isoDow(day: string): number {
   return dow === 0 ? 7 : dow
 }
 
-const isSchool = (day: string, schoolDays: readonly number[]): boolean => schoolDays.length === 0 || schoolDays.includes(isoDow(day))
+/** A school day: a weekday the family counts, and not inside a holiday range (database: streak_days_at). */
+const isSchool = (day: string, schoolDays: readonly number[], holidays: StreakInput['holidays'] = []): boolean =>
+  (schoolDays.length === 0 || schoolDays.includes(isoDow(day))) && !holidays.some((h) => h.from <= day && day <= h.to)
 
 /** Days that belong to the current streak, walking back the way the server counts them. */
 export function streakDates(input: StreakInput): Set<string> {
@@ -48,7 +52,7 @@ export function streakDates(input: StreakInput): Set<string> {
   let remaining = Math.max(0, Math.floor(input.streakDays))
   let day = input.passedToday || passes.has(input.today) ? input.today : addDays(input.today, -1)
   for (let i = 0; remaining > 0 && i < MAX_WALK; i++, day = addDays(day, -1)) {
-    if (isSchool(day, input.schoolDays) || passes.has(day)) {
+    if (isSchool(day, input.schoolDays, input.holidays) || passes.has(day)) {
       done.add(day)
       remaining--
     }
@@ -67,7 +71,7 @@ export function streakWeek(input: StreakInput): StreakDay[] {
     if (done.has(day)) return 'done'
     if (day === input.today) return 'today'
     if (day > input.today) return 'future'
-    return isSchool(day, input.schoolDays) ? 'missed' : 'off'
+    return isSchool(day, input.schoolDays, input.holidays) ? 'missed' : 'off'
   })
 }
 

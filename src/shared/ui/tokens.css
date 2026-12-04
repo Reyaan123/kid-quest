@@ -132,7 +132,7 @@
   --jar-edge: #e68600;
   --jar-ink: #a84b00;
   --jar-tint: #fff1dc;
-  --jar-track: rgba(255, 149, 0, 0.18);
+  --jar-track: #ffe3bf; /* opaque, so a low value never reads as a spinner (visual 4, 18) */
   --jar-light: #ffb340; /* top of the ring's soft fill gradient */
   --success: #1f7a35;
   --success-fill: #34c759;
@@ -153,6 +153,8 @@
   --demo-bg: #e5e5ea;
   --demo-ink: #3c3c43;
   --toast-bg: #1c1c1e;
+  --toast-edge: transparent; /* dark mode draws a hairline so the toast never melts into a card (visual 17) */
+  --sheet-field: #ffffff; /* text fields in a sheet: white on the grouped sheet background */
   --toast-ink: #ffffff;
   --toast-action: #8a88ff;
 
@@ -394,7 +396,7 @@
     --jar-edge: #ff9f0a;
     --jar-ink: #ffb340;
     --jar-tint: #3a2a10;
-    --jar-track: rgba(255, 159, 10, 0.24);
+    --jar-track: #4a3416;
   --jar-light: #ffc76b;
     --success: #30d158;
     --success-fill: #30d158;
@@ -410,7 +412,10 @@
     --material-solid: #1d1d1f;
     --demo-bg: #1c1c1e;
     --demo-ink: #ebebf0;
-    --toast-bg: #2c2c2e;
+    --toast-bg: #3a3a3c;
+    --toast-edge: rgba(255, 255, 255, 0.12);
+    --toast-action: #a5a3ff;
+    --sheet-field: rgba(118, 118, 128, 0.24);
     --toast-ink: #ffffff;
     --math: #409cff;
     --math-tint: #0f2540;
@@ -447,7 +452,7 @@
   --jar-edge: #ff9f0a;
   --jar-ink: #ffb340;
   --jar-tint: #3a2a10;
-  --jar-track: rgba(255, 159, 10, 0.24);
+  --jar-track: #4a3416;
   --jar-light: #ffc76b;
   --success: #30d158;
   --success-fill: #30d158;
@@ -463,7 +468,10 @@
   --material-solid: #1d1d1f;
   --demo-bg: #1c1c1e;
   --demo-ink: #ebebf0;
-  --toast-bg: #2c2c2e;
+  --toast-bg: #3a3a3c;
+  --toast-edge: rgba(255, 255, 255, 0.12);
+  --toast-action: #a5a3ff;
+  --sheet-field: rgba(118, 118, 128, 0.24);
   --toast-ink: #ffffff;
   --math: #409cff;
   --math-tint: #0f2540;

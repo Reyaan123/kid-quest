@@ -4,13 +4,13 @@
  * remove someone, and leave a family you were invited into.
  */
 import { esc } from '../../../shared/dom'
-import { Copy, Plus, Share, Users } from '../../../shared/icons'
+import { Check, Copy, Plus, Share, Users, icon } from '../../../shared/icons'
 import { bindRadioGroup, button, codeDisplay, groupCode, confirmSheet, iconSquare, list, listRow, monogram, openSheet, sectionFooter, sectionLabel, segmented, setBusy, showToast } from '../../../shared/ui'
 import { inviteLink } from '../../app/invite'
 import type { Scope } from '../../app/scope'
 import type { Session } from '../../app/session'
 import * as api from '../../data/api'
-import { ROLE_LINES, ROLE_NAMES, ownsFamily } from '../../lib/access'
+import { ROLE_NAMES, ownsFamily, roleLine } from '../../lib/access'
 import { addDays, localDay, timeText } from '../../lib/format'
 import type { FamilyInfo, FamilyInvite, FamilyMember, MemberRole, Membership } from '../../lib/model'
 import { copyText, showError } from '../common'
@@ -71,14 +71,17 @@ function bindInviteActions(sheet: { body: HTMLElement; close(): Promise<void> },
   })
 }
 
+const features = (session: Session): readonly string[] => session.store.today?.find((c) => c.role === 'owner')?.features ?? session.store.today?.[0]?.features ?? []
+
 function openInviteSheet(session: Session, onChange: () => void): void {
   let role: MemberRole = 'full'
+  const line = (r: MemberRole) => roleLine(r, features(session))
   const sheet = openSheet({
     title: 'Invite a grown-up',
     body:
       `<p class="sheet__line">A partner, grandparent or sitter can answer requests and see how the children are doing on their own phone.</p>` +
       `<section class="pp-group">${sectionLabel('What they can do', 'invite-role')}<div class="pp-sheet-ctl">${segmented({ labelledBy: 'invite-role', value: role, options: [{ value: 'full', label: ROLE_NAMES.full }, { value: 'requests', label: ROLE_NAMES.requests }], className: 'pp-invite-role' })}</div>` +
-      `<p class="section-footer" data-role-line>${esc(ROLE_LINES[role])}</p></section>` +
+      `<p class="section-footer" data-role-line>${esc(line(role))}</p></section>` +
       `<p class="pp-sheet-error" role="alert" hidden></p>` +
       `<div class="sheet__actions">${button({ label: 'Create invite code', variant: 'primary', size: 'L', block: true, attrs: { 'data-invite-go': '' } })}</div>`,
   })
@@ -86,8 +89,8 @@ function openInviteSheet(session: Session, onChange: () => void): void {
   const off = group
     ? bindRadioGroup(group, (v) => {
         role = v === 'requests' ? 'requests' : 'full'
-        const line = sheet.body.querySelector<HTMLElement>('[data-role-line]')
-        if (line) line.textContent = ROLE_LINES[role]
+        const el = sheet.body.querySelector<HTMLElement>('[data-role-line]')
+        if (el) el.textContent = line(role)
       })
     : () => undefined
   const go = sheet.body.querySelector<HTMLElement>('[data-invite-go]')
@@ -116,7 +119,7 @@ function openCodeSheet(session: Session, invite: FamilyInvite, onChange: () => v
 async function removeMember(m: FamilyMember, onChange: () => void): Promise<void> {
   const ok = await confirmSheet({
     title: `Remove ${m.displayName}?`,
-    line: `${m.displayName} stops seeing your children and can’t answer their requests any more. You can invite them again later.`,
+    line: `${m.displayName} stops seeing your children and can’t answer their requests any more. Any device codes they made stop working. You can invite them again later.`,
     confirmLabel: 'Remove',
     destructive: true,
   })
@@ -124,6 +127,69 @@ async function removeMember(m: FamilyMember, onChange: () => void): Promise<void
   const r = await api.removeMember(m.memberId)
   showToast(r.ok || r.code === 'not_found' ? `Removed ${m.displayName}.` : r.error)
   onChange()
+}
+
+/**
+ * Tapping a grown-up (critique M9): change what they can do without removing and re-inviting them
+ * (servers with `member_roles`), or remove them.
+ */
+function openMemberSheet(session: Session, m: FamilyMember, onChange: () => void): void {
+  const canChange = features(session).includes('member_roles')
+  const roles: MemberRole[] = ['full', 'requests']
+  const rows = roles
+    .map((r) => {
+      const on = r === m.role
+      return (
+        `<li role="none"><button type="button" role="radio" class="list-row list-row--action pp-select" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-role="${r}">` +
+        `<span class="list-row__main"><span class="list-row__text"><span class="list-row__title">${esc(ROLE_NAMES[r])}</span><span class="list-row__sub">${esc(roleLine(r, features(session)))}</span></span>` +
+        `<span class="list-row__trail pp-select__check">${icon(Check, { size: 20 })}</span></span></button></li>`
+      )
+    })
+    .join('')
+  const sheet = openSheet({
+    title: m.displayName,
+    body:
+      (canChange
+        ? `<section class="pp-group">${sectionLabel('What they can do', 'member-role')}<div role="radiogroup" aria-labelledby="member-role"><ul class="list" role="none">${rows}</ul></div>` +
+          sectionFooter('Changes right away. Switching to Requests only also cancels any device codes they made.') +
+          `</section>`
+        : `<p class="sheet__line">${esc(ROLE_NAMES[m.role])}. ${esc(roleLine(m.role, features(session)))}</p>`) +
+      `<p class="pp-sheet-error" role="alert" hidden></p>` +
+      `<section class="section"><ul class="list" role="list"><li>${listRow({ title: `Remove ${m.displayName}`, action: true, className: 'pp-row--danger', attrs: { 'data-member-remove': '' } })}</li></ul></section>`,
+  })
+  sheet.body.addEventListener('keydown', (e) => {
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
+    const radios = [...sheet.body.querySelectorAll<HTMLElement>('[data-role]')]
+    const at = radios.indexOf(e.target as HTMLElement)
+    if (at < 0) return
+    e.preventDefault()
+    const next = radios[(at + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? radios.length - 1 : 1)) % radios.length]
+    radios.forEach((r) => r.setAttribute('tabindex', r === next ? '0' : '-1'))
+    next?.focus()
+  })
+  sheet.body.addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement
+    if (t.closest('[data-member-remove]')) {
+      await sheet.close()
+      void removeMember(m, onChange)
+      return
+    }
+    const pick = t.closest<HTMLElement>('[data-role]')
+    if (!pick || pick.getAttribute('aria-busy') === 'true') return
+    const role = pick.dataset.role === 'requests' ? 'requests' : 'full'
+    if (role === m.role) return
+    pick.setAttribute('aria-busy', 'true')
+    const r = await api.setMemberRole(session.userId, m.memberId, role)
+    pick.removeAttribute('aria-busy')
+    if (!r.ok) {
+      const err = sheet.body.querySelector<HTMLElement>('.pp-sheet-error')
+      if (err) ((err.textContent = r.code === 'not_found' ? `${m.displayName} isn’t in your family any more.` : r.error), (err.hidden = false))
+      return
+    }
+    await sheet.close()
+    showToast(`${m.displayName} now has ${ROLE_NAMES[role]}.`)
+    onChange()
+  })
 }
 
 async function leave(session: Session, m: Membership, onChange: () => void): Promise<void> {
@@ -161,7 +227,7 @@ function markup(info: FamilyInfo, session: Session): string {
     if (info.invites.length < MAX_INVITES) rows.push(listRow({ title: 'Invite a grown-up', lead: iconSquare(Plus), action: true, className: 'pp-row--link', attrs: { 'data-invite-new': '' } }))
     out +=
       `<section class="section">${sectionLabel('Grown-ups')}${list(rows, { label: 'Grown-ups' })}` +
-      sectionFooter('Grown-ups you invite see Today, Activity and requests for all your children. Tap someone to remove them.') +
+      sectionFooter('Grown-ups you invite see Today, Activity and requests for all your children. Tap someone to change what they can do or remove them.') +
       `</section>`
   }
   if (info.memberOf.length) {
@@ -201,7 +267,7 @@ export function mountGrownups(holder: HTMLElement, session: Session, scope: Scop
     if (invite) openCodeSheet(session, invite, reload)
     const memberId = t.closest<HTMLElement>('[data-member]')?.dataset.member
     const member = info.members.find((m) => m.memberId === memberId)
-    if (member) void removeMember(member, reload)
+    if (member) openMemberSheet(session, member, reload)
     const ownerId = t.closest<HTMLElement>('[data-member-of]')?.dataset.memberOf
     const of = info.memberOf.find((m) => m.ownerId === ownerId)
     if (of) void leave(session, of, reload)

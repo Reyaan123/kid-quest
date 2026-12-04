@@ -42,10 +42,11 @@ export function captureInviteHash(hash: string): boolean {
   return true
 }
 
-/** The link another grown-up opens: this app's address with #join/CODE. */
+/** The link another grown-up opens: this app's address with #join/CODE (a demo link stays in the demo, critique L20). */
 export function inviteLink(code: string): string {
   const url = new URL(location.href)
-  url.search = ''
+  const demo = url.searchParams.get('demo')
+  url.search = demo ? `?demo=${encodeURIComponent(demo)}` : ''
   url.hash = `#join/${code}`
   return url.href
 }

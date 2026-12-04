@@ -234,6 +234,7 @@ export async function acceptInvite(code: string): Promise<Res<Joined>> {
   const r = await callRpc<{ owner_id?: string; owner_name?: string; role?: string } | null>('accept_invite', { p_code: code })
   if (!r.ok) {
     if (r.code === 'invalid_input') return { ...r, error: 'That’s your own invite code. Send it to the grown-up you want to add.' }
+    if (r.code === 'already_member') return { ...r, error: 'You’re already in this family, so nothing changed. Your role stays the same.' }
     return r
   }
   if (!r.data?.owner_id) return { ok: false, error: 'That code didn’t work. It may have been used or run out. Ask for a new one.', code: 'invalid_code', details: null }
@@ -245,6 +246,35 @@ export async function listFamily(): Promise<Res<FamilyInfo>> {
 }
 
 export const removeMember = (memberId: string): Promise<Res<unknown>> => callRpc('remove_member', { p_member: memberId })
+
+/** Owner only (API.md 15.4): change a helper's role without removing and re-inviting them. */
+export const setMemberRole = (ownerId: string, memberId: string, role: MemberRole): Promise<Res<unknown>> =>
+  callRpc('set_member_role', { p_family: ownerId, p_user: memberId, p_role: role })
+
+// ------------------------------------------------------------- server info / push (API.md 15.1, 15.8)
+
+export interface ServerInfo {
+  readonly features: readonly string[]
+  /** Web Push application server key, or null when push isn't set up on this server. */
+  readonly vapidPublicKey: string | null
+}
+
+/** server_features(): an object on new servers, a bare array on older ones. */
+export async function serverInfo(): Promise<Res<ServerInfo>> {
+  const r = await callRpc<unknown>('server_features')
+  return mapRes(r, (d) => {
+    if (Array.isArray(d)) return { features: d.filter((f): f is string => typeof f === 'string'), vapidPublicKey: null }
+    const o = (d ?? {}) as { features?: unknown; vapid_public_key?: unknown }
+    const features = Array.isArray(o.features) ? o.features.filter((f): f is string => typeof f === 'string') : []
+    const key = typeof o.vapid_public_key === 'string' && o.vapid_public_key.length > 0 ? o.vapid_public_key : null
+    return { features, vapidPublicKey: key }
+  })
+}
+
+export const savePushSubscription = (endpoint: string, p256dh: string, auth: string): Promise<Res<unknown>> =>
+  callRpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth })
+
+export const deletePushSubscription = (endpoint: string): Promise<Res<unknown>> => callRpc('delete_push_subscription', { p_endpoint: endpoint })
 export const leaveFamily = (ownerId: string): Promise<Res<unknown>> => callRpc('leave_family', { p_owner: ownerId })
 export const revokeInvite = (code: string): Promise<Res<unknown>> => callRpc('revoke_invite', { p_code: code })
 

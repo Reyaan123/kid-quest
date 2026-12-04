@@ -45,10 +45,31 @@ function readButton(label: string, attr: string, big = false): string {
   return `<button type="button" class="btn ${big ? 'btn--secondary btn--l kid-hear' : 'btn--quiet btn--flush kid-read'}" ${attr}>${icon(Volume2, { size: big ? 24 : 20 })}<span class="btn__label">${esc(label)}</span></button>`
 }
 
-/** Title and main-idea questions hide the passage title, which would give the answer away (child critique B4). */
-const asksForTitle = (q: Question): boolean => /\btitle\b|main idea|mostly about/i.test(q.prompt)
+/** Audio items: one round 120 pt "Hear the word" button, the hero of the screen (visual critique 1). */
+function heroHearButton(label: string): string {
+  return `<button type="button" class="kid-hero-hear" data-read><span class="kid-hero-hear__disc">${icon(Volume2, { size: 44 })}</span><span class="kid-hero-hear__label">${esc(label)}</span></button>`
+}
 
-function passageBlock(q: Question, open: boolean, speakable: boolean): string {
+/**
+ * Title and main-idea questions hide the passage title, which would give the answer away (child
+ * critique B4, N5): every `read.main` item by skill, plus any prompt that asks for a title or main idea.
+ */
+export const hidesTitle = (q: Question): boolean => q.skill === 'read.main' || /\btitle\b|main idea|mostly about|mainly about/i.test(q.prompt)
+
+/** "What number comes next? 28, 38, 48, 58, ?" -> the question and its terms, drawn as tiles (visual 1). */
+export function sequenceParts(prompt: string): { ask: string; terms: string[] } | null {
+  const m = /^(.*\?)\s+((?:-?\d[\d.,/]*,\s*){2,})\?$/.exec(prompt.trim())
+  if (!m) return null
+  const terms = (m[2] ?? '').split(',').map((t) => t.trim()).filter(Boolean)
+  return terms.length >= 2 ? { ask: m[1] ?? '', terms } : null
+}
+
+function sequenceTiles(terms: readonly string[]): string {
+  const tiles = [...terms.map((t) => `<span class="kid-seq__tile tnum">${esc(t)}</span>`), '<span class="kid-seq__tile kid-seq__tile--gap">?</span>']
+  return `<div class="kid-seq" aria-hidden="true">${tiles.join('')}</div>`
+}
+
+function passageBlock(q: Question, open: boolean, speakable: boolean, band1: boolean): string {
   if (!q.passage) return ''
   const paragraphs = q.passage
     .split(/\n+/)
@@ -56,7 +77,9 @@ function passageBlock(q: Question, open: boolean, speakable: boolean): string {
     .filter(Boolean)
     .map((p) => `<p>${esc(p)}</p>`)
     .join('')
-  const title = q.passageTitle && !asksForTitle(q) ? `<h2 class="kid-passage__title">${esc(q.passageTitle)}</h2>` : ''
+  const title = q.passageTitle && !hidesTitle(q) ? `<h2 class="kid-passage__title">${esc(q.passageTitle)}</h2>` : ''
+  // K-1: a big "Hear the story" that replays only the story (child critique N2); older readers a quiet one.
+  const read = !speakable ? '' : band1 ? readButton('Hear the story', 'data-read-passage', true) : readButton('Read the story', 'data-read-passage')
   const toggle = `<button type="button" class="btn btn--quiet btn--flush kid-passage__more" data-passage-toggle aria-expanded="${open}" aria-controls="q-passage"><span class="btn__label">${open ? 'Show less' : 'Show all'}</span></button>`
   return `
     <section class="kid-passage${open ? ' is-open' : ''}" aria-label="The text">
@@ -64,7 +87,7 @@ function passageBlock(q: Question, open: boolean, speakable: boolean): string {
       <div class="kid-passage__text" id="q-passage">${paragraphs}</div>
       <div class="kid-passage__tools">
         ${open ? '' : toggle}
-        ${speakable ? readButton('Read it to me', 'data-read-passage') : ''}
+        ${read}
       </div>
     </section>`
 }
@@ -89,13 +112,36 @@ export function speaksChoices(q: Question, o: QuestionViewOptions): boolean {
   return canSpeak() && o.band1 && !q.autoSpeak && !q.fromList
 }
 
-/** What "Read to me" says: the prompt, the sentence and (for early readers) the answers. */
-export function readAloudText(q: Question, o: QuestionViewOptions): string {
+/** End a spoken part with a full stop so the voice pauses before the next one (child critique N19). */
+export function endSentence(text: string): string {
+  const t = text.trim()
+  return !t || /[.?!:]["”’)]?$/.test(t) ? t : `${t}.`
+}
+
+/** A gap is a short pause and "what word?", never the word "blank" (child critique N19). */
+export const spokenGap = (sentence: string): string => sentence.replace(/\s*_{2,}\s*/g, ' … what word? … ')
+
+/** The story part of a read-aloud: the title (unless it gives the answer away) and the text. */
+export function storyText(q: Question): string {
+  if (!q.passage) return ''
+  const title = q.passageTitle && !hidesTitle(q) ? endSentence(q.passageTitle) : ''
+  return [title, ...q.passage.split(/\n+/).map((p) => endSentence(p))].filter(Boolean).join(' ')
+}
+
+/**
+ * What "Read to me" says: the prompt, the sentence and (for early readers) the answers. `withStory`
+ * reads the passage first (K-1, the first time a passage appears in a set: child critique N2).
+ */
+export function readAloudText(q: Question, o: QuestionViewOptions, withStory = false): string {
   if (q.autoSpeak) return q.speak ?? q.prompt
-  const base = q.speak ?? [q.prompt, q.sentence?.replace(/_{2,}/g, 'blank')].filter(Boolean).join(' ')
-  if (!speaksChoices(q, o)) return base
+  const sequence = sequenceParts(q.prompt)
+  const prompt = sequence ? `${sequence.ask} ${sequence.terms.join(', ')}, what number?` : q.prompt
+  const base = endSentence(q.speak ?? [endSentence(prompt), q.sentence ? endSentence(spokenGap(q.sentence)) : ''].filter(Boolean).join(' '))
+  const story = withStory ? storyText(q) : ''
+  const lead = story ? `${story} ${base}` : base
+  if (!speaksChoices(q, o)) return lead
   const list = q.choices.length > 1 ? `${q.choices.slice(0, -1).join(', ')}, or ${q.choices[q.choices.length - 1]}` : (q.choices[0] ?? '')
-  return `${base} Is it ${list}?`
+  return `${lead} Is it ${list}?`
 }
 
 function withSpeakers(group: string, q: Question): string {
@@ -104,7 +150,8 @@ function withSpeakers(group: string, q: Question): string {
   return group.replace(/<button type="button" class="choice"[\s\S]*?<\/button>/g, (choice) => {
     i += 1
     const label = q.choices[i] ?? ''
-    const speaker = `<button type="button" class="kid-say" data-say="${i}" aria-label="Hear ${esc(label)}">${icon(Volume2, { size: 22 })}</button>`
+    // A 56 pt sibling beside the answer, never inside it: a slightly missed tap must not answer (visual 2).
+    const speaker = `<button type="button" class="kid-say kid-choice__say" data-say="${i}" aria-label="Hear ${esc(label)}">${icon(Volume2, { size: 24 })}</button>`
     return `<div class="kid-choice kid-choice--say">${choice.replace('class="choice"', 'class="choice kid-choice__btn"')}${speaker}</div>`
   })
 }
@@ -120,20 +167,23 @@ export function questionHtml(q: Question, o: QuestionViewOptions): string {
   const choices = speaksChoices(q, o) ? withSpeakers(raw, q) : raw
   const marked = import.meta.env.DEV ? choices.replace('role="group"', `role="group" data-e2e-answer="${answerIndex}"`) : choices
   const sentence = q.sentence ? `<p class="kid-sentence">${esc(q.sentence)}</p>` : ''
+  const sequence = q.visual ? null : sequenceParts(q.prompt)
   const listChip = q.fromList ? `<p class="kid-from-list">${chip('From your spelling list')}</p>` : ''
   const short = !q.passage && !q.sentence && /\d/.test(q.prompt) && [...q.prompt].length <= SHORT_PROMPT
-  const promptCls = ['k-prompt', 'kid-prompt', o.band1 && 'kid-prompt--b1', short && 'kid-prompt--short'].filter(Boolean).join(' ')
-  // Audio items get one big "Hear it" button; everything else a quiet "Read to me".
-  const read = q.autoSpeak && speakable ? readButton('Hear the word', 'data-read', true) : wantsReadAloud(q, o) ? readButton('Read to me', 'data-read') : ''
+  const promptCls = ['k-prompt', 'kid-prompt', o.band1 && 'kid-prompt--b1', short && 'kid-prompt--short', sequence && 'kid-prompt--seq'].filter(Boolean).join(' ')
+  // Audio items get one big round "Hear the word" button; everything else a quiet read button, named for
+  // what it reads when the story has its own (child critique N18).
+  const read = q.autoSpeak && speakable ? heroHearButton('Hear the word') : wantsReadAloud(q, o) ? readButton(q.passage ? 'Read the question' : 'Read to me', 'data-read') : ''
   const noSound = q.autoSpeak && !speakable ? `<p class="k-small ink-2">This one needs sound. Ask a grown-up to read it to you.</p>` : ''
   return `
-    <div class="kid-q${q.passage ? ' kid-q--passage' : ''}">
-      ${q.passage ? `<div class="kid-q__side">${passageBlock(q, o.passageOpen, speakable)}</div>` : ''}
+    <div class="kid-q${q.passage ? ' kid-q--passage' : ''}${q.autoSpeak ? ' kid-q--audio' : ''}${o.passageOpen ? ' kid-q--first' : ''}">
+      ${q.passage ? `<div class="kid-q__side">${passageBlock(q, o.passageOpen, speakable, o.band1)}</div>` : ''}
       <div class="kid-q__main">
         <div class="kid-q__ask">
           ${listChip}
           ${q.visual ? `<div class="kid-q__visual kid-q__visual--${q.visual.kind}">${visualHtml(q.visual)}</div>` : ''}
-          <p class="${promptCls}" id="${PROMPT_ID}" aria-label="${esc(spokenMath(q.prompt))}">${esc(q.prompt)}</p>
+          <p class="${promptCls}" id="${PROMPT_ID}" aria-label="${esc(spokenMath(q.prompt))}">${esc(sequence ? sequence.ask : q.prompt)}</p>
+          ${sequence ? sequenceTiles(sequence.terms) : ''}
           ${sentence}
           ${read}${noSound}
         </div>

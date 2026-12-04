@@ -1,5 +1,5 @@
 /** JSON views shared by several RPCs: request_json, activity_json, play_state, streak_days_at. */
-import { familyTz, type Ctx } from './access'
+import { childRole, familyTz, grownupName, type Ctx } from './access'
 import { playStateAt, scheduleOverridden, streakDaysAt, type PlayStateJson } from './rules'
 import { addDays, dayStart, isoTs, localDate, type DateStr } from './time'
 import type { ActivityRow, Json, JsonObject, TimeRequestRow } from './types'
@@ -7,11 +7,13 @@ import type { ActivityRow, Json, JsonObject, TimeRequestRow } from './types'
 /** Normalise any stored ISO string to the RPC `iso_ts` format. */
 export const tsJson = (iso: string | null): string | null => (iso === null ? null : isoTs(Date.parse(iso)))
 
-export function requestJson(r: TimeRequestRow): JsonObject {
+/** `request_json`: `answered_by_name` is the deciding grown-up (null while pending, for auto answers, expired and cancelled). */
+export function requestJson(ctx: Ctx, r: TimeRequestRow): JsonObject {
+  const answered = r.status === 'approved' || r.status === 'denied'
   return {
     id: r.id, child_id: r.child_id, minutes: r.minutes, reason: r.reason, status: r.status,
     granted_minutes: r.granted_minutes, note: r.note ?? null, created_at: tsJson(r.created_at), expires_at: tsJson(r.expires_at),
-    decided_at: tsJson(r.decided_at),
+    decided_at: tsJson(r.decided_at), answered_by_name: answered ? grownupName(ctx, r.decided_by) : null,
   }
 }
 
@@ -19,7 +21,8 @@ export function activityJson(ctx: Ctx, e: ActivityRow, nickname: string): JsonOb
   let data: JsonObject = e.data
   if (e.kind === 'practice') {
     const log = ctx.doc.tables.quest_log.find((q) => q.id === Number(e.data.quest_log_id))
-    data = { ...e.data, detail: (log?.detail ?? null) as unknown as Json }
+    // detail_by_role: a requests-only member never sees what was answered.
+    data = childRole(ctx, ctx.uid, e.child_id) === 'requests' ? e.data : { ...e.data, detail: (log?.detail ?? null) as unknown as Json }
   } else if (e.kind === 'request') {
     const r = ctx.doc.tables.time_requests.find((x) => x.id === e.data.request_id)
     if (r) data = { ...e.data, status: r.status, granted_minutes: r.granted_minutes }
@@ -27,7 +30,7 @@ export function activityJson(ctx: Ctx, e: ActivityRow, nickname: string): JsonOb
   return {
     id: e.id, child_id: e.child_id, nickname, at: tsJson(e.at), ended_at: tsJson(e.ended_at),
     kind: e.kind, actor: e.actor, actor_id: e.actor_id,
-    actor_name: e.actor === 'parent' ? (ctx.doc.tables.profiles.find((p) => p.id === e.actor_id)?.display_name.trim() || null) : null,
+    actor_name: e.actor === 'parent' ? grownupName(ctx, e.actor_id) : null,
     data,
   }
 }

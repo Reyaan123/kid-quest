@@ -7,10 +7,10 @@ import { esc } from '../../../shared/dom'
 import { ChevronRight, Link, icon } from '../../../shared/icons'
 import { jar, monogram, progressBar, stat, statusLine } from '../../../shared/ui'
 import type { Session } from '../../app/session'
-import { activitySentence } from '../../lib/activityText'
+import { activitySentence, decisionsByRequest, foldDecisions, requestLine } from '../../lib/activityText'
 import { localDay, shortDay, timeText } from '../../lib/format'
-import type { ChildToday } from '../../lib/model'
-import { earnedText, jarText, playedStat, practiceStat, scheduleLines, statusText } from '../../lib/today'
+import type { ActivityItem, ChildToday } from '../../lib/model'
+import { earnedText, jarText, offlineStatusText, playedStat, practiceStat, scheduleLines, statusText } from '../../lib/today'
 import { quickActions } from './actions'
 
 function jarRow(c: ChildToday, session: Session): string {
@@ -42,20 +42,28 @@ function statsRow(c: ChildToday): string {
   return `<div class="stat-row pp-panel__stats">${earned}${stat({ label: 'Played', value: played.value, sub: played.sub || undefined })}${stat({ label: 'Practice', value: practice.value, sub: practice.sub })}</div>`
 }
 
-/** One line: the newest thing that happened (decisions are folded into their request). */
+/**
+ * One line: the newest thing that happened (critique H7). A request carries its outcome ("Asked for
+ * 15 min · Answered for you: gave 10 minutes") and is dated by its answer, so an auto-answer or
+ * another grown-up's answer made while you were away is what Today shows.
+ */
 function latest(c: ChildToday, session: Session): string {
   const clock = session.clock()
   const href = `#activity/${esc(c.id)}`
-  const item = c.recent.find((r) => r.kind !== 'decision')
+  const ctx = { tz: clock.tz, h24: clock.h24, meId: session.userId }
+  const decisions = decisionsByRequest(c.recent)
+  const when = (i: ActivityItem): string => (i.kind === 'request' ? (decisions.get(i.data.requestId)?.at ?? i.at) : i.at)
+  const item = foldDecisions(c.recent).reduce<ActivityItem | null>((best, i) => (!best || when(i) > when(best) ? i : best), null)
   if (!item) {
     return `<a class="pp-panel__row" href="${href}"><span class="pp-panel__rowtext ink-2">Nothing yet today</span>${icon(ChevronRight, { size: 14, className: 'icon--chevron' })}</a>`
   }
-  const s = activitySentence(item, { tz: clock.tz, h24: clock.h24, meId: session.userId })
-  const day = localDay(new Date(item.at), clock.tz)
-  const when = day === localDay(clock.now, clock.tz) ? timeText(item.at, clock.tz, clock.h24) : shortDay(day).slice(0, 3)
+  const text = item.kind === 'request' ? requestLine(item, decisions.get(item.data.requestId), ctx) : activitySentence(item, ctx).text
+  const at = when(item)
+  const day = localDay(new Date(at), clock.tz)
+  const stamp = day === localDay(clock.now, clock.tz) ? timeText(at, clock.tz, clock.h24) : shortDay(day).slice(0, 3)
   return (
     `<a class="pp-panel__row" href="${href}">` +
-    `<span class="pp-panel__rowtext"><span class="pp-panel__latest">${esc(s.text)}</span><span class="pp-panel__when">${esc(when)}</span><span class="visually-hidden">, all activity for ${esc(c.nickname)}</span></span>` +
+    `<span class="pp-panel__rowtext"><span class="pp-panel__latest">${esc(text)}</span><span class="pp-panel__when">${esc(stamp)}</span><span class="visually-hidden">, all activity for ${esc(c.nickname)}</span></span>` +
     `${icon(ChevronRight, { size: 14, className: 'icon--chevron' })}</a>`
   )
 }
@@ -66,7 +74,7 @@ function noDevice(c: ChildToday): string {
 
 /** The whole panel. `data-child` lets live updates find it. */
 export function childPanel(c: ChildToday, session: Session): string {
-  const status = statusText(c, session.clock())
+  const status = session.store.online ? statusText(c, session.clock()) : offlineStatusText(c, session.clock())
   return (
     `<section class="pp-panel" data-child="${esc(c.id)}" aria-labelledby="panel-${esc(c.id)}">` +
     `<a class="pp-panel__head" href="#child/${esc(c.id)}">${monogram(c.nickname, c.avatar, 40)}` +
@@ -74,7 +82,7 @@ export function childPanel(c: ChildToday, session: Session): string {
     `${icon(ChevronRight, { size: 14, className: 'icon--chevron' })}</a>` +
     `<div class="pp-panel__body">${jarRow(c, session)}${statsRow(c)}</div>` +
     (c.status === 'no_device' ? noDevice(c) : latest(c, session)) +
-    `<div class="pp-panel__actions">${quickActions(c)}</div>` +
+    `<div class="pp-panel__actions">${quickActions(c, session.store.online)}</div>` +
     `</section>`
   )
 }
@@ -98,9 +106,9 @@ export function patchPanel(panel: HTMLElement, c: ChildToday, session: Session):
 }
 
 function focusKey(el: HTMLElement): string | null {
-  for (const key of ['data-bonus', 'data-pause', 'data-resume']) {
+  for (const key of ['data-bonus', 'data-take', 'data-pause', 'data-resume']) {
     const v = el.getAttribute(key)
-    if (v) return `[data-bonus="${CSS.escape(v)}"], [data-pause="${CSS.escape(v)}"], [data-resume="${CSS.escape(v)}"]`
+    if (v) return `[${key}="${CSS.escape(v)}"], [data-pause="${CSS.escape(v)}"], [data-resume="${CSS.escape(v)}"]`
   }
   if (el.matches('.pp-panel__head')) return '.pp-panel__head'
   if (el.matches('.pp-panel__row')) return '.pp-panel__row'

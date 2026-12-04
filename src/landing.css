@@ -28,11 +28,17 @@
   color: var(--primary);
 }
 
-/* Hero */
+/* Hero: copy, then the product picture. Two columns from 768 px. */
 .lp-hero {
+  display: grid;
+  gap: var(--s-6);
+  align-items: center;
+}
+.lp-hero__copy {
   display: grid;
   justify-items: start;
   gap: var(--s-5);
+  min-width: 0;
 }
 .lp-title {
   font: var(--ios-large-title);
@@ -57,9 +63,21 @@
   color: var(--ink-2);
   margin-top: calc(var(--s-2) * -1);
 }
+@media (min-width: 768px) {
+  .lp-hero {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    gap: var(--s-5);
+    padding-top: var(--s-4);
+  }
+  .lp-cta {
+    width: auto;
+  }
+}
 @media (min-width: 1024px) {
   .lp-hero {
-    padding-top: var(--s-8);
+    padding-top: var(--s-6);
+    gap: var(--s-9);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
   }
   .lp-title {
     font: var(--p-display-lg);
@@ -93,26 +111,34 @@
   font: var(--ios-body);
   margin: 0;
 }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .lp-facts {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--s-6);
     padding: var(--s-2) var(--s-6);
   }
-  .lp-fact + .lp-fact {
+  .lp-fact:nth-child(n + 2) {
+    box-shadow: none;
+  }
+  .lp-fact:nth-child(n + 3) {
+    box-shadow: inset 0 var(--hairline) 0 var(--line);
+  }
+}
+@media (min-width: 1024px) {
+  .lp-facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .lp-fact:nth-child(n + 3) {
     box-shadow: none;
   }
 }
 
-/* Product picture */
+/* Product picture: HTML mock of the parent request card and the child's jar. */
 .lp-picture {
   display: grid;
   gap: var(--s-4);
-}
-.lp-picture__grid {
-  display: grid;
-  gap: var(--s-4);
   justify-items: center;
+  min-width: 0;
 }
 .lp-side {
   display: grid;
@@ -120,16 +146,11 @@
   width: 100%;
   max-width: var(--col-narrow);
   margin: 0;
+  min-width: 0;
 }
-.lp-side figcaption,
-.lp-picture__note {
+.lp-side figcaption {
   font: var(--ios-footnote);
   color: var(--ink-2);
-}
-.lp-picture__note {
-  text-align: center;
-  max-width: none;
-  justify-self: center;
 }
 .lp-screen {
   display: grid;
@@ -138,17 +159,41 @@
   border-radius: var(--r-xl);
   padding: var(--s-5);
 }
-.lp-link {
-  display: flex;
+/* The child app is light only: pin the child card to the light palette in dark mode. */
+.lp-light {
+  color-scheme: light;
+  --surface: #ffffff;
+  --sunken: #eeeef0;
+  --fill: rgba(118, 118, 128, 0.12);
+  --fill-2: rgba(118, 118, 128, 0.2);
+  --pressed: #d1d1d6;
+  --line: #c6c6c8;
+  --line-strong: #8a8a8e;
+  --ink: #000000;
+  --ink-2: #636366;
+  --ink-3: #6c6c70;
+  --ink-4: #c4c4c6;
+  --primary: #5856d6;
+  --primary-fill: #5856d6;
+  --primary-tint: #ecebfb;
+  --jar: #ff9500;
+  --jar-edge: #e68600;
+  --jar-ink: #a84b00;
+  --jar-tint: #fff1dc;
+  --jar-track: #ffe3bf;
+  --jar-light: #ffb340;
+  --math: #0062cc;
+  --math-tint: #e5f0fc;
+  --reading: #c7245a;
+  --reading-tint: #fbe6ee;
+  color: var(--ink);
 }
-@media (min-width: 1024px) {
-  .lp-picture__grid {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: var(--s-6);
-  }
+@media (min-width: 768px) {
   .lp-side {
-    max-width: none;
+    max-width: 440px;
+  }
+  .lp-picture {
+    justify-items: end;
   }
 }
 

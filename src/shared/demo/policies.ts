@@ -139,6 +139,7 @@ export const POLICIES: Readonly<Record<TableName, TablePolicy>> = {
         word_list: [], videos: [], balance_seconds: 0, earned_date: null, earned_seconds: 0, stars: 0, quests_done: 0,
         locked: false, locked_until: null, created_at: nowIso(ctx), updated_at: nowIso(ctx),
         played_date: null, played_seconds: 0, rolled_date: null,
+        rolled_trim_seconds: 0, played_by_day: {}, locked_by: null, locked_at: null,
       }),
       check: (ctx, r) => r.owner_id === ctx.uid && notAnonOrDevice(ctx),
       validate: validateChild,

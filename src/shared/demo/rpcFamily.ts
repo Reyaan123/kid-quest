@@ -1,7 +1,8 @@
 /** Second grown-up (invites and members), data export and the feature list: ports of the family2 migration. */
-import { nowIso, requireGrownup, type Ctx } from './access'
+import { grownupName, nowIso, requireGrownup, type Ctx } from './access'
 import * as arg from './args'
 import { genCode } from './ids'
+import { recordMemberEvent, revokeMemberCodes } from './round2'
 import { SERVER_FEATURES } from './rules'
 import { assertNotRateLimited, recordPairFailure } from './rpcKid'
 import { isoTs, MS_PER_HOUR, MS_PER_MINUTE } from './time'
@@ -16,14 +17,13 @@ const ROLES: readonly string[] = ['full', 'requests']
 const EXPORT_LIMIT = 3
 
 /** `server_features()` */
-export const serverFeatures = (): Json => [...SERVER_FEATURES]
+export const serverFeatures = (): Json => ({ features: [...SERVER_FEATURES], vapid_public_key: null })
 
-const profileName = (ctx: Ctx, id: string): string => ctx.doc.tables.profiles.find((p) => p.id === id)?.display_name.trim() || 'Grown-up'
+const profileName = (ctx: Ctx, id: string): string => grownupName(ctx, id) ?? 'Grown-up'
 
 export function createInvite(ctx: Ctx, args: arg.Args): Json {
   const uid = requireGrownup(ctx)
-  // An omitted p_role means the default 'full'; an explicit null is invalid (like the SQL).
-  const role = args.p_role === undefined ? 'full' : arg.text(args, 'p_role')
+  const role = arg.text(args, 'p_role')
   if (role === null || !ROLES.includes(role)) raise('invalid_input')
   const t = ctx.doc.tables
   t.invite_codes = t.invite_codes.filter((i) => !(i.owner_id === uid && Date.parse(i.expires_at) < ctx.now))
@@ -51,9 +51,11 @@ export function acceptInvite(ctx: Ctx, args: arg.Args): Json {
     if (t.family_members.filter((m) => m.owner_id === inv.owner_id).length >= MAX_MEMBERS) raise('too_many_members')
     if (t.family_members.filter((m) => m.member_id === uid).length >= MAX_FAMILIES) raise('too_many_families')
   }
+  // Already in this family: the role stays and the code is not used up (the raise rolls the call back).
+  if (existing) raise('already_member')
   t.invite_codes = t.invite_codes.filter((i) => i.code !== code)
-  if (existing) existing.role = inv.role
-  else t.family_members.push({ owner_id: inv.owner_id, member_id: uid, role: inv.role, created_at: nowIso(ctx) })
+  t.family_members.push({ owner_id: inv.owner_id, member_id: uid, role: inv.role, created_at: nowIso(ctx) })
+  recordMemberEvent(ctx, inv.owner_id, 'member_joined', uid, uid, inv.role)
   return { owner_id: inv.owner_id, owner_name: profileName(ctx, inv.owner_id), role: inv.role }
 }
 
@@ -71,18 +73,40 @@ export function listFamily(ctx: Ctx): Json {
   }
 }
 
-function removeMembership(ctx: Ctx, owner: string | null, member: string | null): Json {
+function removeMembership(ctx: Ctx, owner: string | null, member: string | null, kind: 'member_removed' | 'member_left'): Json {
   const t = ctx.doc.tables
-  const before = t.family_members.length
-  t.family_members = t.family_members.filter((m) => !(m.owner_id === owner && m.member_id === member))
-  if (t.family_members.length === before) raise('not_found')
+  const row = t.family_members.find((m) => m.owner_id === owner && m.member_id === member)
+  if (!row || owner === null || member === null) return raise('not_found')
+  t.family_members = t.family_members.filter((m) => m !== row)
+  recordMemberEvent(ctx, owner, kind, kind === 'member_left' ? member : owner, member, row.role)
+  revokeMemberCodes(ctx, owner, member)
   return null
 }
 
 /** The owner removes a member. */
-export const removeMember = (ctx: Ctx, args: arg.Args): Json => removeMembership(ctx, requireGrownup(ctx), arg.uuid(args, 'p_member'))
+export const removeMember = (ctx: Ctx, args: arg.Args): Json =>
+  removeMembership(ctx, requireGrownup(ctx), arg.uuid(args, 'p_member'), 'member_removed')
 /** A member leaves. */
-export const leaveFamily = (ctx: Ctx, args: arg.Args): Json => removeMembership(ctx, arg.uuid(args, 'p_owner'), requireGrownup(ctx))
+export const leaveFamily = (ctx: Ctx, args: arg.Args): Json =>
+  removeMembership(ctx, arg.uuid(args, 'p_owner'), requireGrownup(ctx), 'member_left')
+
+/** `set_member_role(p_family, p_user, p_role)`: the owner changes a member's role. */
+export function setMemberRole(ctx: Ctx, args: arg.Args): Json {
+  const uid = requireGrownup(ctx)
+  const family = arg.uuid(args, 'p_family')
+  const user = arg.uuid(args, 'p_user')
+  const role = arg.text(args, 'p_role')
+  if (family !== uid) raise('not_owner')
+  if (role === null || !ROLES.includes(role)) raise('invalid_input')
+  const member = ctx.doc.tables.family_members.find((m) => m.owner_id === uid && m.member_id === user)
+  if (!member) return raise('not_found')
+  if (member.role === role) return null
+  const from = member.role
+  member.role = role as FamilyRole
+  recordMemberEvent(ctx, uid, 'role_changed', uid, member.member_id, member.role, from)
+  if (member.role === 'requests') revokeMemberCodes(ctx, uid, member.member_id)
+  return null
+}
 
 export function revokeInvite(ctx: Ctx, args: arg.Args): Json {
   const uid = requireGrownup(ctx)
@@ -129,7 +153,7 @@ export function exportFamily(ctx: Ctx): Json {
       duration_s: q.duration_s, at: isoTs(Date.parse(q.created_at)), detail: q.detail as unknown as Json,
     })),
     requests: newest(requests, (r) => r.created_at, EXPORT_REQUESTS)
-      .map((r) => ({ ...requestJson(r), decided_by_you: r.decided_by === null ? null : r.decided_by === uid })),
+      .map((r) => ({ ...requestJson(ctx, r), decided_by_you: r.decided_by === null ? null : r.decided_by === uid })),
     activity: newest(events, (e) => e.at, EXPORT_ACTIVITY).map((e) => ({
       child_id: e.child_id, at: isoTs(Date.parse(e.at)), ended_at: e.ended_at === null ? null : isoTs(Date.parse(e.ended_at)),
       kind: e.kind, actor: e.actor, data: e.data,

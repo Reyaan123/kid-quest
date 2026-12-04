@@ -40,7 +40,9 @@ describe('kid copy', () => {
   it('uses US English and no clock time for K–1 locked states', () => {
     const state = { block: 'before_window', canPlay: false, until: '2026-12-03T15:00:00Z' } as unknown as PlayState
     const kid = blockCopy(state, { parentName: 'alex', timeZone: 'UTC', minutesPerSet: 10, band1: true, now: new Date('2026-12-03T12:00:00Z') })
-    expect(kid?.title).toBe('Play opens in 3 hours')
+    expect(kid?.title).toBe('Play opens this afternoon, at 3:00 pm')
+    const soon = blockCopy(state, { parentName: 'alex', timeZone: 'UTC', minutesPerSet: 10, band1: true, now: new Date('2026-12-03T14:20:00Z') })
+    expect(soon?.title).toBe('Play opens in 40 minutes')
     const older = blockCopy(state, { parentName: 'alex', timeZone: 'UTC', minutesPerSet: 10 })
     expect(older?.title).toMatch(/^Play opens at 3:00/)
     const paused = blockCopy({ ...state, block: 'paused' } as PlayState, { parentName: 'alex', timeZone: 'UTC', minutesPerSet: 10 })

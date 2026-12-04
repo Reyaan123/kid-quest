@@ -208,9 +208,9 @@ describe('spend_time (03_rewards, 07_family section 12)', () => {
     expect(await ok(h.kid.rpc('spend_time', { p_seconds: 100, p_batch: b(4) }))).toBe(0)
   })
 
-  it('forgets batch ids after two days', async () => {
+  it('forgets batch ids after fourteen days', async () => {
     await ok(h.kid.rpc('spend_time', { p_seconds: 10, p_batch: b(1) }))
-    h.advance(2 * 86_400_000 + 1000)
+    h.advance(14 * 86_400_000 + 1000)
     expect(await ok(h.kid.rpc('spend_time', { p_seconds: 10, p_batch: b(1) }))).toBe(580)
   })
 

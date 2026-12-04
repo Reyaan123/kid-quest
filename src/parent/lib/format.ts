@@ -108,17 +108,17 @@ export const isYmd = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && !N
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-/** "Dec 2" */
+/** "Dec 2", joined with a no-break space so "Dec / 2" never splits (visual 8). */
 export function shortDate(ymd: string): string {
   const d = toUtc(ymd)
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
 }
 
 /** "Tuesday" */
 export const weekdayName = (ymd: string): string => DAY_NAMES[isoWeekday(ymd) - 1] ?? ''
 
 /** "Wed, Dec 2" */
-export const shortDay = (ymd: string): string => `${weekdayName(ymd).slice(0, 3)}, ${shortDate(ymd)}`
+export const shortDay = (ymd: string): string => `${weekdayName(ymd).slice(0, 3)}, ${shortDate(ymd)}`
 
 /** Day picker heading: "Today · Wed, Dec 2", "Yesterday · Tue, Dec 1", "Monday · Nov 30". */
 export function dayHeading(ymd: string, today: string): string {
@@ -171,16 +171,16 @@ export function agoText(iso: string | null, now: Date, tz: string): string {
   return shortDate(day)
 }
 
-/** Request list meta: "Today 4:12 pm", "Yesterday 6:41 pm", "Mon, Nov 30 6:41 pm". */
+/** Request list meta: "Today 4:12 pm", "Yesterday 6:41 pm", "Mon, Nov 30 6:41 pm"; never split between day and time (visual 8). */
 export function whenText(iso: string, now: Date, tz: string, h24 = false): string {
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return ''
   const today = localDay(now, tz)
   const day = localDay(at, tz)
   const time = timeText(at, tz, h24)
-  if (day === today) return `Today ${time}`
-  if (day === addDays(today, -1)) return `Yesterday ${time}`
-  return `${shortDay(day)} ${time}`
+  if (day === today) return `Today ${time}`
+  if (day === addDays(today, -1)) return `Yesterday ${time}`
+  return `${shortDay(day)} ${time}`
 }
 
 /** "Expires in 14:32" countdown text for pairing codes. */

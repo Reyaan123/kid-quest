@@ -166,10 +166,17 @@
   display: grid;
   gap: var(--s-5);
 }
-@media (min-width: 1180px) {
+/* Visual 10: from iPad width the children sit side by side; requests stay full width above. */
+@media (min-width: 768px) {
   .pp-panels {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
+  }
+  .pp-panels > :only-child {
+    grid-column: 1 / -1;
+  }
+  .pp-quick > .btn {
+    max-width: 240px;
   }
 }
 
@@ -300,12 +307,11 @@
   gap: var(--s-3);
   font: var(--ios-subheadline);
 }
+/* The latest event wraps to a second line rather than cutting off mid-word (visual 2). */
 .pp-panel__latest {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: pretty;
 }
 .pp-panel__when {
   flex: none;
@@ -360,5 +366,25 @@
 @media (min-width: 1024px) {
   .pp-main[data-route]:not([data-route='today']):not([data-route='week']):not([data-route='activity']) {
     max-width: calc(720px + 2 * var(--gutter));
+  }
+}
+
+/* Visual 29: pause and play glyphs filled, like SF Symbols pause.fill / play.fill. */
+.btn[data-pause] .icon :is(rect, polygon, path) {
+  fill: currentColor;
+}
+
+/* Three quick actions in a narrow card (phone, or two cards side by side on iPad): words only, so
+   "Take back" and "Pause" never truncate (visual 2). */
+.pp-panel,
+.pp-childcard {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .pp-quick > .btn {
+    padding-inline: var(--s-2);
+  }
+  .pp-quick > .btn > .icon {
+    display: none;
   }
 }

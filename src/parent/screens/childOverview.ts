@@ -118,7 +118,6 @@ function head(r: ChildRecord, today: ChildToday | undefined, session: Session): 
   const status = today ? statusText(today, clock) : null
   const lines = today ? scheduleLines(today, clock).filter(Boolean).map((l) => `<span>${esc(l)}</span>`).join('') : ''
   const balance = today?.balanceSeconds ?? r.balanceSeconds
-  const take = today && can(today, 'adjust') ? `<div class="pp-panel__actions pp-take">${button({ label: 'Take minutes back', variant: 'quiet', size: 'S', flush: true, attrs: { 'data-take': '', 'aria-label': `Take minutes back from ${r.nickname}` } })}</div>` : ''
   return (
     backLink('Family', '#family') +
     `<header class="pp-childhead">${monogram(r.nickname, r.avatar, 56)}<div><h1 class="page-header__title" tabindex="-1">${esc(r.nickname)}</h1>` +
@@ -127,7 +126,6 @@ function head(r: ChildRecord, today: ChildToday | undefined, session: Session): 
     `<div class="pp-panel__amount"><span class="pp-panel__minutes">${esc(jarText(balance))}</span><span class="pp-panel__caption">in the jar</span></div>` +
     `<div class="pp-panel__sched">${lines}</div></div></div>` +
     (today ? `<div class="pp-panel__actions">${quickActions(today)}</div>` : '') +
-    take +
     `</div>`
   )
 }

@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, List } from '../../shared/icons'
 import { bindRadioGroup, chipChoices, emptyState, iconButton, segmented } from '../../shared/ui'
 import type { Mount } from '../app/session'
 import * as api from '../data/api'
+import { can } from '../lib/access'
 import { daySummary } from '../lib/activityText'
 import { addDays, dayHeading, localDay, weekdayName } from '../lib/format'
 import type { ActivityItem, ChildToday } from '../lib/model'
@@ -57,7 +58,7 @@ const drawActivity: Mount = (host, session, route, scope) => {
     const title = `Nothing happened on ${isToday ? 'today' : weekdayName(day)}.`.replace('on today', 'today')
     if (!isToday) return { title }
     const name = childId ? (session.store.child(childId)?.nickname ?? 'your child') : children.length === 1 ? children[0]?.nickname : null
-    return { title, line: name ? `Activity shows up here as soon as ${name} practises or plays.` : 'Activity shows up here as soon as your children practise or play.' }
+    return { title, line: name ? `Activity shows up here as soon as ${name} practices or plays.` : 'Activity shows up here as soon as your children practice or play.' }
   }
 
   const load = async (quiet: boolean) => {
@@ -76,7 +77,10 @@ const drawActivity: Mount = (host, session, route, scope) => {
     }
     const ctx = { tz: clock.tz, h24: clock.h24, meId: session.userId }
     const open = new Set([...body.querySelectorAll<HTMLElement>('.pp-act__row[aria-expanded="true"]')].map((b) => b.getAttribute('aria-controls')))
-    body.innerHTML = summaryLines(r.data, children, childId === null) + activityList(r.data, ctx, { withName: childId === null && children.length > 1 })
+    body.innerHTML = summaryLines(r.data, children, childId === null) + activityList(r.data, ctx, {
+        withName: childId === null && children.length > 1,
+        details: (id) => can(session.store.child(id), 'insights'),
+      })
     for (const id of open) body.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.click()
   }
 

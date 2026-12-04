@@ -112,7 +112,26 @@ h2.pin-pad__title {
 }
 
 .kid-device__danger {
-  margin-top: var(--s-5);
+  margin-top: var(--s-6);
+}
+
+/* "Unlink this device" in its own cell, like iOS "Forget This Device" (visual critique 26). */
+.kid-device__unlink .list-row__title {
+  color: var(--danger);
+}
+
+.kid-device__unlink:disabled .list-row__title {
+  color: var(--ink-3);
+}
+
+.kid-device__foot {
+  margin: var(--s-2) var(--s-4) 0;
+}
+
+/* This sheet is for grown-ups: the parent row style, not the child's bold rows. */
+.sheet:has(.kid-device__danger) .list-row__title {
+  font: var(--ios-body);
+  font-weight: 400;
 }
 
 .kid-guide__lead {
@@ -185,9 +204,60 @@ h2.pin-pad__title {
   max-width: 30ch;
 }
 
+.kid-ask__state p {
+  text-wrap: balance;
+}
+
+/* The amount is one segmented control across the sheet. */
+.kid-ask__amount {
+  width: 100%;
+}
+
+/* Demo tip: a quiet footnote, not a second message. */
+.kid-ask__footnote {
+  font: var(--k-small);
+  color: var(--ink-3);
+  max-width: 34ch;
+  margin-top: var(--s-2);
+}
+
 /* The grown-up's note on an answer ("Mom says: Do a set first."), first in the outcome line. */
 .kid-ask__note {
   display: block;
   font-weight: 700;
   margin-bottom: var(--s-1);
+}
+
+/* Jar news (round 2 jar_events): a short, calm list. */
+.kid-news {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border-radius: var(--r-xl);
+}
+
+.kid-news__item {
+  padding: var(--s-3) var(--s-4);
+}
+
+.kid-news__item + .kid-news__item {
+  border-top: var(--b-1);
+}
+
+.kid-news__title {
+  font: var(--k-row);
+}
+
+.kid-news__item--in .kid-news__title {
+  color: var(--ink);
+}
+
+.kid-news__meta,
+.kid-news__detail {
+  font: var(--k-small);
+  color: var(--ink-2);
+  text-wrap: balance;
 }

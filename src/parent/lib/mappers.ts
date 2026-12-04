@@ -151,6 +151,7 @@ export function mapRequest(raw: unknown): TimeRequest {
     expiresAt: str(r.expires_at),
     decidedAt: optStr(r.decided_at),
     note: optNote(r.note),
+    answeredByName: optStr(r.answered_by_name),
   }
 }
 
@@ -241,6 +242,13 @@ export function mapActivity(raw: unknown): ActivityItem | null {
     case 'device_linked':
     case 'device_unlinked':
       return { ...base, kind: e.kind, data: { label: str(d.label, 'A device') } }
+    case 'member_joined':
+    case 'member_left':
+    case 'member_removed':
+    case 'role_changed': {
+      const role = (v: unknown): 'full' | 'requests' | null => (v === 'full' || v === 'requests' ? v : null)
+      return { ...base, kind: e.kind, data: { memberId: str(d.member_id), name: str(d.name, 'A grown-up'), role: role(d.role) ?? 'requests', from: role(d.from) } }
+    }
     default:
       return null
   }

@@ -178,3 +178,81 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(request.mode === 'navigate' ? navigate(event) : staleWhileRevalidate(event))
 })
+
+// ---- Web Push (grown-ups app) ---------------------------------------------------------------------------------
+// The server sends JSON { title, body, url, tag, request_id }. Anything else (plain text, empty, malformed) still shows a calm
+// generic notification, because a push that shows nothing can get the subscription revoked by the browser.
+// Resolved against the scope: /kid-quest/parent/#today on Pages, still valid on any other host.
+const DEFAULT_PATH = 'parent/#today'
+const PUSH_ICON = 'icon-192.png'
+
+/** Parses a push payload defensively; never throws. */
+function readPush(event) {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    try {
+      data = { body: event.data.text() }
+    } catch {
+      data = {}
+    }
+  }
+  if (!data || typeof data !== 'object') data = {}
+  const text = (v, fallback) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : fallback)
+  return { title: text(data.title, 'Minute Jar'), body: text(data.body, 'Something needs a grown-up.'), url: text(data.url, scopeUrl(DEFAULT_PATH)), tag: text(data.tag, typeof data.request_id === 'string' ? `mj-request-${data.request_id}` : 'minutejar-request') }
+}
+
+/** Only same-origin targets are allowed, so a bad payload cannot send a grown-up to another site. */
+function safeTarget(url) {
+  try {
+    const target = new URL(url, self.location.origin)
+    const inScope = target.href.startsWith(new URL(self.registration.scope).href)
+    return inScope ? target.href : scopeUrl(DEFAULT_PATH)
+  } catch {
+    return scopeUrl(DEFAULT_PATH)
+  }
+}
+
+self.addEventListener('push', (event) => {
+  const { title, body, url, tag } = readPush(event)
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: scopeUrl(PUSH_ICON),
+      badge: scopeUrl(PUSH_ICON),
+      tag, // same request id replaces its own notification instead of stacking
+      data: { url },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const target = safeTarget((event.notification.data && event.notification.data.url) || scopeUrl(DEFAULT_PATH))
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' })
+      const targetPath = new URL(target).pathname
+      const open = windows.find((w) => new URL(w.url).pathname === targetPath) || windows.find((w) => /\/parent(\/|$)/.test(new URL(w.url).pathname))
+      if (open) {
+        // Same app already open: focus it and move it to the right screen without a reload.
+        let focused = null
+        try {
+          focused = await open.focus()
+        } catch {
+          // focus can be refused; fall through to a new window.
+        }
+        if (focused) {
+          if (!('navigate' in focused) || focused.url === target) return focused
+          try {
+            return await focused.navigate(target)
+          } catch {
+            // navigate() can be refused (uncontrolled client); fall through to a new window.
+          }
+        }
+      }
+      return self.clients.openWindow(target)
+    })(),
+  )
+})

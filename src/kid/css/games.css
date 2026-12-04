@@ -33,6 +33,17 @@
   text-wrap: pretty;
 }
 
+.kid-game__rule-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.kid-game__rule-row .kid-game__rule {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .kid-game__score {
   font: var(--k-chip);
   color: var(--ink-2);
@@ -88,21 +99,22 @@
 }
 
 .kid-card-tile__back {
+  --jar: #fff;
+  --jar-track: rgba(255, 255, 255, 0.35);
   background: var(--play-purple);
 }
 
-/* A classic card back: a lighter inset panel. */
-.kid-card-tile__back::after {
-  content: '';
-  position: absolute;
-  inset: 18%;
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--surface) 16%, transparent);
+/* Faces: a 48 pt glyph, filled with its own colour, on that colour's tint (visual critique 20). */
+.kid-card-tile__front {
+  background: color-mix(in srgb, currentColor 14%, var(--surface));
+  transform: rotateY(180deg);
 }
 
-.kid-card-tile__front {
-  background: var(--surface);
-  transform: rotateY(180deg);
+.kid-card-tile__glyph {
+  width: 56%;
+  max-width: 48px;
+  height: auto;
+  fill: color-mix(in srgb, currentColor 30%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -266,13 +278,16 @@
 }
 
 .kid-night__moon {
-  color: var(--play-purple);
-  margin-bottom: var(--s-3);
+  color: var(--night-ink-2);
+  margin-bottom: var(--s-1);
+}
+
+.kid-night__moon .icon {
+  fill: currentColor;
 }
 
 .kid-night__title {
-  font: 800 2rem/2.375rem var(--font-sans);
-  letter-spacing: var(--tracking-tight);
+  font: var(--k-title);
   color: var(--night-ink);
 }
 
@@ -281,10 +296,18 @@
   color: var(--night-ink-2);
 }
 
+/* The clock is the hero, like the iOS Sleep lock screen (visual critique 15). */
 .kid-night__clock {
-  font: var(--k-row);
+  font: 700 4.5rem/1 var(--font-rounded);
   font-variant-numeric: tabular-nums;
-  color: var(--night-ink-2);
+  letter-spacing: -0.02em;
+  color: var(--night-ink);
+  margin-bottom: var(--s-2);
+}
+
+:root.is-night .demo-strip {
+  background: #1c1c1e;
+  color: #98989f;
 }
 
 :root.is-night.has-demo .kid-night {

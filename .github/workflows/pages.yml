@@ -2,8 +2,8 @@
 # Supabase values are public by design (URL + anon key) and come from repository variables;
 # when they are not set the apps run in on-device / demo mode.
 #
-# Deploy is gated: unit tests, edge-function tests, the production build and the bundle budget must all pass.
-# (pgTAP and the browser e2e / axe suites need Docker and run in integration.yml.)
+# Deploy is gated on the whole CI workflow (ci.yml): unit and edge-function tests, build, bundle budget,
+# coverage, Lighthouse, pgTAP and the browser e2e / axe suites on the production build. Any red job blocks it.
 name: Deploy to GitHub Pages
 
 on:
@@ -21,33 +21,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Unit tests
-        run: npm test
-      - name: Edge-function tests
-        run: npm run test:functions
-      - name: Build (tsc + vite)
-        run: npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-      - name: Bundle budget (150 KB gzip per page)
-        run: npm run budget
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
 
   deploy:
-    needs: build
+    needs: ci
     runs-on: ubuntu-latest
     environment:
       name: github-pages

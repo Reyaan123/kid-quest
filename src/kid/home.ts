@@ -7,9 +7,9 @@
 import type { Subject } from '../logic/types'
 import { esc, html } from '../shared/dom'
 import { BookOpen, Calculator, ChevronRight, Clock, icon, Lock, Moon, Pause, School, Shapes, SpellCheck, Volume2, X, type IconNode } from '../shared/icons'
-import { chip, iconSquare, jarGlyph, list, listRow, progressBar, sectionFooter, sectionHeader, streakRow } from '../shared/ui'
+import { chip, iconSquare, jarGlyph, list, listRow, sectionFooter, sectionHeader, streakRow } from '../shared/ui'
 import type { App, Cleanup, QuestSource } from './app'
-import { blockCopy, minutesText, minutesUnit, streakText, SUBJECT_NAMES } from './copy'
+import { blockCopy, minutesText, minutesUnit, OFFLINE_BANNER, streakText, SUBJECT_NAMES } from './copy'
 import { mountFrame } from './frame'
 import { bindGrownup, grownupButton } from './grownup'
 import { kidJar } from './jarKit'
@@ -18,8 +18,6 @@ import { capReached, serverNow, type KidModel } from './model'
 const SUBJECT_ICONS: Record<Subject, IconNode> = { math: Calculator, spelling: SpellCheck, reading: BookOpen, patterns: Shapes }
 const SUBJECT_TONE = { math: 'math', spelling: 'words', reading: 'reading', patterns: 'logic' } as const
 const BLOCK_ICONS: Record<string, IconNode> = { paused: Pause, before_window: Clock, after_window: Lock, empty: Lock, bedtime: Moon }
-/** Share of a Words set that comes from the grown-up's spelling list (bank/select.ts LIST_SHARE). */
-const LIST_SHARE = 0.6
 
 /** The level the practice memory holds for a subject (read without loading the question banks). */
 export function storedLevel(raw: string | null, band: number, subject: Subject): number {
@@ -45,8 +43,9 @@ function header(m: KidModel): string {
 function statusLines(m: KidModel): { earned: string; block: string } {
   const cap = m.settings.dailyMaxMinutes
   const earned = Math.floor(m.earnedTodaySeconds / 60)
-  const copy = blockCopy(m.playState, { parentName: m.parentName, timeZone: m.timeZone, minutesPerSet: m.settings.minutesPerQuest, band1: m.settings.difficulty === 1, now: serverNow(m) })
-  const earnedLine = capReached(m) ? `You added all ${cap} minutes today.` : `Earned ${earned} of ${cap} today`
+  const copy = blockCopy(m.playState, { parentName: m.parentName, timeZone: m.timeZone, minutesPerSet: m.settings.minutesPerQuest, band1: m.settings.difficulty === 1, now: serverNow(m), capped: capReached(m) })
+  // One line, never broken inside "15 of 60" (visual critique 4).
+  const earnedLine = capReached(m) ? `You added all ${cap} minutes today.` : `${earned} of ${cap} earned today`
   return { earned: earnedLine, block: copy && m.playState.block !== 'empty' ? copy.homeLine : '' }
 }
 
@@ -54,8 +53,7 @@ function jarCard(m: KidModel): string {
   const cap = m.settings.dailyMaxMinutes
   const minutes = Math.floor(m.balanceSeconds / 60)
   const lines = statusLines(m)
-  const earned = Math.floor(m.earnedTodaySeconds / 60)
-  const bar = capReached(m) ? '' : progressBar({ value: earned, max: cap, label: 'Earned today', earned: true, valueText: `${earned} of ${cap} minutes` })
+  // One progress shape per meaning: the ring is the jar; today's earning is the line below (visual 4).
   const blockLine = lines.block
     ? `<p class="kid-jar__note">${icon(BLOCK_ICONS[m.playState.block] ?? Lock, { size: 16 })}<span>${esc(lines.block)}</span></p>`
     : ''
@@ -67,7 +65,6 @@ function jarCard(m: KidModel): string {
       <div class="kid-jar__side">
         <p class="kid-jar__readout" aria-hidden="true"><span class="kid-jar__number tnum">${esc(readout)}</span><span class="kid-jar__unit">${minutesUnit(minutes)}</span></p>
         <p class="kid-jar__earned">${esc(lines.earned)}</p>
-        ${bar}
       </div>
       ${say}
       ${blockLine}
@@ -92,18 +89,20 @@ function introLine(): string {
     </section>`
 }
 
-function rewardChip(app: App, m: KidModel): string {
-  if (!app.online()) return chip('Practice only')
-  if (capReached(m)) return chip('Done for today')
-  return chip(`+${m.settings.minutesPerQuest} min`, 'minutes')
+/** Offline or after the daily maximum, every subject says "Practice only" (child critique N4: never "Done"). */
+export function rewardLabel(online: boolean, capped: boolean, minutesPerSet: number): { text: string; minutes: boolean } {
+  if (!online || capped) return { text: 'Practice only', minutes: false }
+  return { text: `+${minutesPerSet} min`, minutes: true }
 }
 
-function practiceSub(m: KidModel, subject: Subject, level: number): string {
-  if (subject === 'spelling' && m.wordList.length > 0) {
-    const fromList = Math.min(m.wordList.length, Math.round(m.settings.questionsPerQuest * LIST_SHARE))
-    return `Level ${level} · ${fromList} from your spelling list`
-  }
-  return `Level ${level}`
+function rewardChip(app: App, m: KidModel): string {
+  const r = rewardLabel(app.online(), capReached(m), m.settings.minutesPerQuest)
+  return r.minutes ? chip(r.text, 'minutes') : chip(r.text)
+}
+
+/** "Level 2 · Your list" (no count to promise: the list share varies, child critique N17, visual 14). */
+export function practiceSub(subject: Subject, level: number, hasList: boolean): string {
+  return subject === 'spelling' && hasList ? `Level ${level} · Your list` : `Level ${level}`
 }
 
 /** Children take about 35 s per question. */
@@ -126,7 +125,7 @@ function practiceSection(app: App, m: KidModel): string {
         <li class="kid-subj">
           <button type="button" class="kid-subj__btn" data-subject="${s}">
             <span class="kid-subj__icon">${iconSquare(SUBJECT_ICONS[s], { subject: SUBJECT_TONE[s], size: 48 })}</span>
-            <span class="kid-subj__text"><span class="kid-subj__title">${esc(SUBJECT_NAMES[s])}</span><span class="kid-subj__sub">${esc(practiceSub(m, s, level))}</span></span>
+            <span class="kid-subj__text"><span class="kid-subj__title">${esc(SUBJECT_NAMES[s])}</span><span class="kid-subj__sub">${esc(practiceSub(s, level, m.wordList.length > 0))}</span></span>
             <span class="kid-subj__trail">${reward}${icon(ChevronRight, { size: 20, className: 'kid-subj__chevron' })}</span>
           </button>
         </li>`
@@ -155,21 +154,24 @@ function lessonList(m: KidModel): string {
   return `<section class="section" aria-labelledby="lessons-h">${sectionHeader({ title: 'From your teacher', id: 'lessons-h' })}${list(rows)}</section>`
 }
 
-/** What the speaker on the jar card says (K–1). */
-function statusSpeech(m: KidModel): string {
+/** What the speaker on the jar card says (K–1), the offline line too (child critique N9). */
+function statusSpeech(m: KidModel, online: boolean): string {
   const lines = statusLines(m)
-  return [`You have ${minutesText(Math.floor(m.balanceSeconds / 60))} in your jar.`, lines.block].filter(Boolean).join(' ')
+  return [`You have ${minutesText(Math.floor(m.balanceSeconds / 60))} in your jar.`, lines.block, capReached(m) ? lines.earned : '', online ? '' : OFFLINE_BANNER].filter(Boolean).join(' ')
 }
 
 export function renderHome(app: App): Cleanup {
   const m = app.store.model()
-  const intro = app.device.get().seenIntro ? '' : introLine()
+  // The one-time intro comes first (visual 29), and never promises minutes after the daily maximum (N4).
+  const intro = app.device.get().seenIntro || capReached(m) ? '' : introLine()
   const view = html(`
     <div class="kid-home" data-view="learn">
       ${header(m)}
+      ${intro}
       <div class="kid-home__grid">
-        <div class="kid-home__side">${jarCard(m)}<div class="kid-home__streak kid-home__streak--wide">${streakCard(m)}</div></div>
-        <div class="kid-home__main">${practiceSection(app, m)}${lessonList(m)}<div class="kid-home__streak kid-home__streak--phone">${streakCard(m)}</div>${intro}</div>
+        <div class="kid-home__side">${jarCard(m)}</div>
+        <div class="kid-home__main">${practiceSection(app, m)}</div>
+        <div class="kid-home__more">${lessonList(m)}${streakCard(m)}</div>
       </div>
     </div>`)
   const onClick = (e: Event) => {
@@ -179,7 +181,7 @@ export function renderHome(app: App): Cleanup {
     const source: QuestSource | null = subject ? { kind: 'subject', subject } : lesson ? { kind: 'lesson', lessonId: lesson } : null
     if (source) return app.go({ name: 'practice', source })
     if (target.closest('[data-say-status]')) {
-      void import('./speech').then((s) => s.speak(statusSpeech(app.store.model())))
+      void import('./speech').then((s) => s.speak(statusSpeech(app.store.model(), app.online())))
       return
     }
     if (target.closest('[data-intro-done]')) {

@@ -2,6 +2,7 @@
  * Paired mode: the server owns earned time. This store keeps a cached copy for offline use,
  * queues finished sets, batches spent seconds back to the server and relays time requests.
  */
+import { questPassed } from '../logic/rewards'
 import { clampInt } from '../logic/sanitize'
 import { DEFAULT_SCHEDULE } from '../logic/schedule'
 import { streakWeek } from '../logic/streak'
@@ -71,6 +72,7 @@ export function buildModel(state: KidSnapshot | null, outbox: Outbox, now: Date)
   const timeZone = state?.timeZone ?? 'UTC'
   const settings = child?.settings ?? DEFAULT_SETTINGS
   const pending = liveRequest(state?.pendingRequest ?? null, at.getTime())
+  const streak = todayStreak(state, outbox, today)
   return {
     childId: child?.id ?? '',
     name: child?.nickname ?? '',
@@ -86,6 +88,7 @@ export function buildModel(state: KidSnapshot | null, outbox: Outbox, now: Date)
     locked: child?.locked ?? false,
     lockedUntil: child?.locked_until ?? null,
     schedule,
+    holidays: child?.holidays ?? [],
     timeZone,
     parentName: state?.parentName ?? 'your grown-up',
     playState: kidPlayState({
@@ -100,9 +103,9 @@ export function buildModel(state: KidSnapshot | null, outbox: Outbox, now: Date)
       serverPlay: state?.serverPlay ?? null,
       played: state?.played ?? null,
     }),
-    streakDays: state?.streakDays ?? 0,
+    streakDays: streak.days,
     streakWeek: today
-      ? streakWeek({ today, streakDays: state?.streakDays ?? 0, schoolDays: schedule.schoolDays, passDays: state?.passDays ?? [], passedToday: false })
+      ? streakWeek({ today, streakDays: streak.days, schoolDays: schedule.schoolDays, passDays: state?.passDays ?? [], passedToday: streak.passedToday, holidays: child?.holidays ?? [] })
       : [],
     wordList: child?.word_list ?? [],
     pendingRequest: pending?.status === 'pending' ? pending : null,
@@ -110,7 +113,24 @@ export function buildModel(state: KidSnapshot | null, outbox: Outbox, now: Date)
     requestsToday: state?.requestsToday ?? 0,
     serverOffsetMs: offset,
     pendingQuests: outbox.quests.length,
+    passedToday: streak.passedToday,
+    jarEvents: state?.jarEvents ?? [],
+    features: state?.features ?? [],
   }
+}
+
+/**
+ * Today's streak as the child should see it (child critique N8). A pass the server already counted is in
+ * `passDays` (and in its `streak_days`). A pass still waiting in the outbox lights today's dot and adds
+ * one to the server's count, which can't include it yet.
+ */
+export function todayStreak(state: KidSnapshot | null, outbox: Outbox, today: string): { days: number; passedToday: boolean } {
+  const days = state?.streakDays ?? 0
+  if (!state || !today) return { days, passedToday: false }
+  const synced = state.passDays.includes(today)
+  const settings = state.child.settings
+  const queued = outbox.quests.some((q) => q.day === today && questPassed(q.correct, q.total, settings))
+  return { days: queued && !synced ? days + 1 : days, passedToday: synced || queued }
 }
 
 /** Settle with `fallback` if `work` takes longer than `ms`; the work itself keeps running. */
@@ -245,7 +265,9 @@ export function createPairedStore(deps: SyncDeps): PairedStore {
     completeQuest(result: QuestResult) {
       const token = result.questId
       if (!token) return Promise.resolve(localOutcome(result, core.state(), { unrewarded: true }))
-      const item: QueuedQuest = { id: token, subject: result.subject, correct: result.correct, total: result.total, lesson: result.lessonId, detail: result.detail ?? null }
+      const state = core.state()
+      const day = state ? snapshotDay(state, deps.now()) : undefined
+      const item: QueuedQuest = { id: token, subject: result.subject, correct: result.correct, total: result.total, lesson: result.lessonId, detail: result.detail ?? null, ...(day ? { day } : {}) }
       // Saved synchronously, before any waiting, so a reload right now cannot lose the result.
       core.updateOutbox((o) => (o.quests.some((q) => q.id === token) ? o : { ...o, quests: [...o.quests, item].slice(-MAX_QUEUE) }))
       const queued = localOutcome(item, core.state(), { queued: true })

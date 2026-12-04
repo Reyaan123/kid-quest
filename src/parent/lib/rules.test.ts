@@ -76,7 +76,7 @@ describe('schedule preview (P5.5)', () => {
     )
   })
   it('summarises rules for the child page', () => {
-    expect(rulesSummary(DEFAULT_RULES, ONBOARDING_SCHEDULE)).toBe('10 min per set · 60 min a day · play 3:00–7:30 pm')
-    expect(rulesSummary(DEFAULT_RULES, DEFAULT_SCHEDULE)).toBe('10 min per set · 60 min a day · no schedule')
+    expect(rulesSummary(DEFAULT_RULES, ONBOARDING_SCHEDULE)).toBe('10 min per set · earn up to 60 a day · play 3:00–7:30 pm')
+    expect(rulesSummary(DEFAULT_RULES, DEFAULT_SCHEDULE)).toBe('10 min per set · earn up to 60 a day · no schedule')
   })
 })

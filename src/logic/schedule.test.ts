@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { DEFAULT_SCHEDULE, familyDay, playState, sanitizeSchedule, zonedInstant, type Schedule } from './schedule'
+import { DEFAULT_SCHEDULE, familyDay, isHolidayDay, playState, sanitizeSchedule, windowFor, zonedInstant, type Holiday, type Schedule } from './schedule'
+import { streakDates, streakWeek, type StreakDay } from './streak'
 
 interface Case {
   name: string
@@ -13,14 +14,30 @@ interface Case {
   balance?: number
   enabled?: boolean
   schoolDays?: number[]
+  overrides?: Holiday[]
+  cap?: number
+  played?: number
+  playedDate?: string
 }
 
-const fixtures = JSON.parse(readFileSync(new URL('./schedule.fixtures.json', import.meta.url), 'utf8')) as { schedule: Schedule; cases: Case[] }
+interface StreakCase {
+  name: string
+  today: string
+  streakDays: number
+  schoolDays: number[]
+  holidays?: { from: string; to: string }[]
+  passDays: string[]
+  passedToday: boolean
+  week: StreakDay[]
+  counts?: string[]
+}
+
+const fixtures = JSON.parse(readFileSync(new URL('./schedule.fixtures.json', import.meta.url), 'utf8')) as { schedule: Schedule; cases: Case[]; streakCases: StreakCase[] }
 const base = fixtures.schedule
 
 describe('playState (shared fixtures with pgTAP)', () => {
   test.each(fixtures.cases)('$name', (c) => {
-    const schedule: Schedule = { ...base, enabled: c.enabled ?? true, schoolDays: c.schoolDays ?? base.schoolDays }
+    const schedule: Schedule = { ...base, enabled: c.enabled ?? true, schoolDays: c.schoolDays ?? base.schoolDays, ...(c.overrides ? { overrides: c.overrides } : {}) }
     const got = playState({
       schedule,
       locked: c.locked ?? false,
@@ -28,6 +45,9 @@ describe('playState (shared fixtures with pgTAP)', () => {
       balanceSeconds: c.balance ?? 600,
       now: new Date(c.now),
       timeZone: c.tz,
+      playCapMinutes: c.cap ?? null,
+      playedSeconds: c.played ?? 0,
+      playedDate: c.playedDate ?? null,
     })
     expect(got.block).toBe(c.block)
     expect(got.until).toBe(c.until)
@@ -63,5 +83,38 @@ describe('sanitizeSchedule', () => {
     expect(s.school).toEqual(DEFAULT_SCHEDULE.school)
     expect(s.free).toEqual(base.free)
     expect(s.enabled).toBe(true)
+  })
+})
+
+describe('streak rows (shared fixtures: a holiday is a non-school day)', () => {
+  test.each(fixtures.streakCases)('$name', (c) => {
+    const input = { today: c.today, streakDays: c.streakDays, schoolDays: c.schoolDays, holidays: c.holidays, passDays: c.passDays, passedToday: c.passedToday }
+    expect(streakWeek(input)).toEqual(c.week)
+    for (const d of c.counts ?? []) expect(streakDates(input).has(d), d).toBe(true)
+  })
+})
+
+describe('holidays in the schedule', () => {
+  test('isHolidayDay covers both ends of a range and nothing outside', () => {
+    const list: Holiday[] = [{ from: '2026-12-20', to: '2027-01-03', type: 'free' }]
+    expect(isHolidayDay(list, '2026-12-20')).toBe(true)
+    expect(isHolidayDay(list, '2027-01-03')).toBe(true)
+    expect(isHolidayDay(list, '2026-12-19')).toBe(false)
+    expect(isHolidayDay(list, '2027-01-04')).toBe(false)
+    expect(isHolidayDay(undefined, '2026-12-20')).toBe(false)
+  })
+  test('windowFor uses the free window on a holiday school day', () => {
+    const s: Schedule = { ...base, overrides: [{ from: '2026-12-02', to: '2026-12-02', type: 'free' }] }
+    expect(windowFor(s, 3, '2026-12-02')).toEqual(base.free)
+    expect(windowFor(s, 3, '2026-12-09')).toEqual(base.school)
+    expect(windowFor(s, 3)).toEqual(base.school)
+  })
+  test('sanitizeSchedule keeps good ranges, drops backwards or malformed ones, and keeps at most ten', () => {
+    const good = { from: '2026-12-20', to: '2027-01-03', type: 'free' }
+    const many = Array.from({ length: 14 }, (_, i) => ({ from: `2027-02-${String(i + 1).padStart(2, '0')}`, to: `2027-02-${String(i + 1).padStart(2, '0')}`, type: 'free' }))
+    const s = sanitizeSchedule({ ...base, overrides: [good, { from: '2027-01-05', to: '2027-01-01' }, { from: 'soon', to: 'later' }, 7, ...many] })
+    expect(s.overrides?.[0]).toEqual(good)
+    expect(s.overrides).toHaveLength(10)
+    expect(sanitizeSchedule({ ...base }).overrides).toBeUndefined()
   })
 })

@@ -71,20 +71,17 @@ async function finish(session: Session): Promise<boolean> {
 }
 
 function mountStepLink(host: HTMLElement, session: Session, child: ChildRecord, scope: Scope): void {
+  // Visual finding 16: a status line says "we're listening"; a disabled button would say "you can't go on".
   const bar =
     `<p class="pp-onb__error" role="alert" hidden></p>` +
-    button({ label: 'Waiting for the device…', variant: 'primary', size: 'L', block: true, disabled: true, describedBy: 'onb-wait', attrs: { 'data-next': '' } }) +
-    `<span class="visually-hidden" id="onb-wait">Link the device first, or choose “I’ll do this later”.</span>` +
-    button({ label: 'I’ll do this later', variant: 'quiet', block: true, attrs: { 'data-later': '' } })
+    `<p class="pp-onb__status" data-wait role="status"><span class="spinner" aria-hidden="true"></span>Waiting for ${esc(child.nickname)}’s device…</p>` +
+    button({ label: 'I’ll do this later', variant: 'gray', size: 'L', block: true, attrs: { 'data-later': '' } })
   host.innerHTML = frame(4, `Link ${child.nickname}’s device`, `<div data-link></div>`, bar)
   const panel = mountLinkPanel(host.querySelector<HTMLElement>('[data-link]') as HTMLElement, session, child.id, child.nickname, scope)
-  const next = host.querySelector<HTMLElement>('[data-next]')
   void panel.linked.then(() => {
-    if (scope.dead || !next) return
-    next.removeAttribute('aria-disabled')
-    next.removeAttribute('aria-describedby')
-    const label = next.querySelector('.btn__label')
-    if (label) label.textContent = 'Continue'
+    if (scope.dead) return
+    host.querySelector('[data-wait]')?.remove()
+    host.querySelector('[data-later]')?.insertAdjacentHTML('beforebegin', button({ label: 'Continue', variant: 'primary', size: 'L', block: true, attrs: { 'data-next': '' } }))
     host.querySelector('[data-later]')?.remove()
   })
   const go = () => {

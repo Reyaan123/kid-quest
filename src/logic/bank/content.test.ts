@@ -117,9 +117,9 @@ describe('generator answers are correct (recomputed from the question)', { timeo
   })
   test('place value, skip counting, rounding', () => {
     for (const q of of('math.place')) {
-      let m = /(\d+) tens and (\d+) ones/.exec(q.prompt)
-      if (m && !q.prompt.includes('hundreds')) expect(num(q.answer)).toBe(10 * Number(m[1]) + Number(m[2]))
-      m = /(\d+) hundreds, 0 tens and (\d+) ones/.exec(q.prompt)
+      let m = /(\d+) tens? and (\d+) ones?/.exec(q.prompt)
+      if (m && !q.prompt.includes('hundred')) expect(num(q.answer)).toBe(10 * Number(m[1]) + Number(m[2]))
+      m = /(\d+) hundreds?, 0 tens and (\d+) ones?/.exec(q.prompt)
       if (m) expect(num(q.answer)).toBe(100 * Number(m[1]) + Number(m[2]))
       m = /value of the (\d) in (\d+)/.exec(q.prompt)
       if (m) {
@@ -160,8 +160,10 @@ describe('generator answers are correct (recomputed from the question)', { timeo
       expect(values.filter((x) => x === a / b), 'a tie').toHaveLength(1)
     }
     for (const q of of('math.decimal')) {
-      const m = /write (\d+) (tenths|hundredths)/.exec(q.prompt)
-      if (m) expect(Number(q.answer)).toBeCloseTo(Number(m[1]) / (m[2] === 'tenths' ? 10 : 100), 9)
+      const m = /write (\d+) (tenths?|hundredths?)/.exec(q.prompt)
+      const f = /Which fraction is the same as ([\d.]+)\?/.exec(q.prompt)
+      if (m) expect(Number(q.answer)).toBeCloseTo(Number(m[1]) / (m[2]?.startsWith('tenth') ? 10 : 100), 9)
+      else if (f) expect(q.answer).toBe(`${Math.round(Number(f[1]) * 10)}/10`)
       else expect(Number(q.answer)).toBe(Math.max(...q.choices.map(Number)))
     }
     for (const q of of('math.evenodd')) {
@@ -280,7 +282,7 @@ describe('band fit', { timeout: 60_000 }, () => {
           expect([1, 2, 5, 10], q.prompt).toContain([...steps][0])
           expect(Math.max(...terms, num(q.answer)), q.prompt).toBeLessThanOrEqual(60)
         }
-        if (q.skill === 'logic.pattern') expect(q.explain ?? '').toMatch(/repeats (A B|A A B|A B B|A B C)\./)
+        if (q.skill === 'logic.pattern') expect(q.explain ?? '').toMatch(/^The pattern (repeats [a-z ,]+|keeps repeating the same shapes in order)\. Next comes an? /)
         expect(q.skill).not.toMatch(/grid|balance|deduce/)
         if (q.skill === 'logic.odd') expect(q.shapes, 'K–1 odd one out uses shapes, not number rules').toBeTruthy()
       }
@@ -288,7 +290,7 @@ describe('band fit', { timeout: 60_000 }, () => {
   test('4–5 logic is never kindergarten work: no AB patterns, no +1 or +10 counting', () => {
     for (const level of LEVELS)
       for (const q of sample('patterns', 3, level)) {
-        if (q.skill === 'logic.pattern') expect(q.explain ?? '').not.toMatch(/repeats (A B|A A B|A B B)\./)
+        if (q.skill === 'logic.pattern') expect(q.explain ?? '').not.toMatch(/\b(A B|A A B|A B B)\b/)
         if (q.skill === 'logic.numseq') expect(q.explain ?? '').not.toMatch(/is (1|2|5|10) more than/)
       }
   })

@@ -89,8 +89,8 @@ const meaning =
     meaningQuestion(rng, one(rng, items.filter((m) => m.skill === skill)), level)
 
 /** A word from the parent's list as a spelling choice (labelled "From your word list"). */
-export function listQuestion(rng: Rng, word: string, level: Level): Question {
-  const wrong = listMisspellings(rng, word, REAL_WORDS)
+export function listQuestion(rng: Rng, word: string, level: Level, otherListWords: ReadonlySet<string> = new Set()): Question {
+  const wrong = listMisspellings(rng, word, REAL_WORDS, otherListWords)
   return {
     ...textItem(rng, {
       skill: 'words.list',

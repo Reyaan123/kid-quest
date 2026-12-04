@@ -627,3 +627,175 @@ Notes: a requests-only member can add up to 120 minutes per `add_bonus` call and
 - `set_pause` returns the child row, which now also has `played_date`, `played_seconds`, `rolled_date` (internal counters; ignore them).
 - `activity_feed` returns `[]` for a day outside 2000-01-01..2100-12-31.
 - The `kind` list of activity events gained `adjust`.
+
+---
+
+## 15. Round 2: roles that hold, one open set, late play, jar events, push
+
+Everything here is in `supabase/migrations/20261206000000_round2.sql` and `supabase/tests/10_round2.sql`; the demo adapter
+mirrors 15.1-15.8 (`src/shared/demo/round2.ts` and the files it touches, tests in `src/shared/demo/round2.test.ts`).
+Section 15 supersedes older sections where they differ.
+
+### 15.1 Feature detection
+
+- `server_features() -> json` now returns an **object**: `{"features": [...], "vapid_public_key": "<base64url>" | null}`.
+  Nothing in the apps called it before; the `features` **array** on every `today_overview()` row and on `kid_state()` is
+  unchanged and is still the way to test a flag.
+- New flags: `detail_by_role`, `requests_limits`, `member_roles`, `one_open_quest`, `late_play_v2`, `jar_events`, `push`.
+- `vapid_public_key` is the Web Push application server key (uncompressed P-256 point, base64url, 87 characters). It is
+  public; the same value is the GitHub repo variable `VITE_VAPID_PUBLIC_KEY`. It is `null` when push is not set up.
+  The demo always returns `null` and leaves `push` out of `features`.
+
+### 15.2 `detail_by_role`: practice details stay with full access
+
+`activity_feed` (with or without a child) and `today_overview().recent` leave the `detail` key **out** of a `practice`
+item's `data` when the caller's role for that child is `requests`. Owner and `full` members get it as before. The other
+keys (`correct`, `total`, `passed`, `seconds_awarded`, `quest_log_id`, ...) stay. `weekly_summary`, `child_insights` and
+`quest_log` were already closed to `requests`.
+
+### 15.3 `requests_limits`: what a "Requests only" grown-up may do
+
+- **Gift cap**: a `requests` member's `add_bonus` calls for one child may add at most **30 minutes per family-local day**
+  in total (counted from their own `bonus` events of that day, i.e. the minutes that really fitted). A call that would go
+  over raises **`bonus_limit`** and adds nothing. Owner and `full` members are unchanged (1..120 per call, no daily cap).
+  Approving a request does not count toward the cap, but a `requests` member may grant **at most the minutes the child
+  asked for** (`decide_request` with a larger `p_minutes` raises **`bonus_limit`**; fewer is fine).
+- **Pauses have an owner**: `set_pause` records who set the pause (`children.locked_by`, internal) and when
+  (`children.locked_at`). A `requests` member:
+  - may not lift (`'off'`) a pause that is in force and was set by someone else: **`not_allowed`**;
+  - may not replace a pause that is in force and was set by someone else with one that ends earlier (`indefinite` counts
+    as never ending): **`not_allowed`**. Replacing it with one that ends at the same time or later is allowed, and the
+    pause keeps its original setter (so the member still cannot lift it afterwards);
+  - may set, change and lift their own pauses, and may pause when nothing is in force.
+
+  Owner and `full` members may do anything, as before. `locked_by` / `locked_at` are cleared when the pause ends.
+- **Rate limit on grown-up writes**: `add_bonus`, `decide_request`, `adjust_jar` and `set_pause` together allow 60 calls
+  per grown-up per minute; the 61st raises `rate_limited` (nothing changes; retry later).
+
+### 15.4 `member_roles`
+
+- `create_invite(p_role text) -> {code, role, expires_at}`: **`p_role` is required** (no default). Old calls without it
+  get PostgREST `PGRST202`. `p_role` not `full`/`requests`: `invalid_input`.
+- `accept_invite(p_code)`: when the caller is **already a member** of that family it raises **`already_member`**, never
+  changes the role, and does **not** use up the code (it is not counted as a failure for the rate limit either). A new
+  member is logged as `member_joined` on each of the family's children.
+- `set_member_role(p_family uuid, p_user uuid, p_role text) -> void`: `p_family` is the owner's user id (the caller must
+  be that owner, else `not_owner`; devices and anonymous users: `not_owner`). `p_role` not `full`/`requests`:
+  `invalid_input`. `p_user` not a member: `not_found`. Same role: nothing happens. Otherwise logs `role_changed`; a change
+  to `requests` also deletes the member's live pairing codes for the family's children.
+- `remove_member(p_member)`: also logs `member_removed` (actor = the owner) on each of the family's children and deletes
+  the removed member's live pairing codes for those children. `leave_family(p_owner)`: logs `member_left` (actor = the
+  member) and deletes their codes the same way.
+- New activity kinds: `member_joined`, `member_left`, `member_removed`, `role_changed`. `actor` is `parent`;
+  `actor_id` is the member for joined/left and the owner for removed/role_changed (so `actor_name` names who did it).
+  `data = {member_id, name, role}` (`name` is the member's display name at that moment, or `"Grown-up"`; `role` is the
+  role they had, or the new one for joined/role_changed); `role_changed` also has `from`. Clients that do not know a kind
+  skip it (the parent mapper already returns `null`).
+
+### 15.5 `one_open_quest`
+
+`start_quest` voids every other unfinished, unexpired quest token of the same child (`quest_tokens.voided_at`). Calling
+`award_quest` on a voided token raises **`quest_replaced`** (checked after `invalid_quest` and after the replay of a stored
+result, before `quest_expired`). A token that was already awarded still replays its stored result. Kid app copy: "This
+set was opened on another screen. Start a new one." Today's "practising" status ignores voided tokens.
+
+### 15.6 `late_play_v2`: offline play is judged when it happened
+
+`spend_time(..., p_at)`:
+- `p_at` (the real end of the batch) is accepted up to **72 hours** back. It is never later than now, and never earlier
+  than the device's `paired_at` or now minus 72 h; a `p_at` outside that range is moved to the nearest bound, and a batch
+  moved back to one of those bounds is never marked late. `null` = now. Batch ids are remembered for **14 days**, so a
+  replay is still ignored.
+- **No backdating while online**: `p_at` is also never earlier than **2 minutes before the device's previous
+  `spend_time` call** (`devices.last_spend_at`, internal). A batch before that is moved to that time and judged there
+  normally (so it can still be late). Offline play queued since the last report is unaffected; the kid app should send
+  queued batches oldest first.
+- The rules are judged **at `p_at` in the family time zone**: bedtime and play hours of that local day (holidays
+  included), the daily play cap of **that** family-local day, and a pause only if it was set at or before `p_at`
+  (`locked_at`; a pause lifted since then is not known). `data.late = true` only when that judgement says play was
+  closed.
+- Play seconds count toward the play cap of the family-local day of `p_at` (an internal per-day counter). Saturday's
+  play replayed on Monday does not use Monday's cap.
+- The `play` event is placed at `p_at` (so it lands on the right day in Activity, in `played_today_seconds` and in
+  `weekly_summary`). It merges only with a session of the same ref and late flag that started at or before `p_at` and
+  ended at most 120 s before it.
+- **Carry-over**: when the batch ended before the start of the day the jar was last rolled over, and that rollover
+  trimmed minutes away, the trimmed seconds pay for that play first (only the rest is taken from today's jar). This gives
+  the jar the child would have had if the play had been synced in time. Only as many trimmed seconds are kept for this
+  as the child's devices were silent before the new day began (from their last play report to local midnight), so a
+  device that was online at midnight gets nothing back.
+- The return value is unchanged (the new balance in seconds).
+
+### 15.7 `jar_events` and who answered
+
+- `kid_state()` has `jar_events`: the child's last 20 jar changes made by grown-ups or rules in the last 7 days, newest
+  first:
+  `{"id": 812, "kind": "gift"|"undo"|"take_back"|"auto_answer"|"answer", "minutes": 10, "actor_name": "Grandma"|null,
+   "reason": "undo"|"consequence"|"mistake"|"carry_over"|null, "note": "do_a_set"|...|null, "at": "<iso>"}`
+  - `gift` = `add_bonus`; `answer` = a grown-up approved a request; `auto_answer` = the "if I don't answer" rule approved
+    one (only approvals that added at least one minute are listed; denials reach the child through `last_request`);
+    `undo` = a take-back with reason `undo`; `take_back` = any other take-back, including the carry-over trim
+    (`reason: "carry_over"`, `actor_name: null`).
+  - `minutes` is **signed**: positive = added, negative = taken (what really fitted / was really taken).
+  - `id` is the activity event id (a number), stable, so the kid app can remember what it has shown.
+  - `actor_name` is the grown-up's display name, `null` for rules (auto-answer, carry-over) or a deleted account.
+- Every request JSON (`kid_state.pending_request` / `last_request`, `today_overview().pending_request`, `list_requests`,
+  `export_family`) has **`answered_by_name`**: the display name of the grown-up who decided it; `null` while pending, for
+  the automatic answer, and for expired or cancelled requests.
+- `granted_minutes` (requests) now stores the minutes that **really fitted** the jar (the 24 h cap); when nothing fits it
+  keeps the minutes granted.
+- "Given" totals no longer count undone gifts: `today_overview().bonus_today_seconds` and `weekly_summary` `given_s`
+  subtract take-backs with reason `undo` (never below 0).
+
+### 15.8 `push`: Web Push for grown-ups
+
+- Table `push_subscriptions (id, user_id, endpoint unique, p256dh, auth, created_at)`: RLS; a grown-up can **select and
+  delete only their own rows**; writes go through the RPCs.
+- `save_push_subscription(p_endpoint text, p_p256dh text, p_auth text) -> void` (grown-ups only; `not_owner` for devices
+  and anonymous users). `p_endpoint` must be an `https://` URL of at most 1000 characters on a known push service host
+  (`fcm.googleapis.com` (Chrome, Edge, Android), `*.push.apple.com` (Safari, iOS 16.4+ home-screen apps),
+  `*.push.services.mozilla.com` (Firefox), `*.notify.windows.com`), no user info, no port; other Google API hosts are
+  refused; `p_p256dh` 80..100 and `p_auth` 16..32 base64url
+  characters; anything else is `invalid_input`. Saving an endpoint that exists moves it to the caller (one browser,
+  another account). At most 10 per grown-up: the oldest is dropped.
+- `delete_push_subscription(p_endpoint text) -> void`: removes the caller's row; idempotent (no error when missing).
+- The demo accepts both calls and does nothing (`push` is not in its feature list).
+- When a `time_request` is created, a database trigger posts `{request_id}` to the edge function **`send-push`** (pg_net,
+  fire-and-forget; push problems never fail `request_time`). The function claims the request once (`push_sent_at`), only
+  while it is pending and under 2 minutes old, and sends to every grown-up of the family (the owner and every member;
+  both roles may answer). Dead subscriptions (404/410) are deleted.
+- Message payload (UTF-8 JSON text, TTL 600 s, urgency high):
+  `{"title": "Minute Jar", "body": "Maya asks for 10 more minutes", "url": "/kid-quest/parent/#today",
+   "tag": "mj-request-<request id>", "request_id": "<uuid>"}`.
+  The service worker shows `showNotification(title, {body, tag, data: {url}})` and opens `data.url` on
+  `notificationclick`.
+- The VAPID public key (for `pushManager.subscribe({applicationServerKey})`) comes from `server_features().vapid_public_key`
+  or the build variable `VITE_VAPID_PUBLIC_KEY` (GitHub repo variable); both hold the same key.
+- The VAPID private key exists only as the function secret `VAPID_KEYS_JWK` (JSON `{publicKey, privateKey}` JWKs; also
+  in the git-ignored `.env.local` for local runs). `send-push` is deployed with `verify_jwt = false` (it is called by the
+  database, not a browser) and refuses every call unless the header `x-push-secret` matches its secret
+  `PUSH_HOOK_SECRET` (compared by SHA-256 digest); without that secret set it answers 500 `server_misconfigured`. Bodies
+  over 1 KB are refused. Optional secret `VAPID_SUBJECT` (default: the site URL).
+- Internal settings in `public.app_config` (no client access): `push_function_url` (where the trigger posts; when not
+  set, nothing is sent), `push_hook_secret` (sent as `x-push-secret`), `push_open_url`, `vapid_public_key`.
+- Local push: put `VAPID_KEYS_JWK` and `PUSH_HOOK_SECRET` in `supabase/.env.local` (git-ignored), run
+  `npx supabase functions serve --env-file supabase/.env.local`, and set `push_function_url` to
+  `http://supabase_kong_kid-quest:8000/functions/v1/send-push` plus `push_hook_secret` in `app_config`.
+
+### 15.9 Anonymous accounts
+
+- `purge_anonymous_users()` (internal; pg_cron daily at 03:23 UTC as `minutejar-purge-anon`): deletes anonymous auth users
+  idle for over 7 days (created, last sign-in and last update all older than 7 days) that have no `devices` row (never
+  paired, or unlinked), at most 5000 a run.
+- Hosted project: anonymous sign-ins are limited to 30 per hour per IP address (auth config
+  `rate_limit_anonymous_users`). The local `config.jsonc` keeps its high local value for e2e runs.
+
+### 15.10 Error codes added in round 2
+
+| Code | Raised by | Meaning |
+|---|---|---|
+| `bonus_limit` | `add_bonus`, `decide_request` | A requests-only grown-up already gave 30 minutes to this child today (or this gift would pass 30), or tried to approve more minutes than the child asked for. |
+| `not_allowed` | `set_pause` | A requests-only grown-up tried to lift or shorten a pause someone else set. |
+| `already_member` | `accept_invite` | You are already in this family; your role did not change and the code still works for someone else. |
+| `quest_replaced` | `award_quest` | The set was opened again on another screen; this one no longer counts. Start a new one. |
+| `rate_limited` | also `add_bonus`, `decide_request`, `adjust_jar`, `set_pause` | More than 60 grown-up writes in a minute. |

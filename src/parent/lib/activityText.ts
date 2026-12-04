@@ -72,7 +72,8 @@ function practiceSentence(item: Extract<ActivityItem, { kind: 'practice' }>): Se
   const what = d.subject === 'lesson' ? `“${d.lessonTitle ?? 'a lesson'}”` : SUBJECT_NAMES[d.subject]
   // Critique minor 9: how long the set took shows rushing ("+10 min · took 40 s").
   const took = typeof d.durationS === 'number' && d.durationS > 0 ? ` · took ${setDuration(d.durationS)}` : ''
-  return { text: `Finished ${what} · ${score}`, meta: practiceMeta(d) + took, tone: 'subject' }
+  // Visual finding 8: the score goes on the meta line so the title never breaks inside "4 of 5".
+  return { text: `Finished ${what}`, meta: `${nb(score)} · ${practiceMeta(d)}${took}`, tone: 'subject' }
 }
 
 function playSentence(item: Extract<ActivityItem, { kind: 'play' }>, ctx: TextContext): Sentence {
@@ -112,10 +113,44 @@ function requestOutcome(status: RequestStatus | null, granted: number | null, de
   }
 }
 
+/**
+ * One short line for Today (critique H7): the ask and how it ended, "Asked for 15 min · Answered
+ * for you: gave 10 minutes", or "Asked for 10 min · Waiting for you".
+ */
+export function requestLine(item: Extract<ActivityItem, { kind: 'request' }>, decision: Decision | undefined, ctx: TextContext): string {
+  const outcome = requestOutcome(item.data.status, item.data.grantedMinutes, decision, ctx)
+  return [`Asked for ${item.data.minutes} min`, outcome].filter(Boolean).join(' · ')
+}
+
 function pauseSentence(item: Extract<ActivityItem, { kind: 'pause' }>, ctx: TextContext): string {
   const actor = who(item, ctx)
-  if (!item.data.until) return `${actor} paused play until you turn it back on`
-  return `${actor} paused play until ${timeText(item.data.until, ctx.tz, ctx.h24)}`
+  if (!item.data.until) return actor === 'You' ? 'You paused play until you turn it back on' : `${actor} paused play until it’s turned back on`
+  // One rounding rule everywhere (critique M16): the same minute as the Today card and the child.
+  return `${actor} paused play until ${timeText(floorMinute(item.data.until), ctx.tz, ctx.h24)}`
+}
+
+/** An instant cut to its minute: a pause until 12:45:40 reads "12:45 pm" in both apps. */
+export function floorMinute(iso: string): Date {
+  return new Date(Math.floor(new Date(iso).getTime() / 60_000) * 60_000)
+}
+
+/** Joins with no-break spaces so "4 of 5 right" never breaks inside (visual finding 8). */
+export const nb = (s: string): string => s.replace(/ /g, ' ')
+
+const ROLE_WORD: Record<'full' | 'requests', string> = { full: 'Full access', requests: 'Requests only' }
+
+function memberSentence(item: Extract<ActivityItem, { kind: 'member_joined' | 'member_left' | 'member_removed' | 'role_changed' }>, ctx: TextContext): Sentence {
+  const d = item.data
+  switch (item.kind) {
+    case 'member_joined':
+      return { text: `${d.name} joined the family`, meta: ROLE_WORD[d.role], tone: 'plain' }
+    case 'member_left':
+      return { text: `${d.name} left the family`, meta: '', tone: 'plain' }
+    case 'member_removed':
+      return { text: `${who(item, ctx)} removed ${d.name}`, meta: 'Their codes stopped working', tone: 'plain' }
+    case 'role_changed':
+      return { text: `${who(item, ctx)} changed ${d.name} to ${ROLE_WORD[d.role]}`, meta: d.from ? `Was ${ROLE_WORD[d.from]}` : '', tone: 'plain' }
+  }
 }
 
 /** The sentence and meta for one event. */
@@ -162,12 +197,17 @@ export function activitySentence(item: ActivityItem, ctx: TextContext, decision?
       return { text: `Linked ${item.data.label}`, meta: '', tone: 'plain' }
     case 'device_unlinked':
       return { text: `Unlinked ${item.data.label}`, meta: '', tone: 'plain' }
+    case 'member_joined':
+    case 'member_left':
+    case 'member_removed':
+    case 'role_changed':
+      return memberSentence(item, ctx)
   }
 }
 
 const KEY_NAMES: Record<string, string> = {
   minutesPerQuest: 'Minutes per set',
-  dailyMaxMinutes: 'Daily limit',
+  dailyMaxMinutes: 'Most earned per day',
   questionsPerQuest: 'Questions per set',
   passMark: 'Pass mark',
   difficulty: 'Level',
@@ -240,10 +280,30 @@ export function decisionsByRequest(items: readonly ActivityItem[]): Map<string, 
   return out
 }
 
-/** A request row already says how it was answered, so its decision row is folded into it (critique M10). */
+const WORDS_MERGE_MS = 60_000
+
+/**
+ * A request row already says how it was answered, so its decision row is folded into it (critique M10).
+ * Word-list saves by the same grown-up within a minute of each other (Clear, then Undo) show as one row,
+ * the newest (critique L17). Items arrive newest first.
+ */
 export function foldDecisions(items: readonly ActivityItem[]): ActivityItem[] {
   const asked = new Set(items.flatMap((i) => (i.kind === 'request' ? [i.data.requestId] : [])))
-  return items.filter((i) => !(i.kind === 'decision' && asked.has(i.data.requestId)))
+  const out: ActivityItem[] = []
+  for (const i of items) {
+    if (i.kind === 'decision' && asked.has(i.data.requestId)) continue
+    const prev = out[out.length - 1]
+    if (
+      i.kind === 'words' &&
+      prev?.kind === 'words' &&
+      prev.childId === i.childId &&
+      prev.actorId === i.actorId &&
+      Math.abs(new Date(prev.at).getTime() - new Date(i.at).getTime()) <= WORDS_MERGE_MS
+    )
+      continue
+    out.push(i)
+  }
+  return out
 }
 
 /** Prompts as the child saw them: "80 − 61" with a real minus, not a hyphen (critique polish 5). */

@@ -4,7 +4,7 @@ import type { StreakDay } from '../logic/streak'
 import type { Lesson, Settings, Subject, Video } from '../logic/types'
 import type { QuestDetail, SpendKind } from './cache'
 import type { KidPlayState } from './playRules'
-import type { RequestReason, TimeRequest } from './state'
+import type { Holiday, JarEvent, RequestReason, TimeRequest } from './state'
 
 export const AVATAR_COLORS = ['blue', 'purple', 'teal', 'green', 'gold', 'red'] as const
 export type Avatar = (typeof AVATAR_COLORS)[number]
@@ -44,6 +44,8 @@ export interface KidModel {
   readonly locked: boolean
   readonly lockedUntil: string | null
   readonly schedule: Schedule
+  /** The grown-up's holiday ranges (family-local days). */
+  readonly holidays: readonly Holiday[]
   readonly timeZone: string
   readonly parentName: string
   /** Local schedule clock (same rules as the server's play_state) plus the server-only blocks (play cap). */
@@ -57,6 +59,12 @@ export interface KidModel {
   readonly serverOffsetMs: number
   /** Finished sets waiting to sync. */
   readonly pendingQuests: number
+  /** A set passed today is known on this device (synced or still queued): today's streak dot is lit. */
+  readonly passedToday: boolean
+  /** Jar changes by grown-ups or rules, newest first (round 2 `jar_events`; empty for an older server). */
+  readonly jarEvents: readonly JarEvent[]
+  /** `kid_state.features`: which round-2 server behaviours are on. */
+  readonly features: readonly string[]
 }
 
 export interface QuestResult {
@@ -83,6 +91,8 @@ export interface QuestOutcome {
   readonly unrewarded: boolean
   /** The server said the set was finished too quickly to count. */
   readonly tooFast: boolean
+  /** The set was replaced by a newer one started on another screen (`quest_replaced`). */
+  readonly replaced?: boolean
   /** Streak after this set, when the server said so. */
   readonly streakDays: number | null
 }
@@ -129,6 +139,9 @@ export function dailyFraction(model: KidModel): number {
 }
 
 export const capReached = (model: KidModel): boolean => model.earnedTodaySeconds >= model.settings.dailyMaxMinutes * 60
+
+/** The server's limit on asks per family day (API 4.5, `daily_limit`). */
+export const ASKS_PER_DAY = 5
 
 /** Server-corrected "now" for schedule and request expiry checks. */
 export const serverNow = (model: KidModel, deviceNow: number = Date.now()): Date => new Date(deviceNow + model.serverOffsetMs)

@@ -50,6 +50,7 @@ export const mountChildWords: ChildMount = (host, session, child, scope) => {
     if (parsed.words.length && differsFromTyped(text, parsed)) notes.push(`<p class="pp-words__count">Will be saved as</p><div class="pp-chips">${parsed.words.map((w) => chip(w)).join('')}</div>`)
     const note = (t: string) => `<p class="pp-words__skipped">${icon(Info, { size: 16 })}<span>${esc(t)}</span></p>`
     if (parsed.skipped) notes.push(note('Numbering and headings were left out.'))
+    if (parsed.sentences.length) notes.push(note(`Notes like “${parsed.sentences[0]?.slice(0, 40) ?? ''}” were left out. Each line should be one word or two.`))
     if (parsed.multi.length) notes.push(note(multiLine(parsed.multi)))
     if (parsed.invalid.length) notes.push(note(invalidLine(parsed.invalid, rules)))
     if (parsed.overflow) notes.push(note(`${parsed.overflow} more ${parsed.overflow === 1 ? 'word goes' : 'words go'} past the ${MAX_WORDS}-word limit and won’t be saved.`))

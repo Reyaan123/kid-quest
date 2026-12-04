@@ -46,6 +46,13 @@ export interface ChildRecord {
   played_seconds: number
   /** Last family-local day the carry-over trim ran. */
   rolled_date: string | null
+  /** Seconds the last `roll_day` trimmed away (carry-over), still available to pay for late play of the day before. */
+  rolled_trim_seconds: number
+  /** Seconds played per family-local day (the play cap is judged on the day a batch really happened). */
+  played_by_day: Record<string, number>
+  /** Who set the pause in force and when (internal; a requests-only member cannot lift or shorten someone else's). */
+  locked_by: string | null
+  locked_at: string | null
 }
 
 export interface DeviceRow {
@@ -149,6 +156,8 @@ export interface QuestTokenRow {
   started_at: string
   expires_at: string
   result: JsonObject | null
+  /** Set when a newer set was started on another screen (one open quest per child). */
+  voided_at: string | null
 }
 
 export interface SpendBatchRow {

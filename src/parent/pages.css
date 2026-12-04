@@ -38,6 +38,22 @@
   font: var(--ios-subheadline);
   text-align: center;
 }
+/* Visual 29: both alternatives sit centred under the main button. */
+.pp-auth__form > .btn--quiet {
+  align-self: center;
+  justify-self: center;
+}
+.pp-auth__legal {
+  margin-top: var(--s-4);
+  color: var(--ink-2);
+  font: var(--ios-footnote);
+  text-align: center;
+  text-wrap: balance;
+}
+.pp-auth__legal a {
+  text-decoration: none;
+  font-weight: 600;
+}
 .pp-auth__switch a {
   font-weight: 600;
   text-decoration: none;
@@ -96,6 +112,7 @@
   margin-top: var(--s-4);
 }
 .pp-onb__bar {
+  box-shadow: 0 calc(var(--hairline) * -1) 0 var(--line);
   position: sticky;
   bottom: 0;
   display: grid;
@@ -115,9 +132,20 @@
     margin-inline: 0;
     padding-inline: 0;
     background: transparent;
+    box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+/* Visual 16: "we're listening" as a status line, not a disabled button. */
+.pp-onb__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--target);
+  color: var(--ink-2);
+  font: var(--ios-subheadline);
 }
 
 .pp-childform {
@@ -270,9 +298,32 @@
   display: grid;
   gap: var(--s-5);
 }
+/* Visual 8: body font, and the address breaks only after a slash (<wbr>). */
 .pp-urlrow__url {
-  font: var(--t-mono-row);
-  overflow-wrap: anywhere;
+  font: var(--ios-body);
+}
+/* Visual 16: the QR code the child device's camera reads, above the typed address. */
+.pp-qr {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-2);
+}
+.pp-qr:empty {
+  display: none;
+}
+.pp-qr__code {
+  width: 168px;
+  height: 168px;
+  padding: var(--s-2);
+  border-radius: var(--r-lg);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+}
+.pp-qr__hint {
+  color: var(--ink-2);
+  font: var(--ios-footnote);
+  text-align: center;
+  text-wrap: balance;
 }
 .pp-urlrow__actions {
   display: flex;
@@ -327,6 +378,7 @@
 }
 .pp-delta {
   color: var(--ink-2);
+  text-wrap: balance;
   font: var(--ios-footnote);
 }
 .pp-week__note {
@@ -444,14 +496,19 @@
   align-items: center;
   gap: var(--s-2);
 }
+/* Visual 23: 30 pt squares like every other list, and the % under the right-aligned "Right" header. */
+.pp-subj > .square {
+  --sq: 30px;
+}
 .pp-acc {
   display: grid;
-  grid-template-columns: 3.5rem 80px;
+  grid-template-columns: 80px 3.5rem;
   align-items: center;
   justify-content: end;
   gap: var(--s-3);
 }
 .pp-acc > .tnum {
+  order: 2;
   text-align: right;
 }
 
@@ -483,4 +540,84 @@
 .pp-trow .input--time {
   width: auto;
   flex: none;
+}
+
+/* --------------------------------------------------- notifications (B1) */
+.pp-pushcard {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.pp-pushcard__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.pp-pushcard__title {
+  flex: 1;
+  min-width: 0;
+  font: var(--ios-headline);
+}
+.pp-pushcard__line {
+  color: var(--ink-2);
+  font: var(--ios-subheadline);
+  text-wrap: pretty;
+}
+.pp-pushcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
+/* Add to Home Screen steps: numbered cells with the glyph the person looks for. */
+.pp-steps {
+  margin-top: var(--s-4);
+  padding: 0 var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  list-style: none;
+}
+.pp-steps__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--row-py) 0;
+  font: var(--ios-subheadline);
+}
+.pp-steps__item + .pp-steps__item {
+  box-shadow: inset 0 var(--hairline) 0 var(--line);
+}
+.pp-steps__n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--s-6);
+  height: var(--s-6);
+  border-radius: var(--r-full);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: var(--ios-footnote);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pp-steps__text {
+  min-width: 0;
+  text-wrap: pretty;
+}
+.pp-steps__glyph {
+  display: inline-flex;
+  vertical-align: -0.2em;
+  color: var(--primary);
+}
+
+/* Settings paths in lock-down steps: "Settings › Screen Time", regular weight. */
+.pp-path {
+  white-space: nowrap;
+}
+.pp-lockhint a {
+  font-weight: 600;
+  text-decoration: none;
 }

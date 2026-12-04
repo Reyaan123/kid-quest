@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SCHEDULE, type Schedule } from '../logic/schedule'
-import { holidaySchedule, kidPlayState, nextMidnight, type KidPlayInput } from './playRules'
+import { isHoliday, kidPlayState, nextMidnight, withHolidays, type KidPlayInput } from './playRules'
 import { sanitizeServerPlay, sanitizeSnapshot } from './state'
 import { kidState } from './testkit'
 
@@ -45,17 +45,23 @@ describe('kidPlayState: holidays (schedule.overrides)', () => {
     expect(kidPlayState(input({ schedule: ON, holidays: [{ from: '2026-12-04', to: '2026-12-10' }] })).block).toBe('before_window')
   })
 
-  it('only drops today from the school days', () => {
-    const s = holidaySchedule(ON, [{ from: '2026-12-03', to: '2026-12-03' }], THU_10, 'UTC')
-    expect(s.schoolDays).toEqual([1, 2, 3, 5])
-    expect(holidaySchedule(ON, [], THU_10, 'UTC')).toBe(ON)
+  it('attaches holidays as free overrides for logic/schedule', () => {
+    const s = withHolidays(ON, [{ from: '2026-12-03', to: '2026-12-03' }])
+    expect(s.overrides).toEqual([{ from: '2026-12-03', to: '2026-12-03', type: 'free' }])
+    expect(s.schoolDays).toEqual(ON.schoolDays)
+    expect(withHolidays(ON, [])).toBe(ON)
+    expect(isHoliday([{ from: '2026-12-01', to: '2026-12-04' }], '2026-12-03')).toBe(true)
+    expect(isHoliday([{ from: '2026-12-01', to: '2026-12-02' }], '2026-12-03')).toBe(false)
   })
 
   it('judges the holiday on the family-local day', () => {
-    // 23:30 UTC on the 3rd is already the 4th in Auckland.
-    const late = new Date('2026-12-03T23:30:00Z')
-    const s = holidaySchedule(ON, [{ from: '2026-12-04', to: '2026-12-04' }], late, 'Pacific/Auckland')
-    expect(s.schoolDays).not.toContain(5)
+    // 21:30 UTC on Thursday the 3rd is already Friday the 4th, 10:30, in Auckland: a school day
+    // (play from 15:00) unless the 4th is a holiday (free window from 08:00).
+    const late = new Date('2026-12-03T21:30:00Z')
+    const base = { schedule: ON, now: late, timeZone: 'Pacific/Auckland' }
+    expect(kidPlayState(input(base)).block).toBe('before_window')
+    expect(kidPlayState(input({ ...base, holidays: [{ from: '2026-12-04', to: '2026-12-04' }] })).block).toBe('ok')
+    expect(kidPlayState(input({ ...base, holidays: [{ from: '2026-12-03', to: '2026-12-03' }] })).block).toBe('before_window')
   })
 })
 

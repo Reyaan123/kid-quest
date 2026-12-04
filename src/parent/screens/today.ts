@@ -9,9 +9,11 @@ import { iconButton, iconSquare, list, listRow, sectionLabel } from '../../share
 import type { Mount, Session } from '../app/session'
 import * as api from '../data/api'
 import { localDay, timeText, weekdayName, shortDate } from '../lib/format'
-import { missedText } from '../lib/today'
+import { awaySummary } from '../lib/today'
 import { familyAction, handleQuickAction } from './parts/actions'
 import { childPanel, patchPanel } from './parts/childPanel'
+import { handlePushCard, pushCard } from './parts/pushCard'
+import { lockdownHint } from './parts/lockdown'
 import { bindRequestCards, syncRequestCards } from './parts/requestCards'
 import { mountSkeleton, offlineBanner, showError } from './common'
 
@@ -45,18 +47,19 @@ function dateLine(session: Session): string {
   return `<span>${esc(date)} · ${esc(at)}</span>${iconButton({ icon: RotateCw, label: 'Refresh', attrs: { 'data-refresh': '' } })}`
 }
 
-/** Requests that ran out since the last visit (critique B2: "while you were away"). */
-async function missedCell(since: string | null): Promise<string> {
+/**
+ * "While you were away" (critique B1, H7): what happened to requests since the last visit, including
+ * answers the jar rule or another grown-up gave, not only the ones that ran out.
+ */
+async function missedCell(since: string | null, meName: string): Promise<string> {
   if (!since) return ''
   const r = await api.requests(2)
   if (!r.ok) return ''
-  const missed = r.data.filter((q) => q.status === 'expired' && q.expiresAt > since)
-  const summary = missedText(missed)
+  const from = Date.parse(since)
+  const away = r.data.filter((q) => q.status !== 'pending' && Date.parse(q.decidedAt ?? q.expiresAt) > from)
+  const summary = awaySummary(away, meName)
   if (!summary) return ''
-  return (
-    sectionLabel('While you were away') +
-    list([listRow({ title: summary.count === 1 ? '1 request ran out' : `${summary.count} requests ran out`, sub: summary.text, lead: iconSquare(Clock), href: '#requests' })])
-  )
+  return sectionLabel('While you were away') + list([listRow({ title: summary.title, sub: summary.text, lead: iconSquare(Clock), href: '#requests' })])
 }
 
 export const mountToday: Mount = (host, session, _route, scope) => {
@@ -80,8 +83,10 @@ export const mountToday: Mount = (host, session, _route, scope) => {
     `<div data-banner></div>` +
     `<div class="section pp-requests" data-requests-wrap hidden>${sectionLabel('Waiting for you', 'waiting-label')}<div class="pp-requests__list" data-requests></div></div>` +
     `<div class="section" data-missed hidden></div>` +
+    `<div class="section" data-push hidden></div>` +
     `<div class="section pp-panels" data-panels></div>` +
     `<p class="section-footer pp-tip" data-tip hidden></p>` +
+    `<div data-lockdown></div>` +
     `<div class="section">${list([listRow({ title: 'All requests', sub: 'Last 30 days', lead: iconSquare(Hand), href: '#requests' })])}</div>`
 
   const panelsHost = host.querySelector<HTMLElement>('[data-panels]') as HTMLElement
@@ -128,10 +133,25 @@ export const mountToday: Mount = (host, session, _route, scope) => {
   }
 
   async function drawMissed(): Promise<void> {
-    const markup = await missedCell(lastVisit)
+    const markup = await missedCell(lastVisit, session.profile().displayName)
     if (scope.dead) return
     missedHost.innerHTML = markup
     missedHost.hidden = !markup
+  }
+
+  const pushHost = host.querySelector<HTMLElement>('[data-push]') as HTMLElement
+  let pushDrawn = false
+  async function drawPush(): Promise<void> {
+    const anyRequest = store.pending().length > 0 || (store.today ?? []).some((c) => c.recent.some((r) => r.kind === 'request'))
+    const markup = await pushCard(session, anyRequest)
+    if (scope.dead) return
+    pushHost.innerHTML = markup
+    pushHost.hidden = !markup
+  }
+
+  const drawLockdown = () => {
+    const el = host.querySelector<HTMLElement>('[data-lockdown]')
+    if (el) el.innerHTML = lockdownHint(store.today ?? [])
   }
 
   const draw = () => {
@@ -148,6 +168,11 @@ export const mountToday: Mount = (host, session, _route, scope) => {
     requestsWrap.hidden = !requestsHost.querySelector('[data-request]')
     drawPanels()
     drawTip()
+    drawLockdown()
+    if (!pushDrawn) {
+      pushDrawn = true
+      void drawPush()
+    }
     firstDraw = false
   }
 
@@ -159,7 +184,11 @@ export const mountToday: Mount = (host, session, _route, scope) => {
   scope.add(
     store.on((e) => {
       if (e.type === 'today') draw()
-      if (e.type === 'connection') drawMeta()
+      if (e.type === 'connection') {
+        drawMeta()
+        drawPanels()
+      }
+      if (e.type === 'new-request') void drawPush()
     }),
   )
   bindRequestCards(requestsHost, session, scope, () => {
@@ -170,6 +199,7 @@ export const mountToday: Mount = (host, session, _route, scope) => {
       void store.refresh()
       return
     }
+    if (handlePushCard(e, () => void drawPush())) return
     handleQuickAction(e, session)
   })
   // Relative times ("Last seen 4 min ago") and the date line age on their own.

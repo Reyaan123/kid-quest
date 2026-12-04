@@ -280,6 +280,7 @@ function child(ids: DemoIds, b: Builder, key: 'maya' | 'theo', settings: JsonObj
     settings, schedule, word_list: key === 'maya' ? [...MAYA_WORDS] : [], videos: (key === 'maya' ? DEMO_VIDEOS : THEO_VIDEOS).map((v) => ({ ...v })),
     balance_seconds: 0, earned_date: null, earned_seconds: 0, stars: 0, quests_done: 0, locked: false, locked_until: null,
     created_at: created, updated_at: created, played_date: null, played_seconds: 0, rolled_date: null,
+    rolled_trim_seconds: 0, played_by_day: {}, locked_by: null, locked_at: null,
   }
 }
 

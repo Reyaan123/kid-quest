@@ -11,7 +11,7 @@
 import { isEmbedBlockedError, thumbnailUrl } from '../logic/youtube'
 import type { Video } from '../logic/types'
 import { esc, find, html } from '../shared/dom'
-import { icon, Pause, Play, RotateCw, TriangleAlert, WifiOff } from '../shared/icons'
+import { icon, Pause, Play, RotateCw, TriangleAlert, VolumeX, WifiOff } from '../shared/icons'
 import { sound } from '../shared/sound'
 import { emptyState, list, listRow } from '../shared/ui'
 import type { App, Cleanup } from './app'
@@ -80,6 +80,8 @@ export function renderPlayer(app: App, video: Video): Cleanup {
   let disposed = false
   let progressTimer = 0
   let graceTimer = 0
+  /** Started muted, so iOS lets it play without a second tap (child critique N15). */
+  let muted = false
   const setPlaying = (on: boolean) => {
     playing = on
     sound.setVideoPlaying(on)
@@ -113,7 +115,8 @@ export function renderPlayer(app: App, video: Video): Cleanup {
         <input class="kid-controls__seek" type="range" min="0" max="100" step="1" value="0" data-seek aria-label="Position in the video" />
         <span class="kid-controls__time tnum" data-duration aria-hidden="true">0:00</span>
       </div>
-      <h1 class="kid-stage__title" tabindex="-1">${esc(video.title)}</h1>
+      <button type="button" class="kid-sound-on" data-sound hidden>${icon(VolumeX, { size: 20 })}<span>Tap for sound</span></button>
+      <h1 class="visually-hidden" tabindex="-1">${esc(video.title)}</h1>
       <p class="k-small ink-2 kid-stage__note" role="status" data-note></p>
     </div>`)
   shell.body.append(stage)
@@ -127,6 +130,20 @@ export function renderPlayer(app: App, video: Video): Cleanup {
   const timeEl = find(stage, '[data-time]')
   const durationEl = find(stage, '[data-duration]')
   const note = find(stage, '[data-note]')
+  const soundBtn = find<HTMLButtonElement>(stage, '[data-sound]')
+
+  /** The child's first tap in the player turns the sound on (it started muted to autoplay). */
+  const unmute = (): boolean => {
+    if (!muted || !player) return false
+    muted = false
+    soundBtn.hidden = true
+    try {
+      player.unMute()
+    } catch (err) {
+      report('player-unmute', err)
+    }
+    return true
+  }
 
   const showCover = (kind: CoverKind | null) => {
     cover.hidden = kind === null
@@ -160,6 +177,7 @@ export function renderPlayer(app: App, video: Video): Cleanup {
         durationEl.textContent = timeText(total)
       }
       if (document.activeElement !== seek) seek.value = String(Math.floor(at))
+      seek.style.setProperty('--seek-fill', total > 0 ? `${Math.min(100, (at / total) * 100).toFixed(1)}%` : '0%')
       timeEl.textContent = timeText(at)
       seek.setAttribute('aria-valuetext', `${timeText(at)} of ${timeText(total)}`)
     } catch (err) {
@@ -192,6 +210,7 @@ export function renderPlayer(app: App, video: Video): Cleanup {
       window.clearTimeout(graceTimer)
       showCover(null)
       controls.hidden = false
+      soundBtn.hidden = !muted
     } else if (state === PAUSED) showCover('paused')
     else if (state === ENDED) showCover('ended')
     else if (state === BUFFERING && cover.hidden === false && frame.dataset.cover === 'start') showCover('loading')
@@ -222,6 +241,13 @@ export function renderPlayer(app: App, video: Video): Cleanup {
               } catch (err) {
                 report('player-iframe', err)
               }
+              // Muted autoplay is allowed everywhere; the first tap in the player turns the sound on.
+              try {
+                player?.mute()
+                muted = true
+              } catch (err) {
+                report('player-mute', err)
+              }
               play()
               progressTimer = window.setInterval(paintProgress, PROGRESS_MS)
               // iOS may refuse to start without a fresh tap: offer our own play button.
@@ -251,8 +277,17 @@ export function renderPlayer(app: App, video: Video): Cleanup {
       return play()
     }
     if (t.closest('[data-more-jump]')) return document.getElementById('more-videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    if (t.closest('[data-cover-play]')) return play()
-    if (t.closest('[data-shield]') || t.closest('[data-toggle]')) return playing ? pause() : play()
+    if (t.closest('[data-sound]')) return void unmute()
+    if (t.closest('[data-cover-play]')) {
+      unmute()
+      return play()
+    }
+    // While it plays muted, the first tap on the video means "sound on", not "pause".
+    if (t.closest('[data-shield]') && playing && unmute()) return
+    if (t.closest('[data-shield]') || t.closest('[data-toggle]')) {
+      unmute()
+      return playing ? pause() : play()
+    }
   }
   const onSeek = () => {
     try {

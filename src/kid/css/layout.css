@@ -1,5 +1,32 @@
 /* Frame, page columns, top bars, centred first-run screens (DESIGN 12.3, 12.4, 15.1-15.3) */
 
+/* Child-app colour notes (the child app is light-only).
+   - An opaque jar track, so a low ring still reads as a gauge and not a spinner (visual critique 4, 18).
+   - Content colours for shapes the bank calls "green" and "orange": a green a 5-year-old names green
+     (not the right-answer green, not the teal Words colour) and an orange that is not the minutes
+     orange (child critique N11, N22). */
+:root[data-app='kid'] {
+  --jar-track: #ffe3bf;
+  --k-shape-green: #3f8f1f;
+  --k-shape-orange: #e8590c;
+}
+
+/* iOS: inactive tab items are gray; only the selected one takes the tint (visual critique 13). */
+.tabbar--kid .tab--minutes:not([aria-current='page']) .tab__label {
+  color: inherit;
+}
+
+/* iPad: the two tabs sit together in the middle, not 410 pt apart (visual critique 10). */
+@media (min-width: 768px) {
+  .tabbar--kid {
+    justify-content: center;
+  }
+
+  .tabbar--kid .tab {
+    flex: 0 0 160px;
+  }
+}
+
 .kid-frame {
   min-height: 100dvh;
 }
@@ -45,9 +72,11 @@
   padding-top: var(--s-2);
 }
 
+/* Inset like the cards, so the screen edge never cuts its corners (visual critique 14). */
 .kid-banner {
   max-width: calc(var(--content-max) + 2 * var(--gutter));
   margin-inline: auto;
+  padding: var(--s-2) var(--gutter) 0;
 }
 
 .kid-top-bar {

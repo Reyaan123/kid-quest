@@ -306,10 +306,6 @@
   padding-top: 0;
   text-align: center;
 }
-.pp-device-actions {
-  display: flex;
-  gap: var(--s-2);
-}
 .pp-onb__join {
   margin-top: var(--s-5);
   color: var(--ink-2);

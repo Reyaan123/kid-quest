@@ -80,6 +80,8 @@ export interface TimeRequest {
   readonly expiresAt: string
   readonly decidedAt: string | null
   readonly note: RequestNote | null
+  /** Who answered (API.md 15.7): a grown-up's name; null while pending, for the automatic answer, expired or cancelled. */
+  readonly answeredByName: string | null
 }
 
 export interface NamedRequest extends TimeRequest {
@@ -167,6 +169,10 @@ export type ActivityItem = ItemBase &
       }
     | { readonly kind: 'words'; readonly data: { readonly count: number } }
     | { readonly kind: 'device_linked' | 'device_unlinked'; readonly data: { readonly label: string } }
+    | {
+        readonly kind: 'member_joined' | 'member_left' | 'member_removed' | 'role_changed'
+        readonly data: { readonly memberId: string; readonly name: string; readonly role: MemberRole; readonly from: MemberRole | null }
+      }
   )
 
 /** Why minutes were taken back (adjust_jar p_reason; 'carry_over' is the nightly trim). */

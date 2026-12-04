@@ -36,7 +36,8 @@
 }
 
 .sg-top__control {
-  display: flex;
+  display: grid;
+  grid-template-columns: 64px auto;
   align-items: center;
   gap: var(--s-2);
 }
@@ -167,7 +168,7 @@
 /* Swatches */
 .sg-swatch {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--s-3);
   min-width: 0;
 }
@@ -188,6 +189,7 @@
 
 .sg-swatch__name {
   font: var(--p-small-strong);
+  white-space: nowrap;
 }
 
 .sg-swatch__hex {

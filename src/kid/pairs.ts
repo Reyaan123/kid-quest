@@ -6,7 +6,7 @@
 import { esc, find, html } from '../shared/dom'
 import { BookOpen, Circle, Clock, Eye, Hand, Hexagon, icon, Leaf, Lightbulb, Moon, School, Shapes, Square, Star, Sun, Triangle, type IconNode } from '../shared/icons'
 import { sound } from '../shared/sound'
-import { bindRadioGroup, button, segmented } from '../shared/ui'
+import { bindRadioGroup, button, jarGlyph, segmented } from '../shared/ui'
 import type { App, Cleanup } from './app'
 import { mountFunShell } from './funShell'
 import { loadGames, saveGames } from './gameStore'
@@ -22,7 +22,8 @@ interface Face {
   readonly name: string
 }
 
-const TONE_WORD: Record<Tone, string> = { teal: 'blue', pink: 'pink', slate: 'gray', purple: 'purple' }
+/** Each tone is named for the colour it really is (visual critique 20: the teal face was called "blue"). */
+const TONE_WORD: Record<Tone, string> = { teal: 'teal', pink: 'pink', slate: 'gray', purple: 'purple' }
 const GLYPHS: readonly [IconNode, string][] = [
   [Star, 'star'],
   [Leaf, 'leaf'],
@@ -46,12 +47,15 @@ const FACES: readonly Face[] = GLYPHS.map(([glyph, name], i) => {
   return { glyph, tone, name: `${TONE_WORD[tone]} ${name}` }
 })
 
+/** One white jar glyph in the centre of every card back (visual critique 20). */
+const CARD_BACK = jarGlyph(0.56, 28)
+
 function cardMarkup(face: number, i: number): string {
   const f = FACES[face] as Face
   return `
     <button type="button" class="kid-card-tile" data-card="${i}" data-face="${face}" aria-label="Card ${i + 1}, face down">
-      <span class="kid-card-tile__back" aria-hidden="true"></span>
-      <span class="kid-card-tile__front kid-card-tile__front--${f.tone}" aria-hidden="true">${icon(f.glyph, { size: 40 })}</span>
+      <span class="kid-card-tile__back" aria-hidden="true">${CARD_BACK}</span>
+      <span class="kid-card-tile__front kid-card-tile__front--${f.tone}" aria-hidden="true">${icon(f.glyph, { size: 48, className: 'kid-card-tile__glyph' })}</span>
     </button>`
 }
 

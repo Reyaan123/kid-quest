@@ -10,6 +10,8 @@ const API_TIMEOUT_MS = 10_000
 export interface YTPlayer {
   playVideo(): void
   pauseVideo(): void
+  mute(): void
+  unMute(): void
   seekTo(seconds: number, allowSeekAhead: boolean): void
   getCurrentTime(): number
   getDuration(): number

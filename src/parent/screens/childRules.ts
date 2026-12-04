@@ -10,11 +10,11 @@ import { bindRadioGroup, bindStepper, bindSwitch, button, chipChoices, iconSquar
 import { playState } from '../../logic/schedule'
 import type { Schedule as LogicSchedule } from '../../logic/schedule'
 import * as api from '../data/api'
-import { hasFeature } from '../lib/access'
+import { can, hasFeature } from '../lib/access'
 import { localDay } from '../lib/format'
 import { MAX_HOLIDAYS, addHoliday, holidayError, holidaySub, holidayText, removeHoliday, withHolidays } from '../lib/holidays'
-import type { AutoAnswer, Holiday, Rules, Schedule, Subject } from '../lib/model'
-import { BAND_NAMES, SUBJECT_NAMES, SUBJECT_TONE, composeSchedule, enabledSubjects, sameRules, sameSchedule, scheduleModes, schedulePreview, validateRules, withOptional, withQuestions, withSubjects, type RuleErrors } from '../lib/rules'
+import type { AutoAnswer, ChildToday, Holiday, Rules, Schedule, Subject } from '../lib/model'
+import { BAND_NAMES, SUBJECT_NAMES, SUBJECT_TONE, autoFromValue, composeSchedule, enabledSubjects, sameRules, sameSchedule, scheduleModes, schedulePreview, validateRules, withOptional, withQuestions, withSubjects, type RuleErrors } from '../lib/rules'
 import { blockText } from '../lib/today'
 import type { ChildMount } from './child'
 import { backLink, header } from './common'
@@ -40,10 +40,10 @@ function earning(r: Rules, name: string): string {
   return group(
     'Earning',
     ctlRow('Minutes per set', stepper({ id: 'rules-mps', label: 'Minutes per set', value: r.minutesPerQuest, min: 1, max: 60, unit: 'min' })) +
-      ctlRow('Daily limit', stepper({ id: 'rules-cap', label: 'Daily limit', value: r.dailyMaxMinutes, min: 5, max: 300, step: 5, unit: 'min' })) +
+      ctlRow('Most earned per day', stepper({ id: 'rules-cap', label: 'Most earned per day', value: r.dailyMaxMinutes, min: 5, max: 300, step: 5, unit: 'min' })) +
       ctlRow('Questions per set', segmented({ label: 'Questions per set', value: q, options: QUESTIONS.map((x) => ({ value: x, label: x })), className: 'pp-seg-q' })) +
       `<li data-pass>${passRow(r).slice(4, -5)}</li>`,
-    `A set is ${r.questionsPerQuest} questions, about ${Math.max(2, Math.round(r.questionsPerQuest * 0.6))} minutes. When ${name} gets ${r.passMark} right, ${r.minutesPerQuest} minutes go into the jar, up to ${r.dailyMaxMinutes} a day.`,
+    `A set is ${r.questionsPerQuest} questions, about ${Math.max(2, Math.round(r.questionsPerQuest * 0.6))} minutes. When ${name} gets ${r.passMark} right, ${r.minutesPerQuest} minutes go into the jar. ${name} can earn up to ${r.dailyMaxMinutes} a day; how long they may play is set under Play time.`,
   )
 }
 
@@ -168,21 +168,47 @@ function pickHoliday(existing: readonly Holiday[], today: string): Promise<{ fro
 const AUTO_OPTIONS = [
   { value: 'off', label: 'Let it run out' },
   { value: 'deny', label: 'Say no for me' },
-  { value: 'give', label: 'Give up to 10 min if a set was passed today' },
+  { value: 'give-5', label: 'Give up to 5 min if a set was passed today' },
+  { value: 'give-10', label: 'Give up to 10 min if a set was passed today' },
+  { value: 'give-15', label: 'Give up to 15 min if a set was passed today' },
 ]
 
 function autoValue(a: AutoAnswer | undefined): string {
-  return a ? a.mode : 'off'
+  if (!a) return 'off'
+  return a.mode === 'give' ? `give-${a.upTo}` : 'deny'
 }
 
 function autoAnswer(r: Rules, name: string): string {
   return (
     `<section class="section pp-group">${sectionLabel('When you don’t answer in 10 minutes', 'auto-label')}` +
     chipChoices({ labelledBy: 'auto-label', value: autoValue(r.autoAnswer), stack: true, options: AUTO_OPTIONS, className: 'pp-auto' }) +
-    sectionFooter(`${name} sees the answer on their device. Requests still show on Today.`) +
+    sectionFooter(`${name} sees the answer on their device, and you see it on Today. Without a passed set the answer is no.`) +
     `</section>`
   )
 }
+
+/** "Also use for Theo" (critique M11): the family-wide parts of the rules, set once for every child. */
+function alsoApply(others: readonly ChildToday[]): string {
+  if (others.length === 0) return ''
+  const names = others.map((o) => o.nickname)
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return group(
+    'Other children',
+    `<li><div class="list-row" data-also>${switchRow({ id: 'rules-also', label: `Also use for ${who}`, checked: false })}</div></li>`,
+    'When you save, no-school days, the play limit, carry-over and “when you don’t answer” are copied. Their own earning, grade and subjects stay as they are.',
+  )
+}
+
+/** The family-wide part of `from` laid over another child's rules and schedule. */
+export function familyWide(from: { rules: Rules; schedule: Schedule }, to: { rules: Rules; schedule: Schedule }): { rules: Rules; schedule: Schedule } {
+  let rules = withOptional(to.rules, 'dailyPlayMaxMinutes', from.rules.dailyPlayMaxMinutes ?? null)
+  rules = withOptional(rules, 'carryOverMaxMinutes', from.rules.carryOverMaxMinutes ?? null)
+  const { autoAnswer: _drop, ...rest } = rules
+  rules = from.rules.autoAnswer ? { ...rest, autoAnswer: from.rules.autoAnswer } : rest
+  return { rules, schedule: withHolidays(to.schedule, from.schedule.overrides ?? []) }
+}
+
+const spread = (x: { rules: Rules; schedule: Schedule }): [Rules, Schedule] => [x.rules, x.schedule]
 
 export const mountChildRules: ChildMount = (host, session, child, scope) => {
   const modes = scheduleModes(child.schedule)
@@ -196,19 +222,22 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
   const autoSupported = hasFeature(today, 'auto_answer')
   const extras: Extras = { playCap: hasFeature(today, 'play_cap'), carry: hasFeature(today, 'carry_over'), holidays: hasFeature(today, 'holidays') }
   const familyToday = () => localDay(new Date(), session.clock().tz)
+  const others = (session.store.today ?? []).filter((c) => c.id !== child.id && can(c, 'edit'))
+  let applyToOthers = false
   const schedule = (): Schedule => composeSchedule(base, playOn, bedOn)
-  const dirty = () => !sameRules(rules, saved.rules) || !sameSchedule(schedule(), saved.schedule)
+  const dirty = () => !sameRules(rules, saved.rules) || !sameSchedule(schedule(), saved.schedule) || applyToOthers
   const errors = (): RuleErrors => validateRules(rules, schedule(), h24)
 
   const scheduleGroups = (): string =>
+    // Visual 21: the switch names the group, so the section has no second label saying the same.
     group(
-      'Play hours',
+      '',
       `<li><div class="list-row" data-hours>${switchRow({ id: 'rules-hours', label: 'Play hours', checked: playOn })}</div></li>` + (playOn ? daysRow(base, 'rules') : ''),
       playOn ? 'Outside these hours videos and games stay closed. Practice stays open.' : `Videos and games open whenever there’s time in the jar, until bedtime.`,
     ) +
     (playOn ? group('On school days', windowRowsFor(base, 'rules', 'school')) + group('On other days', windowRowsFor(base, 'rules', 'free')) : '') +
     group(
-      'Bedtime',
+      '',
       `<li><div class="list-row" data-bed>${switchRow({ id: 'rules-bed', label: 'Bedtime', checked: bedOn, disabled: playOn })}</div></li>` + (bedOn ? bedtimeRows(base, 'rules') : ''),
       playOn ? 'Play hours always include a bedtime. At bedtime everything closes, practice too.' : 'At bedtime everything closes, practice too, until the morning.',
     ) +
@@ -225,6 +254,7 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
       `<div data-limits>${limits(rules, child.nickname, extras)}</div>` +
       `<div data-sched-groups>${scheduleGroups()}</div>` +
       (autoSupported ? autoAnswer(rules, child.nickname) : '') +
+      alsoApply(others) +
       `<section class="section pp-group"><p class="pp-preview" data-preview aria-live="polite"></p></section></form>` +
       `<div class="sticky-bar" data-bar hidden></div>`
     bind()
@@ -364,10 +394,13 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
       scope.add(
         bindRadioGroup(auto, (v) => {
           const { autoAnswer: _old, ...rest } = rules
-          rules = v === 'off' ? rest : { ...rest, autoAnswer: { mode: v === 'give' ? 'give' : 'deny', upTo: 10, ifPassedToday: true } }
+          const next = autoFromValue(v)
+          rules = next ? { ...rest, autoAnswer: next } : rest
           update()
         }),
       )
+    const also = host.querySelector<HTMLElement>('[data-also]')
+    if (also) scope.add(bindSwitch(also, (on) => ((applyToOthers = on), updateBar())))
     bindSubjects()
     bindLimits()
     bindScheduleGroups()
@@ -383,8 +416,10 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
     const sent = rules
     setBusy(btn, true)
     const r = await api.saveRules(child.id, sent, next)
+    const copies = r.ok && applyToOthers ? await Promise.all(others.map((o) => api.saveRules(o.id, ...spread(familyWide({ rules: sent, schedule: next }, o))))) : []
     saving = false
     if (r.ok) void session.store.refresh()
+    const copyFailed = copies.some((c) => !c.ok)
     if (scope.dead) return
     setBusy(btn, false)
     if (!r.ok) {
@@ -393,8 +428,15 @@ export const mountChildRules: ChildMount = (host, session, child, scope) => {
       return
     }
     saved = { rules: sent, schedule: next }
+    const copied = applyToOthers && !copyFailed
+    if (applyToOthers) {
+      applyToOthers = false
+      const sw = host.querySelector<HTMLElement>('#rules-also')
+      sw?.setAttribute('aria-checked', 'false')
+    }
     update()
-    showToast(`Saved. ${nowLine()}`)
+    if (copyFailed) showToast(`Saved for ${child.nickname}, but couldn’t copy to the others. Try again.`)
+    else showToast(copied ? `Saved for everyone. ${nowLine()}` : `Saved. ${nowLine()}`)
   }
 
   scope.listen(host, 'click', (e) => {

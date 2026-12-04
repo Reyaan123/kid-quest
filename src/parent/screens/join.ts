@@ -9,18 +9,19 @@ import { bindCodeInput, button, codeField, list, listRow, setBusy } from '../../
 import { forgetInvite, pendingInvite } from '../app/invite'
 import type { Mount, Session } from '../app/session'
 import * as api from '../data/api'
-import { ROLE_LINES, ROLE_NAMES } from '../lib/access'
+import { ROLE_NAMES, roleLine } from '../lib/access'
 import { cleanCode } from '../lib/route'
 import { backLink, header } from './common'
 
 function joinedScreen(host: HTMLElement, session: Session, joined: api.Joined): void {
-  const children = (session.store.today ?? []).filter((c) => c.role !== 'owner').map((c) => c.nickname)
+  const theirs = (session.store.today ?? []).filter((c) => c.role !== 'owner')
+  const children = theirs.map((c) => c.nickname)
   const kids = children.length ? `You can now see ${children.join(' and ')} on Today.` : 'Their children show up on Today.'
   host.innerHTML =
     `<div class="pp-done"><span class="pp-done__mark">${icon(Check, { size: 32 })}</span>` +
     `<h1 tabindex="-1">You joined ${esc(joined.ownerName)}’s family</h1>` +
     `<p>${esc(kids)}</p>` +
-    list([listRow({ title: ROLE_NAMES[joined.role], sub: ROLE_LINES[joined.role] })]) +
+    list([listRow({ title: ROLE_NAMES[joined.role], sub: roleLine(joined.role, theirs[0]?.features ?? []) })]) +
     button({ label: 'Go to Today', variant: 'primary', size: 'L', block: true, href: '#today' }) +
     `</div>`
   host.querySelector<HTMLElement>('h1')?.focus()
@@ -76,6 +77,10 @@ export const mountJoin: Mount = (host, session, route, scope) => {
       setBusy(go, false)
       // Only a network blip or the rate limit is worth retrying with the same stored code.
       if (r.code !== 'network' && r.code !== 'rate_limited') forgetInvite()
+      if (r.code === 'already_member') {
+        await session.store.refresh()
+        if (scope.dead) return
+      }
       return showErr(r.error)
     }
     forgetInvite()

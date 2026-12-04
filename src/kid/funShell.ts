@@ -15,10 +15,11 @@ import { button, iconButton, openSheet, type SheetController } from '../shared/u
 import { goLearn, goPlay, type App } from './app'
 import { canAsk, openAskSheet } from './askTime'
 import type { SpendKind } from './cache'
-import { blockCopy } from './copy'
+import { blockCopy, practiceLine } from './copy'
 import { mountFrame, topBar } from './frame'
 import { kidJarChip, updateKidJarChip } from './jarKit'
-import { serverNow } from './model'
+import { capReached, serverNow } from './model'
+import { speak } from './speech'
 
 const TICK_MS = 500
 const IDLE_MS = 60_000
@@ -86,12 +87,15 @@ export function mountFunShell(app: App, o: FunShellOptions): FunShell {
     sound.play('timeUp')
     const now = app.store.model()
     const ask = canAsk(now) ? button({ label: 'Ask for more time', variant: 'secondary', size: 'L', block: true, attrs: { 'data-ask': '' } }) : ''
-    holdWith('timeup', 'Your jar is empty', `<p class="sheet__line">Practice to add more minutes.</p><div class="btn-stack sheet__actions">${button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } })}${ask}</div>`)
+    const line = practiceLine(capReached(now))
+    if (now.settings.difficulty === 1) speak(`Your jar is empty. ${line}`)
+    holdWith('timeup', 'Your jar is empty', `<p class="sheet__line">${esc(line)}</p><div class="btn-stack sheet__actions">${button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } })}${ask}</div>`)
   }
 
   const blocked = () => {
     const now = app.store.model()
-    const copy = blockCopy(now.playState, { parentName: now.parentName, timeZone: now.timeZone, minutesPerSet: now.settings.minutesPerQuest, band1: now.settings.difficulty === 1, now: serverNow(now) })
+    const copy = blockCopy(now.playState, { parentName: now.parentName, timeZone: now.timeZone, minutesPerSet: now.settings.minutesPerQuest, band1: now.settings.difficulty === 1, now: serverNow(now), capped: capReached(now) })
+    if (now.settings.difficulty === 1 && copy) speak(`${copy.title}. ${copy.line}`)
     holdWith('blocked', copy?.title ?? 'Play is paused', `<p class="sheet__line">${esc(copy?.line ?? '')}</p><div class="sheet__actions">${button({ label: 'Practice', variant: 'primary', size: 'L', block: true, attrs: { 'data-practice': '' } })}</div>`)
   }
 

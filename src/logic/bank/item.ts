@@ -16,24 +16,26 @@ export interface NumberItem {
   readonly level?: 1 | 2 | 3
   /** Upper bound for fallback distractors (e.g. 10 for make-10). */
   readonly max?: number
+  /** Fallback distractors move in multiples of this (rounding to 10 pads with 20, 30, never 911). */
+  readonly unit?: number
 }
 
 const FALLBACK_STEPS = [1, -1, 2, -2, 10, -10, 3, -3, 5, 4]
 
 /** Three distinct wrong numbers: the recipe first, then near misses (±1, ±2, ±10). Never negative. */
-export function pickWrongNumbers(answer: number, recipe: readonly number[], max = Number.POSITIVE_INFINITY): number[] {
+export function pickWrongNumbers(answer: number, recipe: readonly number[], max = Number.POSITIVE_INFINITY, unit = 1): number[] {
   const ok = (n: number): boolean => Number.isInteger(n) && n >= 0 && n <= max && n !== answer
   const out: number[] = []
-  for (const n of [...recipe, ...FALLBACK_STEPS.map((s) => answer + s)]) {
+  for (const n of [...recipe, ...FALLBACK_STEPS.map((s) => answer + s * unit)]) {
     if (out.length === 3) break
     if (ok(n) && !out.includes(n)) out.push(n)
   }
-  for (let n = 0; out.length < 3 && n <= answer + 20; n++) if (ok(n) && !out.includes(n)) out.push(n)
+  for (let n = 0; out.length < 3 && n <= answer + 20 * unit; n += unit) if (ok(n) && !out.includes(n)) out.push(n)
   return out
 }
 
 export function numberItem(rng: Rng, o: NumberItem): Question {
-  const wrong = pickWrongNumbers(o.answer, o.wrong, o.max)
+  const wrong = pickWrongNumbers(o.answer, o.wrong, o.max, o.unit)
   return {
     prompt: o.prompt,
     answer: String(o.answer),

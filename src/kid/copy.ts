@@ -5,7 +5,9 @@
  */
 import type { Subject } from '../logic/types'
 import type { KidPlayBlock, KidPlayState } from './playRules'
-import type { RequestNote, RequestReason } from './state'
+import { familyDay, localParts } from '../logic/schedule'
+import { addDays, isoDow } from '../logic/streak'
+import type { Holiday, RequestNote, RequestReason, TimeRequest } from './state'
 
 export const SUBJECT_NAMES: Readonly<Record<Subject | 'lesson', string>> = {
   math: 'Math',
@@ -82,6 +84,12 @@ export function fromNow(at: Date | string, now: Date): string {
   return hours === 1 ? 'in 1 hour' : `in ${hours} hours`
 }
 
+/** K–1: "in 20 minutes" when it's close; otherwise a familiar anchor and the clock time ("this afternoon, at 3:00 pm"). */
+function band1When(until: string, now: Date, timeZone: string): string {
+  const mins = Math.ceil((Date.parse(until) - now.getTime()) / 60_000)
+  return mins < 60 ? fromNow(until, now) : anchoredTime(until, now, timeZone)
+}
+
 export interface BlockCopy {
   readonly title: string
   readonly line: string
@@ -97,20 +105,21 @@ export interface BlockContext {
   /** K–1: say "in 3 hours" instead of a clock time. */
   readonly band1?: boolean
   readonly now?: Date
+  /** Today's minutes are all added: never promise more (child critique N4). */
+  readonly capped?: boolean
 }
 
 /** DESIGN 3.4 locked states, in US English and at a 6-year-old's reading level. */
 export function blockCopy(state: KidPlayState, ctx: BlockContext): BlockCopy | null {
   if (state.block === 'ok') return null
   const clock = state.until ? clockTime(state.until, ctx.timeZone) : ''
-  const soon = state.until && ctx.now ? fromNow(state.until, ctx.now) : ''
-  const when = ctx.band1 && soon ? soon : clock ? `at ${clock}` : ''
+  const when = ctx.band1 && state.until && ctx.now ? band1When(state.until, ctx.now, ctx.timeZone) : clock ? `at ${clock}` : ''
   const who = capitalize(ctx.parentName)
   const copy: Record<Exclude<KidPlayBlock, 'ok'>, BlockCopy> = {
     empty: {
       title: 'Your jar is empty',
-      line: `Finish a practice set to add ${minutesText(ctx.minutesPerSet)}.`,
-      homeLine: 'Your jar is empty. Practice fills it.',
+      line: ctx.capped ? CAPPED_LINE : `Finish a practice set to add ${minutesText(ctx.minutesPerSet)}.`,
+      homeLine: ctx.capped ? 'Your jar is empty. You can add more tomorrow.' : 'Your jar is empty. Practice fills it.',
     },
     paused: {
       title: 'Play is paused',
@@ -119,7 +128,7 @@ export function blockCopy(state: KidPlayState, ctx: BlockContext): BlockCopy | n
     },
     before_window: {
       title: when ? `Play opens ${when}` : 'Play opens later',
-      line: 'Practice now. Your minutes will be waiting.',
+      line: ctx.capped ? 'Your minutes will be waiting.' : 'Practice now. Your minutes will be waiting.',
       homeLine: when ? `Play opens ${when}.` : 'Play opens later today.',
     },
     after_window: {
@@ -161,6 +170,55 @@ export const NOTE_TEXT: Readonly<Record<RequestNote, string>> = {
 
 /** "Mom says: Do a set first." */
 export const noteLine = (parentName: string, note: RequestNote): string => `${capitalize(parentName)} says: ${NOTE_TEXT[note]}`
+
+/**
+ * Who answered a request (round 2 `answered_by_name`): the grown-up's name, `null` when a rule
+ * (auto-answer) did, or the family's grown-up when the server doesn't say (older server).
+ */
+export function answeredBy(r: TimeRequest, parentName: string): string | null {
+  if (r.answeredByName === undefined) return capitalize(parentName)
+  return r.answeredByName ? capitalize(r.answeredByName) : null
+}
+
+/** After the daily maximum no screen promises minutes (child critique N4). */
+export const CAPPED_LINE = 'You’ve added all your minutes today. Practice still counts for your streak.'
+
+/** "Practice to add more minutes", unless today's minutes are all added. */
+export const practiceLine = (capped: boolean, more = 'Practice to add more minutes.'): string => (capped ? CAPPED_LINE : more)
+
+/** Request reasons that make sense today: "It's the weekend" only on a Saturday, Sunday or holiday (N13). */
+export function reasonsFor(today: string, holidays: readonly Holiday[], reasons: readonly RequestReason[]): RequestReason[] {
+  const dow = today ? isoDow(today) : 0
+  const free = dow === 6 || dow === 7 || holidays.some((h) => today >= h.from && today <= h.to)
+  return reasons.filter((r) => r !== 'weekend' || free)
+}
+
+/**
+ * A familiar anchor for a time later today or tomorrow (K–1, child critique N9): "this afternoon",
+ * "tomorrow morning". `hour` is the family-local hour of the time, `dayOffset` 0 today, 1 tomorrow.
+ */
+export function dayPart(hour: number, dayOffset: number): string {
+  const part = hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : hour < 21 ? 'evening' : 'night'
+  if (dayOffset >= 2) return 'another day'
+  // 1:00 am tomorrow is still tonight to a child.
+  if (dayOffset === 1 && hour < 5) return 'tonight'
+  if (dayOffset === 1) return `tomorrow ${part}`
+  return part === 'night' ? 'tonight' : `this ${part}`
+}
+
+/** "this afternoon, at 3:00 pm" for a K–1 child (the anchor first, then the clock time to point at). */
+export function anchoredTime(at: Date | string, now: Date, timeZone: string): string {
+  const date = typeof at === 'string' ? new Date(at) : at
+  if (Number.isNaN(date.getTime())) return ''
+  try {
+    const today = familyDay(now, timeZone)
+    const day = familyDay(date, timeZone)
+    const offset = day === today ? 0 : day === addDays(today, 1) ? 1 : 2
+    return `${dayPart(localParts(date, timeZone).hour, offset)}, at ${clockTime(date, timeZone)}`
+  } catch {
+    return `at ${clockTime(date, timeZone)}`
+  }
+}
 
 export const OFFLINE_BANNER = 'Offline. Minutes can only be added when you’re online.'
 export const RELINK_NOTICE = 'This device needs to be linked again. Ask your grown-up for a new code.'

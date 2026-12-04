@@ -32,35 +32,29 @@ async function requestCard(parent: Page, student: string) {
 }
 
 test.describe('Family layer 2 (API.md 14)', () => {
-  test('give then Undo takes the minutes back; answering with a note is logged with the note', async ({ browser }, testInfo) => {
+  test('give then Undo sends nothing; answering with a note is logged with the note', async ({ browser }, testInfo) => {
     test.setTimeout(240_000)
     const s = await setupPairedStudent(browser, testInfo)
     try {
       await askForTime(s.kid, 10)
       let card = await requestCard(s.parent, s.student)
       await card.getByRole('button', { name: /^give 10 min$/i }).click()
-      const toast = s.parent.getByText(new RegExp(`10 minutes are in ${s.student}.s jar`, 'i'))
-      await expect(toast).toBeVisible()
+      // Round 2: the answer waits behind Undo, so Undo means the child never saw it (no take-back needed).
+      await expect(s.parent.getByText(new RegExp(`gave ${s.student} 10 minutes`, "i")).first()).toBeVisible()
       await s.parent.getByRole('button', { name: /^undo$/i }).click()
-      await expect(s.parent.getByText(new RegExp(`took the 10 minutes back from ${s.student}`, 'i'))).toBeVisible({ timeout: 15_000 })
 
-      // The kid closes the answer; with the minutes taken back the jar is empty again, so it can ask once more.
-      const kidSheet = s.kid.getByRole('dialog')
-      await expect(kidSheet.getByText(/gave you 10 minutes/i)).toBeVisible({ timeout: 20_000 })
-      await kidSheet.getByRole('button', { name: /^keep playing$/i }).click()
-      await s.kid.reload()
-      await askForTime(s.kid, 5)
-
+      // The request is back on Today, still waiting.
       card = await requestCard(s.parent, s.student)
       await card.getByRole('button', { name: /answer .* with a note/i }).click()
-      await s.parent.getByRole('dialog').getByRole('button', { name: /no · do a set first/i }).click()
-      await expect(s.parent.getByText(/you said no to .*do a set first/i).first()).toBeVisible()
+      // The sheet's answer starts at "No"; tapping a note sends it.
+      await s.parent.getByRole('dialog').getByRole('button', { name: /^do a set first$/i }).click()
+      await expect(s.parent.getByText(/said no to .*do a set first/i).first()).toBeVisible()
       // "No" waits 5 s behind Undo, then goes to the server (the Activity check below waits for it).
 
       await s.parent.goto('/parent/#activity')
       const log = s.parent.locator('main')
-      await expect(log.getByText(/you took 10 minutes back/i)).toBeVisible({ timeout: 15_000 })
-      await expect(log.getByText(/you said no · “do a set first”/i)).toBeVisible()
+      await expect(log.getByText(/you said no · “do a set first”/i)).toBeVisible({ timeout: 15_000 })
+      await expect(log.getByText(/took 10 minutes back/i)).toHaveCount(0)
 
       // Take minutes back on the child page: the jar is empty, so the sheet says so.
       await s.parent.goto('/parent/#family')
@@ -71,7 +65,9 @@ test.describe('Family layer 2 (API.md 14)', () => {
 
       // Rename the linked device.
       await s.parent.getByRole('link', { name: /^devices/i }).click()
-      await s.parent.getByRole('button', { name: /^rename /i }).first().click()
+      // Visual 7: each device is a row that opens its own sheet (name, linked date, Unlink).
+      await s.parent.getByRole('list', { name: /linked devices/i }).getByRole('button').first().click()
+      await s.parent.getByRole('dialog').getByRole('button', { name: /^name/i }).click()
       const rename = s.parent.getByRole('dialog')
       await rename.getByLabel(/device name/i).fill('Kitchen tablet')
       await rename.getByRole('button', { name: /^save name$/i }).click()
@@ -168,6 +164,7 @@ test.describe('Family layer 2 (API.md 14)', () => {
       await expect(owner.getByRole('button', { name: /^grandma/i })).toBeVisible({ timeout: 15_000 })
       await accessible(owner, 'family with grown-ups')
       await owner.getByRole('button', { name: /^grandma/i }).click()
+      await owner.getByRole('dialog').getByRole('button', { name: /^remove grandma$/i }).click()
       await owner.getByRole('dialog').getByRole('button', { name: /^remove$/i }).click()
       await expect(owner.getByText(/removed grandma/i)).toBeVisible({ timeout: 15_000 })
     } finally {

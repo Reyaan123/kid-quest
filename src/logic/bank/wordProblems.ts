@@ -5,16 +5,32 @@
  */
 import type { Rng } from '../types'
 import type { WordProblem } from './types'
-import { DIVIDE as D, MINUS as M, TIMES as X, int, name, one, twoNames } from './util'
+import { DIVIDE as D, MINUS as M, TIMES as X, int, name, one, plural, twoNames } from './util'
 
 type Template = (rng: Rng) => WordProblem
 
 /** Builds a problem; keeps only whole, non-negative, distinct wrongs and pads with near misses if too few. */
 function mk(prompt: string, answer: number, wrong: readonly number[], explain: string): WordProblem {
-  const ok = (n: number): boolean => Number.isInteger(n) && n > 0 && n !== answer
+  // "How many together / in all?" adding problems never offer one of the numbers given in the story.
+  const given = /together|in all|for both|altogether/i.test(prompt) && !/[×÷]/.test(explain) ? (prompt.match(/\d+/g) ?? []).map(Number) : []
+  const ok = (n: number): boolean => Number.isInteger(n) && n > 0 && n !== answer && !given.includes(n)
   let kept = [...new Set(wrong.filter(ok))]
-  if (kept.length < 2) kept = [...new Set([...kept, ...[answer + 1, answer - 1, answer + 10, answer + 2].filter(ok)])]
-  return { prompt, answer, wrong: kept.slice(0, 4), explain, restate: restateFrom(explain, answer) }
+  if (kept.length < 3) kept = [...new Set([...kept, ...[answer + 10, answer - 10, answer + 1, answer - 1, answer + 2, answer + 100].filter(ok)])]
+  const text = { prompt: singular(prompt), explain: singular(explain) }
+  return { ...text, answer, wrong: kept.slice(0, 4), restate: restateFrom(text.explain, answer) }
+}
+
+/** Nouns the templates count; exactly "1 <plural>" is rewritten to the singular ("1 dollars" -> "1 dollar"). */
+const SINGULAR: Readonly<Record<string, string>> = {
+  dollars: 'dollar', cents: 'cent', grams: 'gram', liters: 'liter', meters: 'meter', kilograms: 'kilogram', minutes: 'minute', hours: 'hour',
+  pages: 'page', cards: 'card', stickers: 'sticker', muffins: 'muffin', pencils: 'pencil', marbles: 'marble', chairs: 'chair', children: 'child',
+  books: 'book', balloons: 'balloon', cookies: 'cookie', shells: 'shell', teams: 'team', bags: 'bag', crayons: 'crayon', coins: 'coin',
+  tickets: 'ticket', seedlings: 'seedling', apples: 'apple', birds: 'bird', games: 'game', bottles: 'bottle', shirts: 'shirt', packs: 'pack',
+  trays: 'tray', laps: 'lap', rows: 'row', buses: 'bus', toys: 'toy', cars: 'car', piles: 'pile', boxes: 'box', friends: 'friend', legs: 'leg',
+}
+export function singular(text: string): string {
+  const fixed = text.replace(/(^|[^\d.,/])1 ([a-z]+)/g, (m, lead: string, noun: string) => (SINGULAR[noun] ? `${lead}1 ${SINGULAR[noun]}` : m))
+  return fixed.replace(/\b(1 [a-z]+) are\b/g, '$1 is')
 }
 
 /**
@@ -25,6 +41,18 @@ export function restateFrom(explain: string, answer: number): string {
   const body = explain.replace(/, so [^=]*$/, '').replace(/\.$/, '')
   const last = body.split(/, then |, so |, /).pop()?.trim() ?? ''
   return new RegExp(`= ${answer}( [a-z²]+)?$`, 'i').test(last) ? last : String(answer)
+}
+
+/**
+ * Wrong answers for "how many together?" problems. Never one of the two parts (a child who picks a
+ * part did not read the question; "together" cannot be less than a part). Real slips only: subtracted,
+ * off by ten either way, or added the tens only.
+ */
+export function togetherWrongs(a: number, b: number): number[] {
+  const sum = a + b
+  const tensOnly = (Math.floor(a / 10) + Math.floor(b / 10)) * 10
+  const subtracted = Math.abs(a - b)
+  return [...(subtracted >= 2 ? [subtracted] : []), sum + 10, sum - 10, tensOnly, sum + 100, sum - 1].filter((n) => n !== a && n !== b)
 }
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
@@ -47,13 +75,13 @@ export const WORD_1: readonly Template[] = [
   (r) => { const k = int(r, 3, 12), x = 5 * k
     return mk(`${name(r)} puts ${x} crayons into 5 equal boxes. How many crayons are in each box?`, k, [x - 5, k + 1, x, k - 1], `${x} ${D} 5 = ${k}, so each box has ${k} crayons.`) },
   (r) => { const a = int(r, 15, 55), b = int(r, 10, 40)
-    return mk(`A pencil costs ${a} cents and an eraser costs ${b} cents. How many cents do they cost together?`, a + b, [a - b, a, b, a + b + 10], `${a} + ${b} = ${a + b}, so they cost ${a + b} cents.`) },
+    return mk(`A pencil costs ${a} cents and an eraser costs ${b} cents. How many cents do they cost together?`, a + b, togetherWrongs(a, b), `${a} + ${b} = ${a + b}, so they cost ${a + b} cents.`) },
   (r) => { const w = name(r), p = int(r, 21, 89)
     return mk(`${w} has 100 cents and buys a toy that costs ${p} cents. How many cents does ${w} have left?`, 100 - p, [p, 110 - p, 90 - p, 101 - p], `100 ${M} ${p} = ${100 - p}, so ${w} has ${100 - p} cents left.`) },
   (r) => { const a = int(r, 40, 95), b = int(r, 10, a - 10)
     return mk(`A ribbon is ${a} cm long. ${name(r)} cuts off ${b} cm. How many cm of ribbon are left?`, a - b, [a + b, b, a - b + 1], `${a} ${M} ${b} = ${a - b}, so ${a - b} cm are left.`) },
   (r) => { const a = int(r, 15, 50), b = int(r, 12, 45)
-    return mk(`Two sticks, ${a} cm and ${b} cm, are laid end to end. How many cm long are they together?`, a + b, [a - b, a, b, a + b + 10], `${a} + ${b} = ${a + b}, so they are ${a + b} cm long.`) },
+    return mk(`Two sticks, ${a} cm and ${b} cm, are laid end to end. How many cm long are they together?`, a + b, togetherWrongs(a, b), `${a} + ${b} = ${a + b}, so they are ${a + b} cm long.`) },
   (r) => { const [p, q] = twoNames(r), a = int(r, 25, 60), b = int(r, 10, a - 5)
     return mk(`${p} has ${a} marbles and ${q} has ${b}. How many more marbles does ${p} have?`, a - b, [a + b, b, a - b + 1, a - b - 1], `${a} ${M} ${b} = ${a - b}, so ${p} has ${a - b} more.`) },
   (r) => { const x = int(r, 15, 60), y = int(r, 10, 35)
@@ -79,7 +107,7 @@ export const WORD_1: readonly Template[] = [
   (r) => { const a = int(r, 50, 100), b = int(r, 20, a - 10)
     return mk(`A shelf is ${a} cm long. Books take up ${b} cm. How many cm of space are left?`, a - b, [a + b, b, a - b + 1], `${a} ${M} ${b} = ${a - b}, so ${a - b} cm are left.`) },
   (r) => { const w = name(r), a = int(r, 20, 50), b = int(r, 15, 45)
-    return mk(`${w} finds ${a} shells on Monday and ${b} on Tuesday. How many shells is that in all?`, a + b, [a - b, a, b, a + b - 10], `${a} + ${b} = ${a + b}, so ${w} finds ${a + b} shells.`) },
+    return mk(`${w} finds ${a} shells on Monday and ${b} on Tuesday. How many shells is that in all?`, a + b, togetherWrongs(a, b), `${a} + ${b} = ${a + b}, so ${w} finds ${a + b} shells.`) },
   (r) => { const w = name(r), k = int(r, 3, 12), x = 5 * k
     return mk(`${w} packs ${x} apples, 5 in each bag. How many bags does ${w} fill?`, k, [x - 5, k + 1, x, 5], `${x} ${D} 5 = ${k}, so ${k} bags are filled.`) },
   (r) => { const k = int(r, 4, 12)
@@ -97,7 +125,7 @@ export const WORD_1: readonly Template[] = [
   (r) => { const k = int(r, 3, 12)
     return mk(`A tray holds 10 seedlings. The garden shop has ${k} trays. How many seedlings is that?`, 10 * k, [k + 10, 10 * (k + 1), 10 * (k - 1), k], `${k} ${X} 10 = ${10 * k}, so there are ${10 * k} seedlings.`) },
   (r) => { const w = name(r), a = int(r, 12, 40), b = int(r, 8, 35)
-    return mk(`A book costs ${a} dollars and a puzzle costs ${b} dollars. How many dollars does ${w} pay for both?`, a + b, [a - b, a, b, a + b + 1], `${a} + ${b} = ${a + b}, so ${w} pays ${a + b} dollars.`) },
+    return mk(`A book costs ${a} dollars and a puzzle costs ${b} dollars. How many dollars does ${w} pay for both?`, a + b, togetherWrongs(a, b), `${a} + ${b} = ${a + b}, so ${w} pays ${a + b} dollars.`) },
 ]
 
 export const WORD_2: readonly Template[] = [
@@ -133,8 +161,9 @@ export const WORD_2: readonly Template[] = [
     return mk(`${p} has ${x} stickers. ${q} has twice as many as ${p}, plus 3 more. How many stickers does ${q} have?`, 2 * x + 3, [2 * x, x + 3, 2 * x - 3, x + x + x], `2 ${X} ${x} = ${2 * x}, then ${2 * x} + 3 = ${2 * x + 3} stickers.`) },
   (r) => { const [p, q] = twoNames(r), x = int(r, 25, 60), y = int(r, 5, 20)
     return mk(`${p} has ${x} cards. ${q} has ${y} fewer than ${p}. How many cards do they have together?`, x + x - y, [x - y, x + y, x + x, x + x + y], `${q} has ${x} ${M} ${y} = ${x - y}, so ${x} + ${x - y} = ${x + x - y} cards.`) },
-  (r) => { const w = name(r), k = int(r, 1, 3)
-    return mk(`${w} uses 250 grams of flour for each batch of cookies. A bag has 1000 grams. After ${k} batches, how many grams are left?`, 1000 - 250 * k, [250 * k, 1000 - 250, 1000 + 250 * k, 250], `${k} ${X} 250 = ${250 * k} g, then 1000 ${M} ${250 * k} = ${1000 - 250 * k} g.`) },
+  (r) => { const w = name(r), bag = one(r, [1000, 1200, 1500]), g = one(r, [100, 150, 200, 250, 300]), k = int(r, 2, 4)
+    if (g * k > bag - 100) return mk(`${w} uses 250 grams of flour for each batch of cookies. A bag has 1000 grams. After 2 batches, how many grams are left?`, 500, [250, 750, 1500], `2 ${X} 250 = 500 g, then 1000 ${M} 500 = 500 g.`)
+    return mk(`${w} uses ${g} grams of flour for each batch of cookies. A bag has ${bag} grams. After ${plural(k, 'batch', 'batches')}, how many grams are left?`, bag - g * k, [g * k, bag - g, bag + g * k, g, bag - g * (k - 1), bag - g * (k + 1)], `${k} ${X} ${g} = ${g * k} g, then ${bag} ${M} ${g * k} = ${bag - g * k} g.`) },
   (r) => { const w = name(r), m = int(r, 50, 90), d = int(r, 3, 5)
     return mk(`${w} walks ${m} m to school and ${m} m back each day. How many meters does ${w} walk in ${d} days?`, 2 * m * d, [m * d, 2 * m, m + d, 2 * m + d], `${m} + ${m} = ${2 * m} m a day, then ${2 * m} ${X} ${d} = ${2 * m * d} m.`) },
   (r) => { const w = name(r), k = int(r, 3, 8), x = int(r, 2, 9), y = int(r, 3, 12)

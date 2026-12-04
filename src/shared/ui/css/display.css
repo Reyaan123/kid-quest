@@ -390,6 +390,10 @@
 
 .code-display__meta {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
   align-items: center;
   gap: var(--s-3);
   font: var(--ios-subheadline);

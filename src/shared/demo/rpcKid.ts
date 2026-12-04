@@ -2,6 +2,9 @@
 import { child, deviceChild, familyTz, finishExpiredPause, logActivity, nowIso, type Ctx } from './access'
 import * as arg from './args'
 import { expireRequests, rollDay } from './lifecycle'
+import {
+  absorbedByTrim, batchEnd, countPlay, jarEvents, PLAY_MERGE_GAP_MS, SPEND_BATCH_RETENTION_MS,
+} from './round2'
 import { MAX_BALANCE_SECONDS, QUEST_SUBJECTS, REQUEST_REASONS, SERVER_FEATURES, validQuestDetail } from './rules'
 import { addDays, dayStart, isoTs, localDate, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from './time'
 import { raise, type DetailEntry, type Json, type JsonObject, type QuestTokenRow } from './types'
@@ -9,7 +12,6 @@ import { familyToday, playState, requestJson, streakDays, within } from './views
 
 const QUEST_TOKEN_LIFETIME_MS = 3 * MS_PER_HOUR
 const SECONDS_PER_QUESTION = 3
-const PLAY_MERGE_GAP_MS = 120 * MS_PER_SECOND
 const REQUEST_LIFETIME_MS = 10 * MS_PER_MINUTE
 const RETENTION_MS = 120 * MS_PER_DAY
 
@@ -60,10 +62,11 @@ export function kidState(ctx: Ctx): Json {
     play_state: playState(ctx, cid) as unknown as Json,
     streak_days: streakDays(ctx, cid, today),
     earned_today_seconds: c.earned_date === today ? c.earned_seconds : 0,
-    pending_request: pending ? requestJson(pending) : null,
-    last_request: last ? requestJson(last) : null,
+    pending_request: pending ? requestJson(ctx, pending) : null,
+    last_request: last ? requestJson(ctx, last) : null,
     requests_today: requestsToday,
     features: [...SERVER_FEATURES],
+    jar_events: jarEvents(ctx, cid),
     server_now: isoTs(ctx.now),
   }
 }
@@ -93,7 +96,11 @@ export function startQuest(ctx: Ctx, args: arg.Args): Json {
   }
   const token: QuestTokenRow = {
     id: ctx.newId(), child_id: cid, subject: subject as string, lesson_id: lessonRef, expected_total: total,
-    started_at: nowIso(ctx), expires_at: isoTs(ctx.now + QUEST_TOKEN_LIFETIME_MS) as string, result: null,
+    started_at: nowIso(ctx), expires_at: isoTs(ctx.now + QUEST_TOKEN_LIFETIME_MS) as string, result: null, voided_at: null,
+  }
+  // one_open_quest: every other unfinished, unexpired set of this child is replaced.
+  for (const q of t.quest_tokens) {
+    if (q.child_id === cid && q.result === null && q.voided_at === null && Date.parse(q.expires_at) >= ctx.now) q.voided_at = nowIso(ctx)
   }
   t.quest_tokens.push(token)
   return { quest_id: token.id, total }
@@ -120,6 +127,7 @@ export function awardQuest(ctx: Ctx, args: arg.Args): Json {
   const token = t.quest_tokens.find((q) => q.id === questId && q.child_id === cid)
   if (!token) return raise('invalid_quest')
   if (token.result !== null) return token.result
+  if (token.voided_at !== null) raise('quest_replaced')
   if (Date.parse(token.expires_at) < ctx.now) raise('quest_expired')
   if (t.quest_log.filter((q) => q.child_id === cid && Date.parse(q.created_at) > ctx.now - MS_PER_HOUR).length >= 30) raise('rate_limited')
   if (ctx.now - Date.parse(token.started_at) < token.expected_total * SECONDS_PER_QUESTION * MS_PER_SECOND) raise('too_fast')
@@ -190,21 +198,21 @@ export function spendTime(ctx: Ctx, args: arg.Args): Json {
   const kind = arg.text(args, 'p_kind')
   const ref = arg.text(args, 'p_ref')
   const at = arg.timestamp(args, 'p_at')
-  // The batch's real end, clamped to the last 10 minutes.
-  const end = at === null ? ctx.now : Math.min(Math.max(at, ctx.now - 10 * MS_PER_MINUTE), ctx.now)
   if (batch === null) raise('invalid_input')
   const t = ctx.doc.tables
-  t.spend_batches = t.spend_batches.filter((b) => Date.parse(b.created_at) >= ctx.now - 2 * MS_PER_DAY)
+  t.spend_batches = t.spend_batches.filter((b) => Date.parse(b.created_at) >= ctx.now - SPEND_BATCH_RETENTION_MS)
   const c = child(ctx, cid)
   if (t.spend_batches.some((b) => b.batch_id === batch)) return c.balance_seconds
   t.spend_batches.push({ batch_id: batch as string, child_id: cid, created_at: nowIso(ctx) })
   rollDay(ctx, cid)
-  const today = familyToday(ctx, cid)
+  // The batch's real end (up to 72 h back); the rules are judged at that moment in the family zone.
+  const { end, movedBack } = batchEnd(ctx, at, t.devices.find((d) => d.user_id === ctx.uid)?.paired_at ?? null)
   // Judged before this batch is counted, so the batch that reaches the play cap is not itself "late".
-  const late = !['ok', 'empty'].includes(playState(ctx, cid, end).block)
-  c.balance_seconds = Math.max(0, c.balance_seconds - spent)
-  c.played_seconds = (c.played_date === today ? c.played_seconds : 0) + spent
-  c.played_date = today
+  const late = !movedBack && !['ok', 'empty'].includes(playState(ctx, cid, end).block)
+  const absorbed = absorbedByTrim(ctx, c, end, spent)
+  c.rolled_trim_seconds -= absorbed
+  c.balance_seconds = Math.max(0, c.balance_seconds - (spent - absorbed))
+  countPlay(ctx, c, end, spent)
   c.updated_at = nowIso(ctx)
   for (const d of t.devices) if (d.user_id === ctx.uid) d.last_seen = nowIso(ctx)
 
@@ -213,7 +221,8 @@ export function spendTime(ctx: Ctx, args: arg.Args): Json {
     // A batch whose moment was already blocked is kept apart (data.late) and never extends an ordinary session.
     const open = t.activity_events
       .filter((e) => e.child_id === cid && e.kind === 'play' && e.data.ref === ref && e.ended_at !== null
-        && (e.data.late === true) === late && Date.parse(e.ended_at) > end - PLAY_MERGE_GAP_MS)
+        && (e.data.late === true) === late && Date.parse(e.at) <= end
+        && Date.parse(e.ended_at) >= end - PLAY_MERGE_GAP_MS && Date.parse(e.ended_at) <= end)
       .sort((a, b) => (b.ended_at as string).localeCompare(a.ended_at as string))[0]
     if (open) {
       open.ended_at = isoTs(Math.max(Date.parse(open.ended_at as string), end))
@@ -236,7 +245,7 @@ export function requestTime(ctx: Ctx, args: arg.Args): Json {
   expireRequests(ctx, cid)
   const t = ctx.doc.tables
   const pending = t.time_requests.find((r) => r.child_id === cid && r.status === 'pending')
-  if (pending) return requestJson(pending)
+  if (pending) return requestJson(ctx, pending)
 
   const state = playState(ctx, cid)
   if (!['ok', 'empty'].includes(state.block) || child(ctx, cid).balance_seconds >= 300) raise('not_now')
@@ -252,7 +261,7 @@ export function requestTime(ctx: Ctx, args: arg.Args): Json {
   }
   t.time_requests.push(row)
   logActivity(ctx, cid, 'request', 'child', null, { request_id: row.id, minutes: row.minutes, reason: row.reason })
-  return requestJson(row)
+  return requestJson(ctx, row)
 }
 
 export function cancelRequest(ctx: Ctx, args: arg.Args): Json {
