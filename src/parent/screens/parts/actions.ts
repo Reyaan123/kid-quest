@@ -28,7 +28,7 @@ export function quickActions(child: ChildToday, online = true): string {
   return (
     `<div class="btn-row btn-row--equal pp-quick">` +
     button({ label: `+${BONUS_MINUTES} min`, attrs: { 'data-bonus': child.id, 'aria-label': `+${BONUS_MINUTES} min for ${child.nickname}`, ...off } }) +
-    (can(child, 'adjust') ? button({ label: 'Take back', icon: Minus, attrs: { 'data-take': child.id, 'aria-label': `Take minutes back from ${child.nickname}`, ...off } }) : '') +
+    (can(child, 'adjust') ? button({ label: 'Take back', icon: Minus, attrs: { 'data-take': child.id, 'aria-label': `Take back minutes from ${child.nickname}`, ...off } }) : '') +
     (paused
       ? button({ label: 'Resume', icon: Play, attrs: { 'data-resume': child.id, 'aria-label': `Resume play for ${child.nickname}`, ...off } })
       : button({ label: 'Pause', icon: Pause, attrs: { 'data-pause': child.id, 'aria-label': `Pause play for ${child.nickname}`, ...off } })) +
@@ -43,7 +43,7 @@ export function familyAction(children: readonly ChildToday[]): string {
   const allPaused = children.every((c) => isPaused(c, now))
   return allPaused
     ? button({ label: 'Resume all', size: 'S', variant: 'gray', attrs: { 'data-resume': PAUSE_ALL } })
-    : button({ label: 'Pause all', size: 'S', variant: 'gray', icon: Pause, attrs: { 'data-pause': PAUSE_ALL, 'aria-label': 'Pause play for everyone' } })
+    : button({ label: 'Pause all', size: 'S', variant: 'gray', icon: Pause, attrs: { 'data-pause': PAUSE_ALL, 'aria-label': 'Pause all play' } })
 }
 
 function pauseOption(mode: string, title: string, sub: string, glyph: typeof Clock): string {

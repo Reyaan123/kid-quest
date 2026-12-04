@@ -321,9 +321,11 @@ table {
   animation: mj-fade var(--d-fast) var(--ease-out) both;
 }
 
+/* Starts at 0.01, not 0: Chrome never counts content first painted at opacity 0 as contentful,
+   so a page whose only content fades in from 0 reports no FCP (Lighthouse NO_FCP). */
 @keyframes mj-fade {
   from {
-    opacity: 0;
+    opacity: 0.01;
   }
 }
 
