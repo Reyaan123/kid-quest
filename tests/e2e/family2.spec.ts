@@ -59,7 +59,7 @@ test.describe('Family layer 2 (API.md 14)', () => {
       // Take minutes back on the child page: the jar is empty, so the sheet says so.
       await s.parent.goto('/parent/#family')
       await s.parent.getByRole('link', { name: new RegExp(s.student) }).first().click()
-      await s.parent.getByRole('button', { name: new RegExp(`take minutes back from ${s.student}`, 'i') }).click()
+      await s.parent.getByRole('button', { name: new RegExp(`take back minutes from ${s.student}`, 'i') }).click()
       await expect(s.parent.getByRole('dialog').getByText(/jar is empty/i)).toBeVisible()
       await s.parent.keyboard.press('Escape')
 
